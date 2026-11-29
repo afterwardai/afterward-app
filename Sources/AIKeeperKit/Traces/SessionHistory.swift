@@ -30,7 +30,7 @@ final class SessionHistoryModel: ObservableObject {
     var first: SessionInfo? { for case .session(let s) in items.prefix(2) { return s }; return nil }
     func exists(_ s: SessionInfo) -> Bool { folderExists[s.cwd] ?? true }
 
-    struct Inputs { let tool: AgentTool?; let orphansOnly: Bool; let query: String; let matches: Set<String>? }
+    struct Inputs { let tool: AgentTool?; let orphansOnly: Bool; let query: String; let matches: Set<String>?; var day: Date? = nil }
 
     func update(_ sessions: [SessionInfo], _ i: Inputs) async {
         generation += 1
@@ -70,6 +70,7 @@ final class SessionHistoryModel: ObservableObject {
         let q = i.query
         let rows = all.filter { s in
             if let t = i.tool, s.agent != t { return false }
+            if let d = i.day, dayStart(s.last) != d { return false }
             if i.orphansOnly, exists[s.cwd] == true { return false }
             if q.isEmpty { return true }
             if let m = i.matches { return m.contains(s.file) || s.title.localizedCaseInsensitiveContains(q) }
@@ -112,6 +113,8 @@ private enum SessionFmt {
 /// Sessions › History. Real sessions from the agents' logs, in the redesigned layout: an activity chart,
 /// filters, rows grouped by day, and a panel for the one you pick. Outcomes and summaries are sample data until they can be worked out.
 struct SessionHistoryView: View {
+    /// The page header and tab strip, drawn above the list only, so the detail drawer can run the full height of the window.
+    var chrome: AnyView = AnyView(EmptyView())
     @Environment(Store.self) private var store
     @Environment(NavState.self) private var nav
     @StateObject private var model = SessionHistoryModel()
@@ -121,6 +124,7 @@ struct SessionHistoryView: View {
     @State private var matches: Set<String>?
     @State private var searching = false
     @State private var selected: String?
+    @State private var dayIndex: Int?
     @State private var pages = 1
     @State private var pendingDelete: SessionInfo?
     @State private var detailTab = 0
@@ -137,18 +141,21 @@ struct SessionHistoryView: View {
 
     /// Changes when anything that decides which rows are shown changes. The model reruns only then, and never on a plain redraw.
     private var key: [AnyHashable] {
-        [store.sessions.count, store.sessions.first?.last.timeIntervalSince1970 ?? 0, tool?.rawValue ?? "", orphansOnly, query, matches?.count ?? -1]
+        [store.sessions.count, store.sessions.first?.last.timeIntervalSince1970 ?? 0, tool?.rawValue ?? "", orphansOnly, query, matches?.count ?? -1, dayIndex ?? -1]
     }
 
     var body: some View {
         let pick = model.session(selected) ?? model.first
         GeometryReader { geo in
             HStack(spacing: 0) {
-                VStack(spacing: 14) {
-                    activity.fixedSize(horizontal: false, vertical: true)
-                    filters
-                    table(pick: pick)
-                }.padding(.horizontal, 28).padding(.vertical, 14)
+                VStack(spacing: 0) {
+                    chrome
+                    VStack(spacing: 14) {
+                        activity.fixedSize(horizontal: false, vertical: true)
+                        filters
+                        table(pick: pick)
+                    }.padding(.horizontal, 28).padding(.vertical, 14)
+                }
                 if let pick, geo.size.width >= 980 {
                     Divider()
                     inspector(pick).frame(width: 340)
@@ -159,7 +166,7 @@ struct SessionHistoryView: View {
             pages = 1   // a different filter starts again from the newest 100
             if !query.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }   // wait for a pause in typing
             if Task.isCancelled { return }
-            await model.update(store.sessions, .init(tool: tool, orphansOnly: orphansOnly, query: query, matches: matches))
+            await model.update(store.sessions, .init(tool: tool, orphansOnly: orphansOnly, query: query, matches: matches, day: dayFilter))
         }
         .onChange(of: query) { _, q in search(q) }
         .sheet(item: $sheet) { sh in
@@ -178,6 +185,11 @@ struct SessionHistoryView: View {
 
     // MARK: Activity chart (real: sessions per day by agent, counted once in the model)
 
+    /// The day picked on the chart, as the start of that day.
+    private var dayFilter: Date? {
+        dayIndex.flatMap { Calendar.current.date(byAdding: .day, value: $0 - 59, to: Calendar.current.startOfDay(for: Date())) }
+    }
+
     private var activity: some View {
         Card(padding: 14) {
             VStack(alignment: .leading, spacing: 8) {
@@ -186,7 +198,7 @@ struct SessionHistoryView: View {
                     Spacer()
                     Legend(items: [("Claude", AgentColor.claude), ("Codex", AgentColor.codex), ("Pi", AgentColor.pi)])
                 }
-                StackedBars(data: model.chart, colors: [AgentColor.claude, AgentColor.codex, AgentColor.pi], height: 54)
+                ActivityChart(data: model.chart, selectedDay: $dayIndex)
             }
         }
     }
@@ -203,6 +215,12 @@ struct SessionHistoryView: View {
             .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Brand.border))
             Seg([("All agents", AgentTool?.none)] + AgentTool.enabled.map { ($0.rawValue, AgentTool?.some($0)) }, selection: $tool)
             Toggle("Folder deleted", isOn: $orphansOnly).toggleStyle(.checkbox).fixedSize()
+            if let d = dayFilter {
+                Button { withAnimation(Motion.spring) { dayIndex = nil } } label: {
+                    HStack(spacing: 6) { Text(d.formatted(.dateTime.weekday(.abbreviated).month().day())).font(.bCaption.weight(.semibold)); Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
+                        .padding(.horizontal, 10).frame(height: 26).background(Brand.primaryTint, in: Capsule()).foregroundStyle(Brand.primaryText)
+                }.buttonStyle(.plain).help("Show every day again")
+            }
             Spacer(minLength: 0)
             Text("\(SessionFmt.count.string(from: NSNumber(value: model.shown)) ?? "") shown · \(model.bytes.bytesString)").font(.bCaption).foregroundStyle(.secondary).fixedSize()
         }
@@ -253,8 +271,8 @@ struct SessionHistoryView: View {
                                 ForEach(Array(g.sessions.enumerated()), id: \.element.id) { i, s in
                                     SessionRow(s: s, outcome: Self.outcome(s, store), folderExists: model.exists(s), selected: pick?.id == s.id)
                                         .contentShape(Rectangle())
-                                        .onTapGesture(count: 2) { nav.openTrace = s }
-                                        .onTapGesture { selected = s.id }
+                                        .onTapGesture { selected = s.id }                                          // fires at once; a double tap does not hold it back
+                                        .simultaneousGesture(TapGesture(count: 2).onEnded { nav.openTrace = s })
                                         .contextMenu {
                                             Button("Resume in Terminal") { Resume.open(s) }.disabled(!model.exists(s))
                                             Button("Reveal log in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: s.file)]) }
@@ -633,7 +651,7 @@ private struct SessionRow: View {
         HStack(spacing: 14) {
             Text(SessionFmt.time.string(from: s.first)).font(.bCaption).foregroundStyle(.secondary).frame(width: 56, alignment: .leading)
             VStack(alignment: .leading, spacing: 1) {
-                Text(s.title.isEmpty ? s.project : s.title).font(.bBody.weight(.medium)).lineLimit(1)
+                Text(s.title.isEmpty ? s.project : s.title).font(.bBody.weight(.medium)).lineLimit(1).help(s.title.isEmpty ? s.project : s.title)
                 HStack(spacing: 6) {
                     Text(s.project)
                     if !folderExists { Tag(text: "Folder deleted", tone: .gray) }

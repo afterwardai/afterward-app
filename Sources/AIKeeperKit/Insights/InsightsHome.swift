@@ -74,7 +74,14 @@ private struct FindingCard: View {
     @Environment(NavState.self) private var nav
 
     private var tone: Tone { switch tip.group { case .agent: .violet; case .harness: .amber; case .habit: .blue } }
-    private var symbol: String { switch tip.group { case .agent: "arrow.left.arrow.right"; case .harness: "bolt"; case .habit: "clock.arrow.circlepath" } }
+    /// The icon says what the finding is about: a server nobody calls, a command that fails, a long context, a cache that expired.
+    private var symbol: String {
+        let t = tip.title.lowercased()
+        if t.contains("never called") { return "powerplug" }
+        if t.contains("fail") || t.contains("hook") { return "terminal" }
+        if t.contains("pause") { return "hourglass" }
+        switch tip.group { case .agent: return "arrow.left.arrow.right"; case .harness: return "powerplug"; case .habit: return "square.3.layers.3d" }
+    }
 
     var body: some View {
         Card(padding: 18) {

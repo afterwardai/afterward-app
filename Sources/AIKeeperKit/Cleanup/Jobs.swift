@@ -381,7 +381,7 @@ struct JobMenuLine: View {
 // MARK: - Quit guard
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    func applicationDidFinishLaunching(_ notification: Notification) { Notifier.start() }
+    func applicationDidFinishLaunching(_ notification: Notification) { Look.apply(); Notifier.start() }
 
     func applicationWillTerminate(_ notification: Notification) { SkillScanner.cancelAll() }   // no scanner keeps running after the app quits
 

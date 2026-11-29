@@ -63,17 +63,17 @@ extension Color {
 
 /// The neutral surfaces and tints of the design system (tokens: background, card, popover, muted, border and their partners).
 extension Brand {
-    static let background = Color.dynamic(light: 0xF5F5F7, dark: 0x0E0E10)
+    static let background = Color.dynamic(light: 0xF6F8FD, dark: 0x0E0F14)
     static let card = Color.dynamic(light: 0xFFFFFF, dark: 0x1A1A1C)
     static let popover = Color.dynamic(light: 0xFFFFFF, dark: 0x232326)
-    static let muted = Color.dynamic(light: 0xEFEFF2, dark: 0x232326)
+    static let muted = Color.dynamic(light: 0xEEF0F7, dark: 0x22232A)
     static let mutedForeground = Color.dynamic(light: 0x66666B, dark: 0xA1A1A6)
     static let border = Color.dynamic(light: 0x000000, lightAlpha: 0.08, dark: 0xFFFFFF, darkAlpha: 0.10)
     static let hover = Color.dynamic(light: 0x000000, lightAlpha: 0.05, dark: 0xFFFFFF, darkAlpha: 0.07)
-    static let primaryText = Color.dynamic(light: 0x2F45FF, dark: 0x8C99FF)
-    static let primaryTint = Color.dynamic(light: 0x2F45FF, lightAlpha: 0.10, dark: 0x6E7DFF, darkAlpha: 0.20)
-    static let reclaimText = Color.dynamic(light: 0xB25E00, dark: 0xFFB340)
-    static let reclaimTint = Color.dynamic(light: 0xFF9F0A, lightAlpha: 0.16, dark: 0xFFB340, darkAlpha: 0.18)
+    static let primaryText = Color.dynamic(light: 0x4655E8, dark: 0x9AA5FF)
+    static let primaryTint = Color.dynamic(light: 0x5B6CFF, lightAlpha: 0.11, dark: 0x7480FF, darkAlpha: 0.20)
+    static let reclaimText = Color.dynamic(light: 0xC2532F, dark: 0xFFAE97)
+    static let reclaimTint = Color.dynamic(light: 0xFF9066, lightAlpha: 0.16, dark: 0xFFAE97, darkAlpha: 0.18)
     static let destructive = Color.dynamic(light: 0xD70015, dark: 0xFF6961)
     static let destructiveTint = Color.dynamic(light: 0xD70015, lightAlpha: 0.08, dark: 0xFF6961, darkAlpha: 0.18)
     static let surface = background
@@ -81,7 +81,7 @@ extension Brand {
     static let edge = Color.dynamic(light: 0x191C21, lightAlpha: 0.10, dark: 0xFFFFFF, darkAlpha: 0.10)
     static let liftNear = Color.dynamic(light: 0x000000, lightAlpha: 0.07, dark: 0x000000, darkAlpha: 0.45)
     static let liftFar = Color.dynamic(light: 0x191C21, lightAlpha: 0.02, dark: 0x000000, darkAlpha: 0.20)
-    static let sidebar = Color.dynamic(light: 0xEDEDF0, dark: 0x18181A)
+    static let sidebar = Color.dynamic(light: 0xEEF1FA, dark: 0x15161C)
 }
 
 /// The primary button: `primary` (cobalt unless a tint is set), continuous corners, scales to 97% when pressed.
@@ -89,14 +89,15 @@ struct BrandProminentStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     @Environment(\.controlSize) private var size
     func makeBody(configuration: Configuration) -> some View {
-        let pad: (CGFloat, CGFloat) = size == .small || size == .mini ? (10, 4) : size == .large ? (20, 11) : (14, 7)
-        let radius: CGFloat = size == .small || size == .mini ? 6 : size == .large ? 12 : 10
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let pad: (CGFloat, CGFloat) = size == .small || size == .mini ? (12, 5) : size == .large ? (24, 11) : (16, 7)
+        let shape = Capsule()
         configuration.label
             .font(.brand(size == .large ? 14.5 : 13, .semibold))
             .foregroundStyle(.white)
             .padding(.horizontal, pad.0).padding(.vertical, pad.1)
             .background(shape.fill(.tint))
+            .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.3), .clear], startPoint: .top, endPoint: .center)))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.5), .white.opacity(0.04)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
             .overlay(shape.fill(Color.black.opacity(configuration.isPressed ? 0.16 : 0)))
             .opacity(enabled ? 1 : 0.4)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
@@ -112,10 +113,10 @@ struct BrandOutlineStyle: ButtonStyle {
     @Environment(\.controlSize) private var size
     func makeBody(configuration: Configuration) -> some View {
         let small = size == .small || size == .mini, large = size == .large
-        let shape = RoundedRectangle(cornerRadius: large ? 12 : small ? 8 : 9, style: .continuous)
+        let shape = Capsule()
         configuration.label
             .font(.brand(large ? 14 : small ? 12 : 13, .medium)).foregroundStyle(Color.primary)
-            .padding(.horizontal, large ? 18 : small ? 10 : 12).frame(height: large ? 40 : small ? 26 : 28)
+            .padding(.horizontal, large ? 20 : small ? 12 : 14).frame(height: large ? 40 : small ? 26 : 30)
             .background(Brand.card, in: shape)
             .overlay(shape.strokeBorder(Brand.border, lineWidth: 1))
             .overlay(shape.fill(Color.primary.opacity(configuration.isPressed ? 0.08 : 0)))
@@ -126,27 +127,15 @@ struct BrandOutlineStyle: ButtonStyle {
 }
 extension ButtonStyle where Self == BrandOutlineStyle { static var brandOutline: BrandOutlineStyle { BrandOutlineStyle() } }
 
-/// A meter made of squares, like the gauges on the website: filled in the tint colour, the rest dim.
+/// A meter for a share of something: a glossy capsule on a quiet track. Turns peach for the nearly-there mark.
 struct PixelMeter: View {
     var value: Double
     var tint: Color = Brand.accent
     var height: CGFloat = 8
-    /// Paint the last filled square amber: the budget meter's "nearly there" mark.
     var warnTail = false
-    /// A fixed count of wide segments that share the width (the budget meter). Nil keeps small squares.
     var segments: Int? = nil
     var body: some View {
-        Canvas { ctx, size in
-            let gap: CGFloat = segments == nil ? 2 : 3
-            let n = segments ?? max(1, Int((size.width + gap) / (height * 0.9 + gap)))
-            let cell = segments == nil ? height * 0.9 : (size.width - gap * CGFloat(n - 1)) / CGFloat(n)
-            let filled = Int((min(max(value, 0), 1) * Double(n)).rounded(value > 0 ? .up : .down))
-            for i in 0..<n {
-                ctx.fill(Path(roundedRect: CGRect(x: CGFloat(i) * (cell + gap), y: (size.height - height) / 2, width: cell, height: height), cornerRadius: segments == nil ? 2 : 3),
-                         with: .color(i < filled ? (warnTail && i == filled - 1 ? Brand.reclaim : tint) : Color.primary.opacity(0.12)))
-            }
-        }
-        .frame(height: height)
-        .accessibilityElement().accessibilityValue("\(Int(value * 100)) percent")
+        JellyBar(fraction: value, tint: warnTail && value > 0.85 ? Brand.reclaim : tint, height: max(height, 6))
+            .accessibilityElement().accessibilityValue("\(Int(value * 100)) percent")
     }
 }

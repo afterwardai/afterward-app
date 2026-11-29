@@ -55,9 +55,7 @@ struct TierChip: View {
     let tone: Tone
     var size: CGFloat = 30
     var body: some View {
-        Image(systemName: symbol).font(.system(size: size * 0.45, weight: .medium)).foregroundStyle(tone.fg)
-            .frame(width: size, height: size).background(tone.bg, in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
-            .accessibilityHidden(true)
+        GlyphTile(symbol: symbol, tint: tone.jelly, size: size)
     }
 }
 

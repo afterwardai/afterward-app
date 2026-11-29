@@ -5,24 +5,19 @@ import SwiftUI
 /// violet marks merged pull requests, and everything neutral is gray. Green is deliberately not used.
 enum Brand {
     /// The one action colour (design system: `primary`). Cobalt by day, a lighter cobalt at night so white text still reads on it.
-    static let accent = Color.dynamic(light: 0x2F45FF, dark: 0x4A5CFF)
+    static let accent = Color.dynamic(light: 0x5B6CFF, dark: 0x7480FF)
     /// Space you can get back (`reclaim`). A fill or glyph; for amber text use `reclaimText`.
-    static let reclaim = Color.dynamic(light: 0xFF9F0A, dark: 0xFFB340)
+    static let reclaim = Color.dynamic(light: 0xFF9066, dark: 0xFFAE97)
     /// A merged pull request (`merged`).
-    static let merged = Color.dynamic(light: 0x7C3AED, dark: 0xB794F6)
+    static let merged = Color.dynamic(light: 0x9B7CF5, dark: 0xC3B1FF)
     static let ink = Color(red: 0.063, green: 0.094, blue: 0.157)       // #101828
 }
 
 extension View {
     /// A card, as `shadow-card` draws it: the `card` surface, continuous corners, a faint 1pt ring, a tight 1pt shadow and a soft lift below.
     /// `raised` adds more lift for the one card that matters.
-    func panel(_ radius: CGFloat = 14, raised: Bool = false) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        // The shadow belongs to the surface only: 0 1px 0 (2%), then 0 2px 3px -1px (the tight one). The ring is drawn on top.
-        return background(shape.fill(Brand.card)
-                .shadow(color: Brand.liftFar, radius: 0, y: 1)
-                .shadow(color: Brand.liftNear.opacity(raised ? 1.6 : 1), radius: raised ? 4 : 1.5, y: raised ? 3 : 1.5))
-            .overlay(shape.strokeBorder(Brand.edge, lineWidth: 1))
+    func panel(_ radius: CGFloat = 20, raised: Bool = false) -> some View {
+        surface(Brand.card, radius: radius, raised ? .raised : .flat)
     }
 }
 

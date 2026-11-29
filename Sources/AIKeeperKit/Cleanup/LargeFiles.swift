@@ -95,6 +95,7 @@ struct LargeFilesView: View {
     @State private var selected: String?
     @State private var checked: Set<String> = []
     @State private var removing: [BigFile]?
+    @Environment(\.areaChrome) private var chrome
 
     private var model: FilesModel { store.files }
     private var rows: [BigFile] { model.files.filter { filter.matches($0) && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)) } }
@@ -104,7 +105,9 @@ struct LargeFilesView: View {
         let pick = model.files.first { $0.id == selected } ?? rows.first
         GeometryReader { g in
             HStack(spacing: 0) {
-                VStack(spacing: 12) {
+                VStack(spacing: 0) {
+                    chrome
+                    VStack(spacing: 12) {
                     kinds
                     toolbar
                     list(rows, pick: pick)
@@ -115,6 +118,7 @@ struct LargeFilesView: View {
                         Button("Move \(picked.count) to Trash") { removing = picked }.buttonStyle(.brandProminent).disabled(picked.isEmpty)
                     }.frame(height: 36)
                 }.padding(.horizontal, 28).padding(.vertical, 6)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 if let pick, g.size.width >= 980 { Divider(); inspector(pick).frame(width: 340) }
             }
         }

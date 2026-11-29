@@ -66,8 +66,8 @@ struct ListRow<Lead: View, Trail: View>: View {
         HStack(spacing: 12) {
             lead
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.bBody.weight(.medium)).lineLimit(1)
-                if let subtitle { Text(subtitle).font(.bCaption).foregroundStyle(.secondary).lineLimit(1) }
+                Text(title).font(.bBody.weight(.medium)).lineLimit(1).help(title)
+                if let subtitle { Text(subtitle).font(.bCaption).foregroundStyle(.secondary).lineLimit(1).help(subtitle) }
             }
             Spacer(minLength: 8)
             trail

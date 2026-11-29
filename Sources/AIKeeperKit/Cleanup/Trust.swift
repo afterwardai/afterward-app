@@ -5,7 +5,7 @@ import SwiftUI
 
 extension Brand {
     /// A fill for "safe": the green of the trust ladder. For green text use `AgentColor.good`.
-    static let ok = Color.dynamic(light: 0x1F9D55, dark: 0x4ADE80)
+    static let ok = Color.dynamic(light: 0x1FBE98, dark: 0x3EE6BE)
 }
 
 enum Tier: Int, CaseIterable, Identifiable {
@@ -22,7 +22,7 @@ enum Tier: Int, CaseIterable, Identifiable {
         }
     }
     var tone: Tone { [Tone.green, .violet, .amber][rawValue] }
-    var color: Color { [Brand.ok, Brand.merged, Brand.reclaim][rawValue] }
+    var color: Color { [Brand.mint, Brand.lilac, Brand.peach][rawValue] }
     var isSafe: Bool { self != .onlyHere }
 }
 
