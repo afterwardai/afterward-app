@@ -123,14 +123,13 @@ struct MenuContent: View {
     private var diskRow: some View {
         let safe = store.stats.safeBytes, only = store.stats.onlyHereBytes
         return HStack(spacing: 12) {
-            TierChip(symbol: "trash", tone: .green)
+            LanternButton(title: "Reclaim", size: 40, glowing: safe > 0) { store.basket.resetToSafe(); nav.showBasket = true; showWindow() }
+                .disabled(safe == 0 || store.isScanning)
             VStack(alignment: .leading, spacing: 1) {
                 Text(store.hasData ? (safe > 0 ? "\(safe.bytesString) safe to reclaim" : "Nothing safe to clear") : "Measuring…").font(.bBody.weight(.semibold))
                 Text(only > 0 ? "\(only.bytesString) more needs a look" : "\(store.disk.available.bytesString) free on this Mac").font(.bCaption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 6)
-            Button("Reclaim") { store.basket.resetToSafe(); nav.showBasket = true; showWindow() }
-                .buttonStyle(.brandProminent).controlSize(.small).disabled(safe == 0 || store.isScanning)
         }
     }
 
@@ -141,7 +140,7 @@ struct MenuContent: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(String(format: "$%.2f today", spent)).font(.bBody.weight(.semibold))
                 if budget > 0 {
-                    GeometryReader { g in ZStack(alignment: .leading) { Capsule().fill(Brand.muted); Capsule().fill(spent / budget >= 1 ? Brand.destructive : spent / budget >= 0.8 ? Brand.reclaim : Brand.accent).frame(width: max(4, g.size.width * min(spent / budget, 1))) } }.frame(height: 6)
+                    JellyBar(fraction: spent / budget, tint: spent / budget >= 1 ? Brand.pink : spent / budget >= 0.8 ? Brand.reclaim : Brand.mint, height: 8)
                     Text("\(Int((spent / budget * 100).rounded()))% of your \(String(format: "$%.0f", budget)) daily budget").font(.bCaption).foregroundStyle(.secondary)
                 } else {
                     Button("Set a daily budget") { open(.area(.agents, .budgets)) }.buttonStyle(.plain).font(.bCaption).foregroundStyle(Brand.primaryText)

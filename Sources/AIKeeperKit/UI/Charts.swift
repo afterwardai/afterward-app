@@ -9,12 +9,10 @@ struct Spark: View {
     var color: Color = Brand.accent
     var body: some View {
         GeometryReader { g in
-            Path { p in
-                for (i, v) in values.enumerated() {
-                    let pt = CGPoint(x: g.size.width * CGFloat(i) / CGFloat(max(values.count - 1, 1)), y: g.size.height * (1 - CGFloat(v)) * 0.8 + 3)
-                    i == 0 ? p.move(to: pt) : p.addLine(to: pt)
-                }
-            }.stroke(color, style: StrokeStyle(lineWidth: 1.75, lineJoin: .round))
+            let pts = values.enumerated().map { CGPoint(x: g.size.width * CGFloat($0.offset) / CGFloat(max(values.count - 1, 1)), y: g.size.height * (1 - CGFloat($0.element)) * 0.8 + 3) }
+            Path { p in for (i, pt) in pts.enumerated() { i == 0 ? p.move(to: pt) : p.addLine(to: pt) } }
+                .stroke(color, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            if let last = pts.last { Circle().fill(color).frame(width: 6, height: 6).position(last) }
         }.accessibilityHidden(true)
     }
 }
@@ -30,9 +28,9 @@ struct StackedBars: View {
             ForEach(data.indices, id: \.self) { d in
                 VStack(spacing: 1) {
                     ForEach((0..<data[d].count).reversed(), id: \.self) { s in
-                        Rectangle().fill(colors[s % colors.count]).frame(height: max(1, height * CGFloat(data[d][s] / tallest)))
+                        JellyFill(shape: RoundedRectangle(cornerRadius: 4, style: .continuous), tint: colors[s % colors.count]).frame(height: max(2, height * CGFloat(data[d][s] / tallest)))
                     }
-                }.clipShape(RoundedRectangle(cornerRadius: 2)).frame(maxWidth: .infinity)
+                }.frame(maxWidth: .infinity)
             }
         }.frame(height: height, alignment: .bottom).accessibilityHidden(true)
     }
@@ -76,12 +74,7 @@ struct HBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack { Circle().fill(color).frame(width: 8, height: 8); Text(label).font(.bBody.weight(.medium)); Spacer(); Text(value).font(.bCaption).foregroundStyle(.secondary).monospacedDigit() }
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Brand.muted)
-                    Capsule().fill(color).frame(width: max(4, g.size.width * CGFloat(min(max(fraction, 0), 1))))
-                }
-            }.frame(height: 6)
+            JellyBar(fraction: fraction, tint: color, height: 8)
         }
     }
 }

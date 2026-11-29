@@ -18,26 +18,26 @@ struct ReclaimCard: View {
                 }
             }.buttonStyle(.plain).help("See what is using your storage")
             Divider()
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.bCaption2).foregroundStyle(.secondary)
-                Spacer()
-                status
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(store.hasData ? parts.number : "—").font(.figure(26)).monospacedDigit()
-                Text(store.hasData ? parts.unit : "").font(.figure(12)).foregroundStyle(.secondary)
-            }
-            if case .measuring(let d, let t) = store.phase { ProgressView(value: Double(d), total: Double(max(t, 1))).controlSize(.small) }
-            HStack(spacing: 6) {
-                if safe == 0 && store.hasData && !store.isScanning {
-                    Button { nav.go(.review) } label: { Text("Review").frame(maxWidth: .infinity) }.buttonStyle(.brandOutline)
-                } else {
-                    Button { basket.resetToSafe(); nav.showBasket = true } label: { Text("Reclaim").frame(maxWidth: .infinity) }
-                        .buttonStyle(.brandProminent).disabled(safe == 0 || store.isScanning)
+            HStack(spacing: 10) {
+                LanternButton(title: "Reclaim", size: 42, glowing: safe > 0 && !store.isScanning) {
+                    if safe == 0 && store.hasData { nav.go(.review) } else { basket.resetToSafe(); nav.showBasket = true }
                 }
+                .disabled(store.isScanning || !store.hasData)
+                .help(safe == 0 && store.hasData ? "Review what needs a look" : "Reclaim \(safe.bytesString)")
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title).font(.bCaption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text(store.hasData ? parts.number : "—").font(.system(size: 24, weight: .medium)).tracking(-0.5).monospacedDigit().contentTransition(.numericText())
+                            .lineLimit(1).minimumScaleFactor(0.6).fixedSize(horizontal: true, vertical: false)
+                        Text(store.hasData ? parts.unit : "").font(.bCaption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
                 Button { Task { await store.rescan() } } label: { Image(systemName: "arrow.clockwise").frame(width: 14) }
-                    .buttonStyle(.brandOutline).disabled(store.isScanning).help("Rescan (⌘R)").accessibilityLabel("Rescan")
-            }.controlSize(.regular)
+                    .buttonStyle(.brandOutline).controlSize(.small).disabled(store.isScanning).help("Rescan (⌘R)").accessibilityLabel("Rescan")
+            }
+            HStack(spacing: 6) { status; Spacer(minLength: 0) }
+            if case .measuring(let d, let t) = store.phase { JellyBar(fraction: Double(d) / Double(max(t, 1)), tint: Brand.periwinkle, height: 6) }
         }
         .padding(12).panel(12)
         .padding(.horizontal, 10).padding(.bottom, 10).padding(.top, 4)
@@ -48,13 +48,18 @@ struct ReclaimCard: View {
     private var title: String {
         switch store.phase {
         case .discovering: "Finding workspaces"
-        case .measuring(let d, let t): "Measuring \(d) of \(t)"
-        default: store.stats.safeBytes == 0 && store.hasData ? "Tidy" : "Safe to reclaim"
+        case .measuring: "Measuring"
+        default: store.stats.safeBytes == 0 && store.hasData ? "Tidy" : "Safe to clear"
         }
     }
 
     @ViewBuilder private var status: some View {
-        if store.isScanning { RobotSpinner() }
+        if store.isScanning {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small).scaleEffect(0.7).frame(width: 14, height: 14)
+                Text({ if case .measuring(let d, let t) = store.phase { return "Measuring \(d) of \(t)" }; return "Finding workspaces" }()).font(.bCaption2).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
         else {
             let stale = store.lastScan.map { Date().timeIntervalSince($0) > 3600 } ?? true
             HStack(spacing: 4) {
@@ -127,8 +132,7 @@ struct SidebarView: View {
         let on = nav.area == a
         return Button { nav.open(a) } label: {
             HStack(spacing: 10) {
-                Image(systemName: a.symbol).font(.system(size: 13, weight: .regular)).frame(width: 18)
-                    .foregroundStyle(on ? Brand.primaryText : Brand.mutedForeground)
+                GlyphTile(symbol: a.glyph, tint: a.tint, size: 24)
                 Text(a.rawValue).font(.brand(13, on ? .semibold : .regular))
                 Spacer(minLength: 4)
                 if let b = badge(a) {
@@ -138,9 +142,9 @@ struct SidebarView: View {
                         .foregroundStyle(hot ? Brand.reclaimText : Brand.mutedForeground)
                 }
             }
-            .foregroundStyle(on ? Brand.primaryText : Color.primary)
-            .padding(.horizontal, 10).frame(height: 30)
-            .background(on ? Brand.primaryTint : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .foregroundStyle(Color.primary)
+            .padding(.horizontal, 8).frame(height: 38)
+            .modifier(SelectedRow(on: on))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -160,6 +164,36 @@ struct SidebarView: View {
             if waiting > 0 { return "\(waiting) needs you" }
             let review = store.skills.filter { let v = SkillLibrary.verdict($0, store.skillScans); return v == .caution || v == .danger }.count
             return review > 0 ? "\(review) to review" : nil
+        }
+    }
+}
+
+/// The open sidebar item: a raised white surface. The one place the sidebar uses a shadow.
+private struct SelectedRow: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        if on { content.surface(Brand.card, radius: 14, .raised) } else { content }
+    }
+}
+
+extension Area {
+    /// The SF Symbol and jelly colour of each area, so an icon says what the area is.
+    var glyph: String {
+        switch self {
+        case .today: "sun.max"
+        case .sessions: "text.justify.left"
+        case .insights: "chart.bar.xaxis"
+        case .cleanup: "trash"
+        case .agents: "cpu"
+        }
+    }
+    var tint: Color {
+        switch self {
+        case .today: Brand.sky
+        case .sessions: Brand.lilac
+        case .insights: Brand.periwinkle
+        case .cleanup: Brand.mint
+        case .agents: Brand.indigo
         }
     }
 }

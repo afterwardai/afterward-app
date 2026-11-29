@@ -121,6 +121,7 @@ final class Store {
     let rules = RuleBook()
     let apps = AppModel()
     let files = FilesModel()
+    let models = ModelsModel()
     let storage = StorageModel()
     @ObservationIgnored private var started = false
 

@@ -70,6 +70,7 @@ struct AppsTab: View {
     @State private var checked: Set<String> = []
     @State private var skipped: Set<String> = []          // leftovers the person unticked
     @State private var removal: AppRemoval?
+    @Environment(\.areaChrome) private var chrome
 
     private var model: AppModel { store.apps }
     private var rows: [InstalledApp] {
@@ -82,12 +83,15 @@ struct AppsTab: View {
         let pick = model.apps.first { $0.id == selected } ?? rows.first
         GeometryReader { g in
             HStack(spacing: 0) {
-                VStack(spacing: 12) {
-                    if model.orphanBytes > 0 { orphanBanner }
-                    toolbar
-                    table(rows, pick: pick)
-                    selectionBar
-                }.padding(.horizontal, 28).padding(.vertical, 10)
+                VStack(spacing: 0) {
+                    chrome
+                    VStack(spacing: 12) {
+                        if model.orphanBytes > 0 { orphanBanner }
+                        toolbar
+                        table(rows, pick: pick)
+                        selectionBar
+                    }.padding(.horizontal, 28).padding(.vertical, 10)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 if let pick, g.size.width >= 980 { Divider(); inspector(pick).frame(width: 360) }
             }
         }

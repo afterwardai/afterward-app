@@ -12,13 +12,13 @@ struct TodayHome: View {
         Page {
             headline(items)
             AdaptiveRow(spacing: 14, minChild: 270) {
-                ReclaimTile()
-                SpendTile()
-                RunningTile()
+                RunningTile().reveal(0)
+                SpendTile().reveal(1)
+                ReclaimTile().reveal(2)
             }
             AdaptiveRow(spacing: 14, minChild: 420) {
-                NeedsCard(items: items).frame(maxWidth: .infinity)
-                TimelineCard().frame(width: 440)
+                NeedsCard(items: items).frame(maxWidth: .infinity).reveal(3)
+                TimelineCard().frame(width: 440).reveal(4)
             }
         }
     }
@@ -33,82 +33,48 @@ struct TodayHome: View {
     }
 }
 
-// MARK: Reclaim
+// MARK: The three tiles
 
-private struct Donut: View {
-    let parts: [(Double, Color)]
-    var lineWidth: CGFloat = 15
+/// A week of bars with the weekday under each, today in full colour.
+private struct WeekBars: View {
+    let values: [Double]
+    var tint: Color
     var body: some View {
-        let total = max(parts.reduce(0) { $0 + $1.0 }, 1)
-        ZStack {
-            Circle().stroke(Brand.muted, lineWidth: lineWidth)
-            ForEach(parts.indices, id: \.self) { i in
-                if parts[i].0 > 0 {
-                    let start = parts[..<i].reduce(0) { $0 + $1.0 } / total
-                    let end = start + parts[i].0 / total
-                    let gap = 0.008
-                    Circle().trim(from: start + gap, to: max(start + gap, end - gap))
-                        .stroke(parts[i].1, style: StrokeStyle(lineWidth: lineWidth, lineCap: .butt)).rotationEffect(.degrees(-90))
-                }
+        let peak = max(values.max() ?? 0, 0.01)
+        let days = (0..<values.count).map { Calendar.current.date(byAdding: .day, value: $0 - (values.count - 1), to: Date()) ?? Date() }
+        HStack(alignment: .bottom, spacing: 6) {
+            ForEach(values.indices, id: \.self) { i in
+                VStack(spacing: 4) {
+                    JellyFill(shape: RoundedRectangle(cornerRadius: 4, style: .continuous), tint: tint)
+                        .frame(height: max(4, 30 * values[i] / peak)).opacity(i == values.count - 1 ? 1 : 0.55)
+                    Text(days[i].formatted(.dateTime.weekday(.narrow))).font(.system(size: 9, weight: .medium)).foregroundStyle(.tertiary)
+                }.frame(maxWidth: .infinity)
             }
-        }.padding(lineWidth / 2)
+        }
+        .frame(height: 46, alignment: .bottom)
+        .accessibilityHidden(true)
     }
 }
 
 private struct ReclaimTile: View {
     @Environment(Store.self) private var store
-    @Environment(NavState.self) private var nav
-    @Environment(Basket.self) private var basket
-
     var body: some View {
         let st = store.stats
-        let safe = st.safeBytes, parts = safe.byteParts
-        let tiers: [(Tier, Int64)] = [(.rebuildable, st.rebuildBytes), (.onRemote, st.remoteBytes)]
-        let scan: String = store.isScanning ? "Scanning" : store.lastScan.map { $0.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)) } ?? "Not scanned"
-        Card(padding: 18) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack { Text("Safe to reclaim").font(.bCaption2).foregroundStyle(.secondary); Spacer(); Text(scan).font(.bCaption2).foregroundStyle(.tertiary) }
-                HStack(spacing: 18) {
-                    ZStack {
-                        Donut(parts: tiers.map { (Double($0.1), $0.0.color) })
-                        VStack(spacing: 0) {
-                            Text(store.hasData ? parts.number : "—").font(.figure(24)).monospacedDigit()
-                            Text(parts.unit.isEmpty ? " " : parts.unit).font(.bCaption2).foregroundStyle(.secondary)
+        let parts: [(Int64, Color, String)] = [(st.rebuildBytes, Brand.mint, "Rebuildable"), (st.remoteBytes, Brand.lilac, "On a remote"), (st.onlyHereBytes, Brand.peach, "Only here")]
+        let total = max(parts.reduce(Int64(0)) { $0 + $1.0 }, 1)
+        TintCard(title: "Safe to reclaim", symbol: "trash", tint: Brand.mint, value: store.hasData ? st.safeBytes.bytesString : "—",
+                 note: st.onlyHereBytes > 0 ? "\(st.onlyHereBytes.bytesString) more needs a look" : "Nothing else needs a look") {
+            VStack(alignment: .leading, spacing: 7) {
+                GeometryReader { g in
+                    HStack(spacing: 3) {
+                        ForEach(parts.indices, id: \.self) { i in
+                            if parts[i].0 > 0 { JellyFill(shape: Capsule(), tint: parts[i].1).frame(width: max(8, (g.size.width - 6) * CGFloat(parts[i].0) / CGFloat(total))) }
                         }
                     }
-                    .frame(width: 116, height: 116)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Safe to reclaim \(safe.bytesString). " + tiers.map { "\($0.0.title) \($0.1.bytesString)" }.joined(separator: ", "))
-                    VStack(alignment: .leading, spacing: 9) {
-                        ForEach(tiers, id: \.0.id) { t, b in
-                            HStack(spacing: 8) {
-                                Circle().fill(t.color).frame(width: 7, height: 7)
-                                Text(t.title).font(.bCaption).lineLimit(1)
-                                Spacer(minLength: 4)
-                                Text(b.bytesString).font(.bCaption.weight(.semibold)).monospacedDigit().lineLimit(1)
-                            }
-                        }
-                        if st.onlyHereBytes > 0 {
-                            HStack(spacing: 8) {
-                                Circle().strokeBorder(Tier.onlyHere.color, lineWidth: 1.5).frame(width: 7, height: 7)
-                                Text("Needs a look").font(.bCaption).foregroundStyle(.secondary).lineLimit(1)
-                                Spacer(minLength: 4)
-                                Text(st.onlyHereBytes.bytesString).font(.bCaption).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
-                            }.padding(.top, 8).overlay(alignment: .top) { Divider() }
-                        }
-                    }
-                }
-                Spacer(minLength: 0)
-                HStack(spacing: 8) {
-                    Button { Task { await store.rescan() } } label: {
-                        if store.isScanning { ProgressView().controlSize(.small).scaleEffect(0.6).frame(width: 14, height: 14) } else { Image(systemName: "arrow.clockwise").frame(width: 14, height: 14) }
-                    }.controlSize(.small).disabled(store.isScanning).help("Rescan (⌘R)").accessibilityLabel("Rescan")
-                    Spacer(minLength: 0)
-                    if safe == 0 && store.hasData && !store.isScanning {
-                        Button("Review") { nav.go(.review) }.controlSize(.small).fixedSize()
-                    } else {
-                        Button("Reclaim \(safe.bytesString)") { basket.resetToSafe(); nav.showBasket = true }
-                            .buttonStyle(.brandProminent).controlSize(.small).fixedSize().disabled(safe == 0 || store.isScanning)
+                }.frame(height: 12)
+                HStack(spacing: 12) {
+                    ForEach(parts.indices, id: \.self) { i in
+                        if parts[i].0 > 0 { HStack(spacing: 4) { Circle().fill(parts[i].1).frame(width: 6, height: 6); Text(parts[i].2).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1) } }
                     }
                 }
             }
@@ -116,38 +82,16 @@ private struct ReclaimTile: View {
     }
 }
 
-// MARK: Spend
-
-private struct DaySpend: Identifiable { let day: Date; var by: [AgentTool: Double]; var id: Date { day }; var total: Double { by.values.reduce(0, +) } }
-
 private struct SpendTile: View {
     @Environment(Store.self) private var store
-    @Environment(NavState.self) private var nav
-    @State private var week: [DaySpend] = []
-
+    @State private var week: [Double] = []
     var body: some View {
-        let today = week.last?.total ?? 0, yesterday = week.count >= 2 ? week[week.count - 2].total : 0
-        let agents = Array(Set(week.flatMap { $0.by.keys })).sorted { a, b in week.reduce(0) { $0 + ($1.by[a] ?? 0) } > week.reduce(0) { $0 + ($1.by[b] ?? 0) } }
-        let spent = store.spentToday
-        let whole = Int(spent), cents = Int(((spent - Double(whole)) * 100).rounded())
-        Card(padding: 18) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack { Text("Last 7 days").font(.bCaption2).foregroundStyle(.secondary); Spacer(); if yesterday > 0 { let d = Int(((today - yesterday) / yesterday * 100).rounded()); Tag(text: (d >= 0 ? "+" : "−") + "\(abs(d))% vs yesterday", tone: .gray) } }
-                HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text("$\(whole)").font(.figure(30)).monospacedDigit()
-                    Text(String(format: ".%02d", cents)).font(.figure(15)).foregroundStyle(.secondary).monospacedDigit()
-                    Text("today").font(.bCaption).foregroundStyle(.secondary).padding(.leading, 6)
-                }
-                SpendBars(days: week, agents: agents).frame(height: 84)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Spend over the last 7 days: " + week.map { String(format: "$%.0f", $0.total) }.joined(separator: ", "))
-                Spacer(minLength: 0)
-                HStack {
-                    Legend(items: agents.prefix(2).map { a in ("\(a.rawValue.capitalized) \(Self.money(week.reduce(0) { $0 + ($1.by[a] ?? 0) }))", AgentColor.of(a.rawValue)) })
-                    Spacer(minLength: 0)
-                    Button("Budgets") { nav.open(.agents, .budgets) }.controlSize(.small).fixedSize()
-                }
-            }
+        let today = week.last ?? 0, yesterday = week.count >= 2 ? week[week.count - 2] : 0
+        let total = "$" + Int(week.reduce(0, +).rounded()).formatted()
+        let delta = yesterday > 0 ? Int(((today - yesterday) / yesterday * 100).rounded()) : nil
+        TintCard(title: "Spent today", symbol: "dollarsign.circle", tint: Brand.peach, value: String(format: "$%.2f", store.spentToday), note: "\(total) in 7 days",
+                 chip: delta.map { ((($0 >= 0) ? "+" : "−") + "\(abs($0))% vs yesterday", $0 > 25 ? Brand.reclaimText : Color.secondary) }) {
+            WeekBars(values: week.isEmpty ? Array(repeating: 0, count: 7) : week, tint: Brand.peach)
         }
         .task(id: store.usage.count) {
             let rows = store.usage
@@ -155,94 +99,34 @@ private struct SpendTile: View {
         }
     }
 
-    private static func money(_ v: Double) -> String { v.formatted(.currency(code: "USD").precision(.fractionLength(0))) }
-
-    private nonisolated static func compute(_ rows: [UsageRow]) -> [DaySpend] {
+    private nonisolated static func compute(_ rows: [UsageRow]) -> [Double] {
         let cal = Calendar.current, start = cal.startOfDay(for: Date())
         let days = (0..<7).compactMap { cal.date(byAdding: .day, value: $0 - 6, to: start) }
-        var out = days.map { DaySpend(day: $0, by: [:]) }
+        var out = [Double](repeating: 0, count: 7)
         let index = Dictionary(uniqueKeysWithValues: days.enumerated().map { ($1, $0) })
-        for r in rows {
-            guard let i = index[cal.startOfDay(for: r.day)] else { continue }
-            out[i].by[r.agent, default: 0] += r.cost
-        }
+        for r in rows { if let i = index[cal.startOfDay(for: r.day)] { out[i] += r.cost } }
         return out
     }
 }
 
-private struct SpendBars: View {
-    let days: [DaySpend]
-    let agents: [AgentTool]
-    var body: some View {
-        let peak = max(days.map(\.total).max() ?? 0, 0.01)
-        VStack(spacing: 4) {
-            GeometryReader { g in
-                HStack(alignment: .bottom, spacing: 5) {
-                    ForEach(days) { d in
-                        VStack(spacing: 1) {
-                            ForEach(agents.reversed(), id: \.self) { a in
-                                if let v = d.by[a], v > 0 { Rectangle().fill(AgentColor.of(a.rawValue)).frame(height: max(2, (g.size.height - 2) * v / peak)) }
-                            }
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
-                        .frame(maxWidth: .infinity).opacity(d.id == days.last?.id ? 1 : 0.8)
-                    }
-                }.frame(maxHeight: .infinity, alignment: .bottom)
-            }
-            HStack {
-                Text(days.first.map { $0.day.formatted(.dateTime.weekday(.abbreviated)) } ?? "").font(.bCaption2).foregroundStyle(.secondary)
-                Spacer()
-                Text("Today").font(.bCaption2).foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
-// MARK: Running
-
 private struct RunningTile: View {
-    /// 41m, 3h 8m: no seconds once it has run for a minute.
-    private static func span(_ t: TimeInterval) -> String {
-        let m = Int(t / 60)
-        return m < 1 ? "just now" : m < 60 ? "\(m)m" : m % 60 == 0 ? "\(m / 60)h" : "\(m / 60)h \(m % 60)m"
-    }
     @Environment(Store.self) private var store
-    @Environment(NavState.self) private var nav
-
     var body: some View {
         let live = store.agents.filter { $0.kind != .mcp }
         let working = live.filter { $0.state == .working }.count, waiting = live.filter { $0.state == .needsInput }.count
-        let window: TimeInterval = 12 * 3600
-        Card(padding: 18) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Agents").font(.bCaption2).foregroundStyle(.secondary)
-                    Spacer()
-                    if waiting > 0 { Tag(text: "\(waiting) waiting", tone: .amber) } else if working > 0 { Tag(text: "\(working) working", tone: .blue) }
+        TintCard(title: "Agents", symbol: "cpu", tint: Brand.indigo,
+                 value: live.isEmpty ? "None running" : working > 0 ? "\(working) working" : "\(live.count) idle",
+                 note: waiting > 0 ? "\(waiting) waiting on you" : live.isEmpty ? "Start an agent and it shows up here" : "Nothing waiting",
+                 chip: waiting > 0 ? ("Needs you", Brand.reclaimText) : nil) {
+            // One bead per agent, coloured by what it is doing.
+            HStack(spacing: 4) {
+                ForEach(live.prefix(10)) { a in
+                    let c = a.state == .needsInput ? Brand.peach : a.state == .working ? Brand.indigo : Brand.slate
+                    JellyFill(shape: Capsule(), tint: c).frame(height: 12)
                 }
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text("\(live.count)").font(.figure(30)).monospacedDigit()
-                    Text(live.count == 1 ? "agent" : "agents").font(.figure(15)).foregroundStyle(.secondary)
-                }
-                VStack(spacing: 9) {
-                    if live.isEmpty { Text("No agents are running.").font(.bCaption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
-                    ForEach(live.prefix(5)) { a in
-                        HStack(spacing: 8) {
-                            Circle().fill(a.state == .needsInput ? Brand.reclaim : AgentColor.of(a.kind.rawValue).opacity(a.state == .idle ? 0.4 : 1)).frame(width: 7, height: 7)
-                            Text(store.workspace(for: a)?.name ?? a.cwd.map { ($0 as NSString).lastPathComponent } ?? a.kind.rawValue)
-                                .font(.bCaption).lineLimit(1).truncationMode(.middle)
-                            Spacer(minLength: 4)
-                            Text(a.state == .needsInput ? "Waiting" : Self.span(a.elapsed)).font(.bCaption2).foregroundStyle(a.state == .needsInput ? Brand.reclaimText : Color.secondary).monospacedDigit().fixedSize()
-                        }
-                    }
-                }
-                Spacer(minLength: 0)
-                HStack {
-                    Text(live.count > working + waiting ? "\(live.count - working - waiting) idle" : " ").font(.bCaption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Open sessions") { nav.open(.sessions, .live) }.controlSize(.small).fixedSize()
-                }
+                if live.isEmpty { Capsule().fill(Color.primary.opacity(0.07)).frame(height: 12) }
             }
+            .frame(height: 12)
         }
     }
 }
@@ -255,8 +139,12 @@ private struct NeedsCard: View {
     let items: [AttentionItem]
 
     private func symbol(_ id: String) -> String {
-        if id.hasPrefix("agent") { return "bolt.horizontal" }
-        switch id { case "ws": return "trash"; case "skills": return "shield"; case "budget": return "dollarsign.circle"; case "loops": return "arrow.triangle.2.circlepath"; default: return "circle" }
+        if id.hasPrefix("agent") { return "waveform.path.ecg" }
+        switch id { case "ws": return "trash"; case "skills": return "exclamationmark.shield"; case "budget": return "dollarsign.circle"; case "loops": return "arrow.triangle.2.circlepath"; default: return "circle" }
+    }
+    private func glyphTint(_ it: AttentionItem) -> Color {
+        if it.id.hasPrefix("agent") { return Brand.indigo }
+        switch it.id { case "ws": return Brand.mint; case "skills", "loops": return Brand.peach; case "budget": return Brand.peach; default: return Brand.slate }
     }
 
     var body: some View {
@@ -267,10 +155,10 @@ private struct NeedsCard: View {
                 if items.isEmpty { Text("Nothing needs you right now.").font(.bCaption).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.bottom, 14) }
                 ForEach(Array(items.prefix(4).enumerated()), id: \.element.id) { i, it in
                     HStack(spacing: 14) {
-                        TierChip(symbol: symbol(it.id), tone: it.tone, size: 34)
+                        GlyphTile(symbol: symbol(it.id), tint: glyphTint(it), size: 34)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(it.title).font(.bBody.weight(.semibold)).lineLimit(1)
-                            Text(it.subtitle).font(.bCaption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(it.title).font(.bBody.weight(.semibold)).lineLimit(1).help(it.title)
+                            Text(it.subtitle).font(.bCaption).foregroundStyle(.secondary).lineLimit(1).help(it.subtitle)
                         }
                         Spacer(minLength: 8)
                         if i == 0 { Button(it.action) { it.go(nav, store) }.buttonStyle(.brandProminent).controlSize(.small).fixedSize() } else { Button(it.action) { it.go(nav, store) }.controlSize(.small).fixedSize() }
@@ -281,9 +169,9 @@ private struct NeedsCard: View {
                     HStack { Text("Worth changing").font(.bHeadline); Spacer(); Tag(text: "\(tips.count) suggestion\(tips.count == 1 ? "" : "s")", tone: .violet) }
                         .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 8).overlay(alignment: .top) { Divider() }
                     HStack(spacing: 14) {
-                        TierChip(symbol: "bolt", tone: .violet, size: 34)
+                        GlyphTile(symbol: "lightbulb", tint: Brand.lilac, size: 34)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(tip.title).font(.bBody.weight(.semibold)).lineLimit(1)
+                            Text(tip.title).font(.bBody.weight(.semibold)).lineLimit(1).help(tip.title + "\n" + tip.body)
                             Text(tip.caption.isEmpty ? tip.body : "\(tip.value) \(tip.caption)").font(.bCaption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer(minLength: 8)
@@ -318,7 +206,7 @@ private struct TimelineCard: View {
                     HStack(spacing: 12) {
                         Circle().fill(color).frame(width: 9, height: 9).overlay { if isLive { Circle().strokeBorder(color.opacity(0.35), lineWidth: 3).frame(width: 15, height: 15) } }.frame(width: 15)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(s.title.isEmpty ? s.project : s.title).font(.bBody.weight(.semibold)).lineLimit(1)
+                            Text(s.title.isEmpty ? s.project : s.title).font(.bBody.weight(.semibold)).lineLimit(1).help(s.title.isEmpty ? s.project : s.title)
                             Text((isLive ? "Working" : s.last.formatted(date: .omitted, time: .shortened)) + " · \(s.project)").font(.bCaption2).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer(minLength: 6)

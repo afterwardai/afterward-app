@@ -69,7 +69,7 @@ struct PaletteView: View {
                         }
                         Button { picked = i; run(list) } label: {
                             HStack(spacing: 12) {
-                                Image(systemName: r.symbol).frame(width: 26, height: 26).background(Brand.muted, in: RoundedRectangle(cornerRadius: 8, style: .continuous)).foregroundStyle(.secondary)
+                                GlyphTile(symbol: r.symbol, tint: Brand.periwinkle, size: 26)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(r.title).font(.bBody.weight(.medium)).lineLimit(1)
                                     if !r.subtitle.isEmpty { Text(r.subtitle).font(.bCaption).foregroundStyle(.secondary).lineLimit(1) }

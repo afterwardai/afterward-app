@@ -185,6 +185,9 @@ struct TraceDetailView: View {
     @State private var filter: Filter = .all
     @State private var tool = ""
     @State private var selected: String?
+    @State private var collapsed = Set<Int>()   // turns folded in the tree
+    @State private var find = ""
+    @FocusState private var treeFocused: Bool
     @State private var pane = 0
     @State private var sharing = false
 
@@ -199,21 +202,14 @@ struct TraceDetailView: View {
             HStack(spacing: 10) {
                 Button { nav.openTrace = nil } label: { HStack(spacing: 4) { Image(systemName: "chevron.left").font(.system(size: 10, weight: .semibold)); Text("Traces") }.font(.bCaption).foregroundStyle(.secondary) }.buttonStyle(.plain)
                 Text("/").font(.bCaption).foregroundStyle(.tertiary)
-                Text(session.title.isEmpty ? session.project : session.title).font(.brand(15, .semibold)).lineLimit(1)
+                Text(session.title.isEmpty ? session.project : session.title).font(.brand(15, .semibold)).lineLimit(1).help(session.title.isEmpty ? session.project : session.title)
                 Tag(text: o.0, tone: o.1).fixedSize()
                 Spacer(minLength: 8)
                 Button("Resume in Terminal") { Resume.open(session) }.buttonStyle(.brandOutline).controlSize(.small).disabled(!FileManager.default.fileExists(atPath: session.cwd))
                 Button("Share") { sharing = true }.buttonStyle(.brandOutline).controlSize(.small)
             }.padding(.horizontal, 28).frame(height: 52)
-            HStack(spacing: 22) {
-                ForEach(DTab.allCases, id: \.self) { t in
-                    Button { tab = t } label: {
-                        Text(t.rawValue).font(.brand(13, .medium)).foregroundStyle(tab == t ? Brand.primaryText : Brand.mutedForeground).padding(.top, 10).padding(.bottom, 11)
-                            .overlay(alignment: .bottom) { Rectangle().fill(tab == t ? Brand.accent : .clear).frame(height: 2) }.contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                }
-                Spacer()
-            }.padding(.horizontal, 28).overlay(alignment: .bottom) { Divider() }
+            TraceAnnotateBar(session: session, detail: detail)
+            HStack { Seg(DTab.allCases.map { ($0.rawValue, $0) }, selection: $tab); Spacer() }.padding(.horizontal, 28).padding(.bottom, 8)
             Group {
                 if let d = detail {
                     if d.turns.isEmpty { Text("This session's log could not be read in full. Steps are available for Claude Code sessions.").foregroundStyle(.secondary).padding(28).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
@@ -246,9 +242,13 @@ struct TraceDetailView: View {
             let spans = t.spans.indices.filter { i in
                 let sp = t.spans[i]
                 return (filter == .all || (filter == .slow && sp.ms >= 5000) || (filter == .errors && sp.failed)) && (tool.isEmpty || sp.name == tool)
+                    && (find.isEmpty || sp.title.localizedCaseInsensitiveContains(find) || sp.name.localizedCaseInsensitiveContains(find))
             }
-            if filter != .all || !tool.isEmpty, spans.isEmpty { continue }
-            out.append(.turn(t.id)); out += spans.map { .span(t.id, $0) }
+            if filter != .all || !tool.isEmpty || !find.isEmpty, spans.isEmpty { continue }
+            out.append(.turn(t.id))
+            // A folded turn hides its steps, unless you are searching or filtering for them.
+            if collapsed.contains(t.id) && filter == .all && tool.isEmpty && find.isEmpty { continue }
+            out += spans.map { .span(t.id, $0) }
         }
         return out
     }
@@ -258,11 +258,20 @@ struct TraceDetailView: View {
         let tools = Array(Set(d.turns.flatMap { $0.spans.map(\.name) })).sorted()
         return HStack(spacing: 0) {
             VStack(spacing: 12) {
+                traceTotals(d).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     Seg(Filter.allCases.map { ($0.rawValue, $0) }, selection: $filter)
                     PillMenu([("Tool: any", "")] + tools.map { ("Tool: " + $0.replacingOccurrences(of: "mcp__", with: ""), $0) }, selection: $tool)
+                    HStack(spacing: 6) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        TextField("Find a step", text: $find).textFieldStyle(.plain)
+                        if !find.isEmpty { Button { find = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }.buttonStyle(.plain) }
+                    }
+                    .padding(.horizontal, 10).frame(height: 28).frame(width: 190)
+                    .background(Brand.card, in: Capsule()).overlay(Capsule().strokeBorder(Brand.border))
                     Spacer()
-                    Text("\(d.toolCalls) tool calls · \(d.modelCalls) model calls · \(dur(d.seconds))").font(.bCaption).foregroundStyle(.secondary)
+                    Button(collapsed.isEmpty ? "Fold all" : "Unfold all") { withAnimation(Motion.spring) { collapsed = collapsed.isEmpty ? Set(d.turns.map(\.id)) : [] } }
+                        .buttonStyle(.brandOutline).controlSize(.small)
                 }
                 VStack(spacing: 0) {
                     HStack(spacing: 10) {
@@ -272,9 +281,15 @@ struct TraceDetailView: View {
                     Divider()
                     List(list) { r in
                         treeRow(r, d)
-                            .contentShape(Rectangle()).onTapGesture { selected = r.id; pane = 0 }
+                            .contentShape(Rectangle()).onTapGesture { selected = r.id; pane = 0; treeFocused = true }
                             .listRowInsets(EdgeInsets()).listRowBackground((selected ?? "s") == r.id ? Brand.primaryTint : Color.clear)
                     }.listStyle(.plain).scrollContentBackground(.hidden)
+                    .focusable().focused($treeFocused).focusEffectDisabled()
+                    // Up and down walk the steps, left and right fold and unfold a turn.
+                    .onKeyPress(.downArrow) { move(1, list); return .handled }
+                    .onKeyPress(.upArrow) { move(-1, list); return .handled }
+                    .onKeyPress(.leftArrow) { fold(true, list); return .handled }
+                    .onKeyPress(.rightArrow) { fold(false, list); return .handled }
                 }.frame(maxHeight: .infinity).panel().clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }.padding(.horizontal, 28).padding(.vertical, 16)
             Divider()
@@ -282,39 +297,82 @@ struct TraceDetailView: View {
         }
     }
 
-    private func chip(_ s: String, _ tone: Tone) -> some View {
-        Text(s).font(.code(10).weight(.semibold)).foregroundStyle(tone.fg).frame(width: 22, height: 22).background(tone.bg, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    /// The whole trace in one line of numbers, like the totals above a LangSmith run tree.
+    private func traceTotals(_ d: TraceDetail) -> some View {
+        let failed = d.turns.reduce(0) { $0 + $1.spans.filter(\.failed).count }
+        let out = d.turns.reduce(0) { $0 + $1.outTokens }
+        return StatStrip(items: [
+            .init(title: "Latency", value: dur(d.seconds), note: "\(d.turns.count) turns"),
+            .init(title: "Output tokens", value: tok(out)),
+            .init(title: "Cost", value: String(format: "$%.2f", d.cost)),
+            .init(title: "Tool calls", value: "\(d.toolCalls)", note: failed > 0 ? "\(failed) failed" : "none failed"),
+            .init(title: "Model calls", value: "\(d.modelCalls)"),
+        ])
+    }
+
+    private func move(_ by: Int, _ list: [Row]) {
+        guard !list.isEmpty else { return }
+        let i = list.firstIndex { $0.id == (selected ?? "s") } ?? 0
+        selected = list[min(max(i + by, 0), list.count - 1)].id; pane = 0
+    }
+
+    private func fold(_ closed: Bool, _ list: [Row]) {
+        guard let id = selected else { return }
+        var turn: Int?
+        for r in list { if case .turn(let t) = r, r.id == id { turn = t } }
+        if turn == nil, let i = list.firstIndex(where: { $0.id == id }), case .span(let t, _) = list[i] { turn = t; if closed { selected = "t\(t)" } }
+        guard let t = turn else { return }
+        withAnimation(Motion.spring) { if closed { collapsed.insert(t) } else { collapsed.remove(t) } }
+    }
+
+    private func glyph(_ symbol: String, _ tint: Color) -> some View { GlyphTile(symbol: symbol, tint: tint, size: 22) }
+
+    /// What a tool call is: a command, an edit, a read, an MCP call. The icon and colour say it.
+    private func kind(_ name: String, failed: Bool) -> (String, Color) {
+        if failed { return ("exclamationmark.triangle", Brand.peach) }
+        let n = name.lowercased()
+        if n.contains("bash") || n.contains("shell") || n.contains("exec") { return ("terminal", Brand.mint) }
+        if n.contains("edit") || n.contains("write") || n.contains("patch") { return ("pencil", Brand.periwinkle) }
+        if n.contains("read") || n.contains("grep") || n.contains("glob") || n.contains("search") { return ("doc.text.magnifyingglass", Brand.sky) }
+        if n.hasPrefix("mcp") { return ("powerplug", Brand.indigo) }
+        return ("wrench.and.screwdriver", Brand.lilac)
     }
 
     @ViewBuilder private func treeRow(_ r: Row, _ d: TraceDetail) -> some View {
         switch r {
         case .session:
-            line(0, chip("S", .gray), "Session " + session.project, bold: true, start: 0, width: 1, color: Brand.mutedForeground.opacity(0.35), d: d,
+            line(0, glyph("list.bullet", Brand.slate), "Session " + session.project, bold: true, start: 0, width: 1, color: Brand.slate.opacity(0.5), d: d,
                  tokens: tok(d.turns.reduce(0) { $0 + $1.outTokens }), cost: String(format: "$%.2f", d.cost), time: dur(d.seconds))
         case .turn(let t):
             let turn = d.turns[t]
-            line(14, chip("M", .blue), "Turn \(t + 1): " + turn.prompt.replacingOccurrences(of: "\n", with: " "), bold: true, start: turn.offset / d.seconds, width: turn.seconds / d.seconds, color: Brand.accent, d: d,
+            line(4, HStack(spacing: 4) {
+                Button { withAnimation(Motion.spring) { if collapsed.contains(t) { collapsed.remove(t) } else { collapsed.insert(t) } } } label: {
+                    Image(systemName: collapsed.contains(t) ? "chevron.right" : "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary).frame(width: 14, height: 22)
+                }.buttonStyle(.plain)
+                glyph("bubble.left", Brand.lilac)
+            }, "Turn \(t + 1): " + turn.prompt.replacingOccurrences(of: "\n", with: " "), bold: true, start: turn.offset / d.seconds, width: turn.seconds / d.seconds, color: Brand.lilac, d: d,
                  tokens: tok(turn.outTokens), cost: String(format: "$%.2f", turn.cost), time: dur(turn.seconds))
         case .span(let t, let i):
             let sp = d.turns[t].spans[i]
-            line(30, chip("T", sp.failed ? .red : .violet), sp.title, bold: false, start: sp.offset / d.seconds, width: sp.ms / 1000 / d.seconds, color: sp.failed ? Brand.reclaim : AgentColor.codex, d: d,
-                 tokens: "", cost: "", time: dur(sp.ms / 1000), failed: sp.failed)
+            let k = kind(sp.name, failed: sp.failed)
+            line(30, glyph(k.0, k.1), sp.title, bold: false, start: sp.offset / d.seconds, width: sp.ms / 1000 / d.seconds, color: k.1, d: d,
+                 tokens: "", cost: "", time: dur(sp.ms / 1000), failed: sp.failed, slow: sp.ms >= 30_000)
         }
     }
 
-    private func line(_ indent: CGFloat, _ chip: some View, _ title: String, bold: Bool, start: Double, width: Double, color: Color, d: TraceDetail, tokens: String, cost: String, time: String, failed: Bool = false) -> some View {
+    private func line(_ indent: CGFloat, _ chip: some View, _ title: String, bold: Bool, start: Double, width: Double, color: Color, d: TraceDetail, tokens: String, cost: String, time: String, failed: Bool = false, slow: Bool = false) -> some View {
         HStack(spacing: 10) {
-            HStack(spacing: 8) { chip; Text(title).font(.bBody.weight(bold ? .medium : .regular)).foregroundStyle(failed ? Brand.destructive : Color.primary).lineLimit(1) }
+            HStack(spacing: 8) { chip; Text(title).font(.bBody.weight(bold ? .medium : .regular)).foregroundStyle(failed ? Brand.destructive : Color.primary).lineLimit(1).help(title) }
                 .padding(.leading, indent).frame(maxWidth: .infinity, alignment: .leading)
             GeometryReader { g in
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 4).fill(Brand.muted)
-                    RoundedRectangle(cornerRadius: 3).fill(color).frame(width: max(3, g.size.width * min(width, 1)), height: 8).offset(x: min(g.size.width - 3, g.size.width * min(max(start, 0), 1)))
-                }
+                    Capsule().fill(Color.primary.opacity(0.06)).frame(height: 8)
+                    JellyFill(shape: Capsule(), tint: color).frame(width: max(5, g.size.width * min(width, 1)), height: 8).offset(x: min(g.size.width - 5, g.size.width * min(max(start, 0), 1)))
+                }.frame(maxHeight: .infinity)
             }.frame(width: 220, height: 14)
             Text(tokens).font(.bCaption).foregroundStyle(.secondary).monospacedDigit().frame(width: 60, alignment: .trailing)
             Text(cost).font(.bCaption).foregroundStyle(.secondary).monospacedDigit().frame(width: 56, alignment: .trailing)
-            Text(time).font(.bCaption).monospacedDigit().frame(width: 60, alignment: .trailing)
+            Text(time).font(.bCaption).monospacedDigit().foregroundStyle(slow ? Brand.reclaimText : Color.primary).frame(width: 60, alignment: .trailing)
         }.padding(.horizontal, 16).padding(.vertical, 6)
     }
 
@@ -334,10 +392,26 @@ struct TraceDetailView: View {
                         if sp.denied { Tag(text: "Declined by you", tone: .amber) } else if sp.failed { Tag(text: "Failed", tone: .red) } else { Tag(text: "OK", tone: .green) }
                         Tag(text: dur(sp.ms / 1000)); Tag(text: "Turn \(t + 1) of \(d.turns.count)"); Tag(text: Self.clock.string(from: sp.at))
                     }
-                    Seg([("Input", 0), ("Output", 1)], selection: $pane)
-                    codeBlock(pane == 0 ? sp.input : sp.output, failed: pane == 1 && sp.failed)
-                    if pane == 1, sp.output.hasPrefix("…") { Text("Showing the end of the output.").font(.bCaption).foregroundStyle(.secondary) }
-                    Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(pane == 0 ? sp.input : sp.output, forType: .string) } label: { Text(pane == 0 ? "Copy input" : "Copy output").frame(maxWidth: .infinity) }
+                    Seg([("Input", 0), ("Output", 1), ("Details", 2)], selection: $pane)
+                    if pane == 2 {
+                        VStack(spacing: 0) {
+                            kv("Tool", sp.name.replacingOccurrences(of: "mcp__", with: "")); kv("Status", sp.denied ? "Declined by you" : sp.failed ? "Failed" : "OK", warn: sp.failed)
+                            kv("Started", Self.clock.string(from: sp.at)); kv("Duration", dur(sp.ms / 1000), warn: sp.ms >= 30_000)
+                            kv("Turn", "\(t + 1) of \(d.turns.count)"); kv("Input size", "\(sp.input.count) characters"); kv("Output size", "\(sp.output.count) characters")
+                        }
+                    } else {
+                        codeBlock(pane == 0 ? sp.input : sp.output, failed: pane == 1 && sp.failed)
+                        if pane == 1, sp.output.hasPrefix("…") { Text("Showing the end of the output.").font(.bCaption).foregroundStyle(.secondary) }
+                    }
+                    HStack(spacing: 8) {
+                        Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(pane == 1 ? sp.output : sp.input, forType: .string) } label: { Text(pane == 1 ? "Copy output" : "Copy input").frame(maxWidth: .infinity) }
+                        Button {
+                            let json: [String: Any] = ["tool": sp.name, "title": sp.title, "input": sp.input, "output": sp.output, "failed": sp.failed, "duration_ms": sp.ms, "started": ISO8601DateFormatter().string(from: sp.at)]
+                            if let data = try? JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys]), let text = String(data: data, encoding: .utf8) {
+                                NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
+                            }
+                        } label: { Text("Copy as JSON").frame(maxWidth: .infinity) }
+                    }
                 } else if sel.hasPrefix("t"), let t = Int(sel.dropFirst()), t < d.turns.count {
                     let turn = d.turns[t]
                     Text("Turn \(t + 1) of \(d.turns.count)").font(.brand(15, .semibold))
@@ -403,7 +477,7 @@ struct TraceDetailView: View {
                                 CardTitle(title: "Files it changed", note: d.files.isEmpty ? nil : "\(d.files.count) files").padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 8)
                                 if d.files.isEmpty { Text("No file was edited.").font(.bCaption).foregroundStyle(.secondary).padding(.horizontal, 18).padding(.bottom, 16) }
                                 ForEach(d.files.prefix(8)) { f in
-                                    HStack { Text(f.path).font(.code(12)).lineLimit(1).truncationMode(.head); Spacer(); Text("+\(f.added) −\(f.removed)").font(.bCaption).foregroundStyle(.secondary).monospacedDigit() }
+                                    HStack { Text(f.path).font(.code(12)).lineLimit(1).truncationMode(.head).help(f.path); Spacer(); Text("+\(f.added) −\(f.removed)").font(.bCaption).foregroundStyle(.secondary).monospacedDigit() }
                                         .padding(.horizontal, 18).padding(.vertical, 9).overlay(alignment: .top) { Divider() }
                                 }
                             }
@@ -456,7 +530,7 @@ struct TraceDetailView: View {
                     if d.files.isEmpty { Divider(); Text("No file was edited in this session.").font(.bCaption).foregroundStyle(.secondary).padding(20) }
                     ForEach(d.files) { f in
                         Divider()
-                        HStack { Text(f.path).font(.code(12)).lineLimit(1).truncationMode(.head).textSelection(.enabled); Spacer()
+                        HStack { Text(f.path).font(.code(12)).lineLimit(1).truncationMode(.head).textSelection(.enabled).help(f.path); Spacer()
                             Text("\(f.edits)").monospacedDigit().frame(width: 60, alignment: .trailing)
                             Text("+\(f.added)").foregroundStyle(AgentColor.good).monospacedDigit().frame(width: 70, alignment: .trailing)
                             Text("−\(f.removed)").foregroundStyle(Brand.destructive).monospacedDigit().frame(width: 70, alignment: .trailing) }.padding(.horizontal, 16).padding(.vertical, 9)
@@ -492,7 +566,7 @@ struct TraceDetailView: View {
                     ForEach(d.turns) { t in
                         HStack(spacing: 12) {
                             Text("Turn \(t.id + 1)").font(.bCaption).foregroundStyle(.secondary).frame(width: 56, alignment: .leading)
-                            Text(t.prompt.replacingOccurrences(of: "\n", with: " ")).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                            Text(t.prompt.replacingOccurrences(of: "\n", with: " ")).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).help(t.prompt)
                             GeometryReader { g in ZStack(alignment: .leading) { Capsule().fill(Brand.muted); Capsule().fill(Brand.accent).frame(width: max(3, g.size.width * t.cost / top)) } }.frame(width: 180, height: 6)
                             Text(String(format: "$%.2f", t.cost)).monospacedDigit().frame(width: 64, alignment: .trailing)
                         }.padding(.horizontal, 16).padding(.vertical, 8).overlay(alignment: .top) { Divider() }

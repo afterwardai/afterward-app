@@ -93,7 +93,7 @@ struct OnboardingView: View {
 
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 20) {
-            TierChip(symbol: "shield", tone: .blue, size: 56)
+            LanternButton(title: "Start", size: 96) { step = 1 }.frame(maxWidth: .infinity).padding(.vertical, 6)
             Text("Keep your Mac and your coding agents tidy").font(.system(size: 26, weight: .semibold)).tracking(-0.7).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 16) {
                 point("trash", .green, "Get space back", "Old worktrees and build folders, sorted by what losing them would cost.")
@@ -165,7 +165,7 @@ struct OnboardingView: View {
             if !scanDone {
                 Spacer()
                 VStack(spacing: 14) {
-                    RobotSpinner().scaleEffect(2).frame(height: 44)
+                    LanternButton(title: "", size: 64) {}.allowsHitTesting(false)
                     Text("Scanning this Mac").font(.system(size: 22, weight: .semibold))
                     if case .measuring(let d, let t) = store.phase {
                         ProgressView(value: Double(d), total: Double(max(t, 1))).frame(width: 240)

@@ -225,7 +225,7 @@ struct DiskView: View {
                     Image(systemName: "chevron.right").foregroundStyle(.tertiary).opacity(n.isDir ? 1 : 0)
                 }
                 .contentShape(Rectangle())
-                .onTapGesture(count: 2) { if n.isDir { model.open(n.path) } else { reveal(n) } }
+                .simultaneousGesture(TapGesture(count: 2).onEnded { if n.isDir { model.open(n.path) } else { reveal(n) } })
                 .contextMenu { actions(n) }
             }
         }

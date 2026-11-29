@@ -3,12 +3,12 @@ import SwiftUI
 // Colors and small markers shared by every page: the agent palette, status tones, tags and dots.
 
 enum AgentColor {
-    static let claude = Color.dynamic(light: 0x2F45FF, dark: 0x6E7DFF)
-    static let codex = Color.dynamic(light: 0x0EA5A0, dark: 0x2DD4BF)
-    static let conductor = Color.dynamic(light: 0x7C3AED, dark: 0xB794F6)
-    static let superset = Color.dynamic(light: 0xDB2777, dark: 0xF472B6)
-    static let pi = Color.dynamic(light: 0x8E8E93, dark: 0xA1A1A6)
-    static let good = Color.dynamic(light: 0x127A3E, dark: 0x4ADE80)
+    static let claude = Color.dynamic(light: 0x5B6CFF, dark: 0x8491FF)
+    static let codex = Color.dynamic(light: 0x1FBE98, dark: 0x3EE6BE)
+    static let conductor = Color.dynamic(light: 0x9B7CF5, dark: 0xC3B1FF)
+    static let superset = Color.dynamic(light: 0xFF6FBF, dark: 0xFFA3D8)
+    static let pi = Color.dynamic(light: 0x9AA1B5, dark: 0x9AA1B5)
+    static let good = Color.dynamic(light: 0x0E8F72, dark: 0x3EE6BE)
     static func of(_ name: String) -> Color {
         switch name.lowercased() {
         case "claude", "claude code": claude
@@ -21,6 +21,17 @@ enum AgentColor {
 }
 
 enum Tone { case blue, amber, red, violet, gray, green
+    /// The glossy colour an icon tile takes for this tone.
+    var jelly: Color {
+        switch self {
+        case .blue: Brand.periwinkle
+        case .amber: Brand.peach
+        case .red: Brand.pink
+        case .violet: Brand.lilac
+        case .gray: Brand.slate
+        case .green: Brand.mint
+        }
+    }
     var fg: Color {
         switch self {
         case .blue: Brand.primaryText

@@ -147,7 +147,7 @@ struct AgentsView: View {
                     .init(title: "MCP servers", value: "\(mcp.count)",
                           note: mcp.contains(where: \.orphaned) ? "\(mcp.filter(\.orphaned).count) orphaned" : nil),
                 ])
-                section("Agents", agents, empty: "No coding agents running.")
+                agentCards
                 section("MCP servers", mcp, empty: "No MCP servers running.")
             }.padding(24)
         }
@@ -165,6 +165,79 @@ struct AgentsView: View {
         } message: {
             Text(pendingKill.map { "\($0.kind.rawValue) · \($0.cwd.map { ($0 as NSString).lastPathComponent } ?? "pid \($0.pid)")" }
                 .joined(separator: "\n") + "\nUnsaved agent work in these sessions will be lost.")
+        }
+    }
+
+    /// One card per agent: its state, what it costs and how hard it is working. A waiting agent gets a peach ring.
+    private var agentCards: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Agents").font(.bHeadline)
+            if agents.isEmpty { Text("No coding agents running.").foregroundStyle(.secondary).padding(.vertical, 8) }
+            else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14, alignment: .top)], spacing: 14) {
+                    ForEach(Array(agents.enumerated()), id: \.element.id) { i, a in card(a).reveal(i) }
+                }
+            }
+        }
+    }
+
+    private func card(_ a: AgentProc) -> some View {
+        let ws = store.workspace(for: a)
+        let waiting = a.state == .needsInput
+        let tint = waiting ? Brand.peach : a.state == .idle ? Brand.slate : AgentColor.of(a.kind.rawValue)
+        let name = ws?.name ?? a.cwd.map { ($0 as NSString).lastPathComponent } ?? a.kind.rawValue
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                GlyphTile(symbol: "cpu", tint: tint, size: 38)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(name).font(.bHeadline).lineLimit(1).help(name)
+                    Text(a.kind.rawValue + (ws.map { " · " + $0.repoName } ?? "")).font(.bCaption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 6) {
+                LiveDot(color: tint, live: a.state != .idle)
+                Text(stateText(a)).font(.bCallout.weight(.semibold))
+                Spacer()
+                Text(a.elapsed.shortDuration).font(.bCaption).foregroundStyle(.secondary).monospacedDigit()
+                if let c = a.cost { Text(String(format: "$%.2f", c)).font(.bCallout.weight(.semibold)).monospacedDigit() }
+            }
+            VStack(spacing: 6) {
+                meter("CPU", String(format: "%.1f%%", a.cpu), min(a.cpu / 100, 1), tint)
+                meter("Memory", a.rssBytes.bytesString, min(Double(a.rssBytes) / 1_000_000_000, 1), tint)
+            }
+            if let t = a.title { Text(t).font(.bCaption).foregroundStyle(.secondary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading) }
+            HStack(spacing: 8) {
+                if let cwd = a.cwd { Button("Reveal") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: cwd)]) }.buttonStyle(.brandOutline).controlSize(.small) }
+                Button("Stop") { force = false; pendingKill = [a] }.buttonStyle(.brandOutline).controlSize(.small)
+            }
+        }
+        .padding(18)
+        .surface(Brand.card, radius: 22)
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Brand.peach, lineWidth: waiting ? 1.5 : 0))
+        .contextMenu {
+            if let cwd = a.cwd { Button("Reveal folder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: cwd)]) } }
+            Button("Copy command") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(a.command, forType: .string) }
+            Divider()
+            Button("Stop") { force = false; pendingKill = [a] }
+            Button("Force quit", role: .destructive) { force = true; pendingKill = [a] }
+        }
+    }
+
+    private func stateText(_ a: AgentProc) -> String {
+        switch a.state {
+        case .needsInput: "Waiting on you"
+        case .working: "Working"
+        case .idle: a.lastEvent.map { "Idle \(Date().timeIntervalSince($0).shortDuration)" } ?? "Idle"
+        case .unknown: a.isActive ? "Active" : "Idle"
+        }
+    }
+
+    private func meter(_ label: String, _ value: String, _ f: Double, _ tint: Color) -> some View {
+        HStack(spacing: 10) {
+            Text(label).font(.bCaption).foregroundStyle(.secondary).frame(width: 52, alignment: .leading)
+            JellyBar(fraction: f, tint: tint, height: 7)
+            Text(value).font(.bCaption).monospacedDigit().frame(width: 62, alignment: .trailing)
         }
     }
 

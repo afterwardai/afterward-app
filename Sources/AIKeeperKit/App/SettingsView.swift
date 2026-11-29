@@ -14,6 +14,9 @@ struct SettingsView: View {
         var symbol: String {
             switch self { case .general: "gearshape"; case .agents: "bolt.horizontal"; case .cleanup: "trash"; case .budgets: "chart.bar"; case .notifications: "bell"; case .privacy: "lock.shield" }
         }
+        var jelly: Color {
+            switch self { case .general: Brand.sky; case .agents: Brand.indigo; case .cleanup: Brand.mint; case .budgets: Brand.peach; case .notifications: Brand.lilac; case .privacy: Brand.slate }
+        }
         var color: Color {
             switch self {
             case .general: Color(white: 0.55); case .agents: Brand.accent; case .cleanup: Brand.ok
@@ -29,12 +32,12 @@ struct SettingsView: View {
                     let on = p == pane
                     Button { pane = p } label: {
                         HStack(spacing: 10) {
-                            Image(systemName: p.symbol).font(.system(size: 11, weight: .medium)).foregroundStyle(.white).frame(width: 22, height: 22).background(p.color, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            GlyphTile(symbol: p.symbol, tint: p.jelly, size: 24)
                             Text(p.rawValue).font(.brand(13, .medium))
                             Spacer()
                         }
-                        .foregroundStyle(on ? Color.white : Color.primary).padding(.horizontal, 8).frame(height: 32)
-                        .background(on ? Brand.accent : Color.clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous)).contentShape(Rectangle())
+                        .foregroundStyle(Color.primary).padding(.horizontal, 8).frame(height: 36)
+                        .modifier(SettingsSelected(on: on)).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                 }
                 Spacer()
@@ -106,11 +109,15 @@ private struct GeneralPane: View {
     @AppStorage(Prefs.Key.showDockIcon) private var showDock = true
     @AppStorage(Prefs.Key.scanEveryHours) private var scanHours = Prefs.Default.scanEveryHours
     @AppStorage(Prefs.Key.scanOnBattery) private var onBattery = true
+    @AppStorage(Prefs.Key.appearance) private var look = Look.light.rawValue
     @State private var launchAtLogin = false
     @State private var loginError: String?
 
     var body: some View {
         SGroup {
+            SRow(title: "Look", subtitle: "Light is the default. Match my Mac follows System Settings.") {
+                Seg(Look.allCases.map { ($0.title, $0.rawValue) }, selection: $look)
+            }
             SRow(title: "Show in the menu bar", subtitle: "If it is missing, your menu bar is full: macOS hides items that do not fit beside the notch.") { Toggle("", isOn: $showMenuBar).toggleStyle(.switch).labelsHidden() }
             SRow(title: "What it says", subtitle: "Next to the icon.") {
                 SMenu(options: Prefs.MenuBarContent.allCases.map { ($0.title, $0.rawValue) }, selection: $content)
@@ -125,6 +132,7 @@ private struct GeneralPane: View {
                 Toggle("", isOn: $showDock).toggleStyle(.switch).labelsHidden().disabled(!showMenuBar)
             }
         }
+        .onChange(of: look) { _, _ in Look.apply() }
         .onChange(of: showDock) { _, _ in NSApp.setActivationPolicy(showDock || !showMenuBar ? .regular : .accessory) }
         .onChange(of: showMenuBar) { _, on in if !on { showDock = true; NSApp.setActivationPolicy(.regular) } }
         if let e = loginError { Text(e).font(.bCaption).foregroundStyle(.red) }
@@ -278,4 +286,9 @@ private struct PrivacyPane: View {
             }
         }
     }
+}
+
+private struct SettingsSelected: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View { if on { content.surface(Brand.card, radius: 12, .raised) } else { content } }
 }

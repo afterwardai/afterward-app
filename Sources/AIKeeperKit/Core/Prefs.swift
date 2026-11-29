@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// Every preference key in one place, with its default. The window, the `keeper` command and the MCP server all read the same values,
@@ -18,6 +19,7 @@ enum Prefs {
         static let menuBarContent = "menubar.content"
         static let showDockIcon = "dock.show"
         static let scanEveryHours = "scan.everyHours"
+        static let appearance = "appearance"
         static let scanOnBattery = "scan.onBattery"
         static let keepFolders = "cleanup.keepFolders"
         static let alertsPausedUntil = "alerts.pausedUntil"
@@ -82,4 +84,18 @@ enum Prefs {
         keep.contains { path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
     }
     static func keepDays(_ id: String) -> Int { let v = defaults.integer(forKey: Key.keepDays(id)); return v == 0 ? Default.keepDays : v }
+}
+
+/// Light, dark, or whatever the Mac is set to. Glacier is designed white first, so light is the default.
+enum Look: String, CaseIterable {
+    case light, dark, system
+    var title: String { switch self { case .light: "Light"; case .dark: "Dark"; case .system: "Match my Mac" } }
+    static var current: Look { Look(rawValue: UserDefaults.standard.string(forKey: Prefs.Key.appearance) ?? "") ?? .light }
+    @MainActor static func apply() {
+        switch current {
+        case .light: NSApp.appearance = NSAppearance(named: .aqua)
+        case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+        case .system: NSApp.appearance = nil
+        }
+    }
 }

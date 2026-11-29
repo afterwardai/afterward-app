@@ -23,7 +23,7 @@ enum Area: String, CaseIterable, Identifiable {
         case .today: [.briefing]
         case .sessions: [.history, .live, .logs, .prompts]
         case .insights: [.findings]                                    // one page; the rest open from its "Look deeper" list
-        case .cleanup: [.overview, .clean, .apps, .files, .optimize, .automate]
+        case .cleanup: [.overview, .clean, .apps, .files, .models, .optimize, .automate]
         case .agents: [.tools, .skills, .mcp, .hooks, .budgets]
         }
     }
@@ -42,7 +42,7 @@ enum Tab: String, Hashable, Identifiable {
     case briefing = "Briefing"
     case history = "Sessions", live = "Live", logs = "Logs", prompts = "Prompts"
     case findings = "Findings", cost = "Cost", speed = "Speed", reliability = "Reliability", context = "Context", advisor = "Advisor", machine = "Machine"
-    case overview = "Overview", clean = "Clean", apps = "Apps", files = "Files", optimize = "Optimize", automate = "Automate"
+    case overview = "Overview", clean = "Clean", apps = "Apps", files = "Files", models = "Models", optimize = "Optimize", automate = "Automate"
     case tools = "Tools", skills = "Skills", mcp = "MCP servers", hooks = "Hooks", budgets = "Budgets"
     var id: String { rawValue }
 
@@ -65,6 +65,7 @@ enum Tab: String, Hashable, Identifiable {
         case .clean: "Junk, developer clutter and agent data, sorted by what losing it would cost"
         case .apps: "Uninstall apps, and everything they left behind"
         case .files: "Large and old files, duplicates and the folder map"
+        case .models: "Local AI models and caches: what each costs, what is duplicated, what to move off this disk"
         case .optimize: "What starts with your Mac, and routine maintenance"
         case .automate: "Rules that run by themselves, and what they did"
         case .tools: "Every agent on this Mac"
@@ -129,6 +130,12 @@ extension EnvironmentValues {
     var embeddedInArea: Bool { get { self[EmbeddedKey.self] } set { self[EmbeddedKey.self] = newValue } }
 }
 
+private struct ChromeKey: EnvironmentKey { static let defaultValue: AnyView? = nil }
+extension EnvironmentValues {
+    /// Header and tab strip, handed to pages whose drawer must run the full window height.
+    var areaChrome: AnyView? { get { self[ChromeKey.self] } set { self[ChromeKey.self] = newValue } }
+}
+
 private struct ToolbarClearance: ViewModifier {
     @Environment(\.embeddedInArea) private var embedded
     func body(content: Content) -> some View {
@@ -137,30 +144,16 @@ private struct ToolbarClearance: ViewModifier {
 }
 extension View { func toolbarClearance() -> some View { modifier(ToolbarClearance()) } }
 
-/// The tab strip: a quiet underline under the open tab. Areas with a single page do not show one.
+/// The tab strip: a soft pill group, the open tab raised. Areas with a single page do not show one.
 struct TabStrip: View {
     let tabs: [Tab]
     @Binding var selection: Tab
-
     var body: some View {
-        HStack(spacing: 22) {
-            ForEach(tabs) { t in
-                let on = t == selection
-                Button { selection = t } label: {
-                    Text(t.rawValue)
-                        .font(.brand(13, .medium))
-                        .foregroundStyle(on ? Brand.primaryText : Brand.mutedForeground)
-                        .padding(.top, 10).padding(.bottom, 11)
-                        .overlay(alignment: .bottom) { Rectangle().fill(on ? Brand.accent : .clear).frame(height: 2) }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
+        HStack(spacing: 0) {
+            Seg(tabs.map { ($0.rawValue, $0) }, selection: $selection)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 28)
-        .overlay(alignment: .bottom) { Divider() }
+        .padding(.horizontal, 28).padding(.bottom, 8)
     }
 }
 
@@ -174,29 +167,51 @@ struct AreaView: View {
         if area == .sessions, let s = nav.openTrace { TraceDetailView(session: s).id(s.id) } else { lists }
     }
 
+    private var headerBar: some View {
+        // One bar: where you are, what it is for, and its one action. The window has no separate title.
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            if area == .insights && nav.currentTab != .findings {
+                Button { nav.tab[.insights] = .findings } label: { Label("Insights", systemImage: "chevron.left").font(.brand(13, .medium)) }
+                    .buttonStyle(.plain).foregroundStyle(Brand.primaryText)
+                Text("›").foregroundStyle(.tertiary)
+                Text(nav.currentTab.rawValue).font(.brand(15, .semibold))
+            } else {
+                Text(area.rawValue).font(.brand(15, .semibold))
+            }
+            Text(nav.currentTab.subtitle).font(.bCaption).foregroundStyle(.secondary).lineLimit(1)
+            Spacer(minLength: 8)
+            if area == .today { Text(Date().formatted(.dateTime.weekday(.wide).month().day())).font(.bCaption).foregroundStyle(.secondary) }
+            if let a = nav.currentTab.action { Button(a) { UsageExport.save(store.usage) }.buttonStyle(.brandOutline).controlSize(.small) }
+        }
+        .padding(.horizontal, 28).frame(height: 52)
+    }
+
+    @ViewBuilder private var tabBar: some View {
+        if area.tabs.count > 1 {
+            TabStrip(tabs: area.tabs, selection: Binding(get: { nav.currentTab }, set: { nav.tab[area] = $0 }))
+        }
+    }
+
     private var lists: some View {
-        VStack(spacing: 0) {
-            // One bar: where you are, what it is for, and its one action. The window has no separate title.
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                if area == .insights && nav.currentTab != .findings {
-                    Button { nav.tab[.insights] = .findings } label: { Label("Insights", systemImage: "chevron.left").font(.brand(13, .medium)) }
-                        .buttonStyle(.plain).foregroundStyle(Brand.primaryText)
-                    Text("›").foregroundStyle(.tertiary)
-                    Text(nav.currentTab.rawValue).font(.brand(15, .semibold))
-                } else {
-                    Text(area.rawValue).font(.brand(15, .semibold))
-                }
-                Text(nav.currentTab.subtitle).font(.bCaption).foregroundStyle(.secondary).lineLimit(1)
-                Spacer(minLength: 8)
-                if area == .today { Text(Date().formatted(.dateTime.weekday(.wide).month().day())).font(.bCaption).foregroundStyle(.secondary) }
-                if let a = nav.currentTab.action { Button(a) { UsageExport.save(store.usage) }.buttonStyle(.brandOutline).controlSize(.small) }
-            }
-            .padding(.horizontal, 28).frame(height: 52)
-            if area.tabs.count > 1 {
-                TabStrip(tabs: area.tabs, selection: Binding(get: { nav.currentTab }, set: { nav.tab[area] = $0 }))
-            }
-            GeometryReader { g in
-                HStack(spacing: 0) {
+        Group {
+            if area == .sessions && nav.currentTab == .history {
+                // The session list owns the whole window height: its drawer runs from the top edge to the bottom.
+                SessionHistoryView(chrome: AnyView(VStack(spacing: 0) { headerBar; tabBar }))
+                    .environment(\.embeddedInArea, true)
+                    .buttonStyle(.brandOutline)
+                    .id(nav.currentTab)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if nav.currentTab == .apps || nav.currentTab == .files || nav.currentTab == .models {
+                page(nav.currentTab)
+                    .environment(\.areaChrome, AnyView(VStack(spacing: 0) { headerBar; tabBar }))
+                    .environment(\.embeddedInArea, true)
+                    .buttonStyle(.brandOutline)
+                    .id(nav.currentTab)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                VStack(spacing: 0) {
+                    headerBar
+                    tabBar
                     page(nav.currentTab)
                         .environment(\.embeddedInArea, true)
                         .buttonStyle(.brandOutline)   // the quiet secondary button, unless a view asks for another
@@ -226,6 +241,7 @@ struct AreaView: View {
         case .clean: CleanTab()
         case .apps: AppsTab()
         case .files: FilesTab()
+        case .models: ModelsTab()
         case .optimize: OptimizeTab()
         case .automate: AutomateHub()
         case .tools: FleetView()
