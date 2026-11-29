@@ -5,7 +5,7 @@ import SwiftUI
 /// violet marks merged pull requests, and everything neutral is gray. Green is deliberately not used.
 enum Brand {
     /// The one action colour (design system: `primary`). Cobalt by day, a lighter cobalt at night so white text still reads on it.
-    static let accent = Color.dynamic(light: 0x5B6CFF, dark: 0x7480FF)
+    static let accent = Color.dynamic(light: 0x4C58E0, dark: 0x7480FF)
     /// Space you can get back (`reclaim`). A fill or glyph; for amber text use `reclaimText`.
     static let reclaim = Color.dynamic(light: 0xFF9066, dark: 0xFFAE97)
     /// A merged pull request (`merged`).
@@ -16,7 +16,7 @@ enum Brand {
 extension View {
     /// A card, as `shadow-card` draws it: the `card` surface, continuous corners, a faint 1pt ring, a tight 1pt shadow and a soft lift below.
     /// `raised` adds more lift for the one card that matters.
-    func panel(_ radius: CGFloat = 20, raised: Bool = false) -> some View {
+    func panel(_ radius: CGFloat = 10, raised: Bool = false) -> some View {
         surface(Brand.card, radius: radius, raised ? .raised : .flat)
     }
 }
@@ -63,22 +63,39 @@ private struct PillFit: ViewModifier {
 
 /// One divided strip of headline numbers instead of a row of identical cards.
 struct StatStrip: View {
-    struct Item { let title: String; let value: String; var note: String? }
+    struct Item {
+        let title: String; let value: String; var note: String?
+        var series: [Double]? = nil                    // a line under the number
+        var tint: Color = Brand.accent
+        var label: ((Int) -> String)? = nil            // names a point when you hover it
+        var format: ((Double) -> String)? = nil
+        var go: Destination? = nil                     // where a click goes
+    }
     let items: [Item]
+    @Environment(NavState.self) private var nav
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(items.indices, id: \.self) { i in
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(items[i].title).font(.bCallout).foregroundStyle(.secondary)
-                    Text(items[i].value).font(.figure(30)).monospacedDigit()
-                    Text(items[i].note ?? " ").font(.bCaption).foregroundStyle(.tertiary)
+                let it = items[i]
+                Button { if let d = it.go { nav.go(d) } } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 4) {
+                            Text(it.title).font(.bCaption).foregroundStyle(.secondary)
+                            if it.go != nil { Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold)).foregroundStyle(.tertiary) }
+                        }
+                        Text(it.value).font(.system(size: 20, weight: .semibold)).tracking(-0.3).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                        Text(it.note ?? " ").font(.bCaption).foregroundStyle(.tertiary).lineLimit(1)
+                        if let s = it.series { TrendLine(values: s, tint: it.tint, label: it.label, format: it.format).padding(.top, 4) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.vertical, 12).contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 18).padding(.vertical, 14)
+                .buttonStyle(HoverRowStyle()).disabled(it.go == nil).help(it.go == nil ? "" : "Open the details")
                 if i < items.count - 1 { Divider().padding(.vertical, 12) }
             }
         }
+        .fixedSize(horizontal: false, vertical: true)   // dividers must not stretch the strip to the height of its parent
         .panel()
     }
 }

@@ -17,19 +17,28 @@ struct FilesTab: View {
     @Environment(Store.self) private var store
     @Environment(NavState.self) private var nav
 
+    @Environment(\.areaChrome) private var chrome
+
+    private var modes: some View {
+        HStack {
+            Seg([("Large and old", FilesMode.large), ("Duplicates", .duplicates), ("Models", .models), ("Folders", .folders), ("Trust map", .trustMap)], selection: Bindable(nav).filesMode)
+            Spacer()
+        }.padding(.horizontal, 24).padding(.vertical, 10)
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Seg([("Large and old", FilesMode.large), ("Duplicates", .duplicates), ("Folders", .folders), ("Trust map", .trustMap)], selection: Bindable(nav).filesMode)
-                Spacer()
-            }.padding(.horizontal, 28).padding(.top, 8).padding(.bottom, 6)
+        // The mode switch rides along with the page header, so a drawer below it still runs the full window height.
+        let top = AnyView(VStack(spacing: 0) { chrome; modes })
+        Group {
             switch nav.filesMode {
             case .large: LargeFilesView()
-            case .duplicates: DedupView(model: store.dedup)
-            case .folders: DiskView(model: store.analyzer)
-            case .trustMap: TrustMap()
+            case .duplicates: VStack(spacing: 0) { top; DedupView(model: store.dedup) }
+            case .models: ModelsTab()
+            case .folders: VStack(spacing: 0) { top; DiskView(model: store.analyzer) }
+            case .trustMap: VStack(spacing: 0) { top; TrustMap() }
             }
         }
+        .environment(\.areaChrome, top)
     }
 }
 
@@ -161,7 +170,7 @@ struct TrustMap: View {
         } else if let s = t.source {
             Button { nav.go(.agentData) } label: { Text(s.archivable ? "Archive old sessions" : "Clear \(s.name)").frame(maxWidth: .infinity) }.buttonStyle(.brandProminent).controlSize(.large)
         } else if t.docker {
-            Button { nav.dataMode = .containers; nav.go(.agentData) } label: { Text("Open containers").frame(maxWidth: .infinity) }.buttonStyle(.brandProminent).controlSize(.large)
+            Button { nav.go(.containers) } label: { Text("Open containers").frame(maxWidth: .infinity) }.buttonStyle(.brandProminent).controlSize(.large)
         } else {
             Note(text: "This is in use, or it is not something an agent or dev tool made, so Keeper leaves it alone.")
         }

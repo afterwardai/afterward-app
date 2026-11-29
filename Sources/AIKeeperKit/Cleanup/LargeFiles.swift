@@ -134,7 +134,7 @@ struct LargeFilesView: View {
         return HStack(spacing: 18) {
             ForEach(BigFile.Kind.allCases, id: \.self) { k in
                 VStack(alignment: .leading, spacing: 5) {
-                    HStack { Text(k.rawValue).font(.bCaption).lineLimit(1).minimumScaleFactor(0.8); Spacer(); Text((totals[k] ?? 0).bytesString).font(.bCaption.weight(.semibold)) }
+                    HStack { Text(k.rawValue).font(.bCaption).lineLimit(1).minimumScaleFactor(0.8); Spacer(); Text((totals[k] ?? 0) == 0 ? "None" : (totals[k] ?? 0).bytesString).font(.bCaption.weight(.semibold)) }
                     GeometryReader { g in ZStack(alignment: .leading) { Capsule().fill(Brand.muted); Capsule().fill(k.color).frame(width: g.size.width * CGFloat(totals[k] ?? 0) / CGFloat(top)) } }.frame(height: 5)
                 }
             }
@@ -165,11 +165,17 @@ struct LargeFilesView: View {
             if model.loading && model.files.isEmpty {
                 HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Looking for big files…").foregroundStyle(.secondary) }.padding(24).frame(maxHeight: .infinity, alignment: .top)
             } else if rows.isEmpty {
-                Text("Nothing matches. Try a smaller size.").foregroundStyle(.secondary).padding(24).frame(maxHeight: .infinity, alignment: .top)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(model.files.isEmpty ? "No big files found." : "Nothing matches this filter.").font(.bBody.weight(.semibold))
+                    Text(model.files.isEmpty ? "Files over 100 MB in your home folder show up here." : "\(model.files.count) file\(model.files.count == 1 ? " is" : "s are") hidden by the size, age or search you chose.").font(.bCaption).foregroundStyle(.secondary)
+                    if filter != .over100 || !query.isEmpty {
+                        Button("Show everything over 100 MB") { filter = .over100; query = "" }.buttonStyle(.brandOutline).controlSize(.small)
+                    }
+                }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else {
                 ScrollView { LazyVStack(spacing: 0) { ForEach(rows) { f in row(f, on: f.id == pick?.id) } } }
             }
-        }.frame(maxHeight: .infinity)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Brand.card).clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Brand.edge))
     }

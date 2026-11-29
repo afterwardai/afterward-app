@@ -13,14 +13,14 @@ struct Seg<T: Hashable>: View {
                 let on = options[i].1 == selection
                 Button { selection = options[i].1 } label: {
                     Text(options[i].0).font(.brand(12, .medium)).foregroundStyle(on ? Color.primary : Brand.mutedForeground)
-                        .padding(.horizontal, 14).frame(height: 28)
-                        .background { if on { Capsule().fill(Brand.card).overlay(Capsule().strokeBorder(Brand.edge)).shadow(color: .black.opacity(0.10), radius: 1.5, y: 1.5) } }
-                        .contentShape(Capsule())
+                        .padding(.horizontal, 12).frame(height: 24)
+                        .background { if on { RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Brand.card).shadow(color: .black.opacity(0.10), radius: 1, y: 1).overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Brand.edge.opacity(0.6), lineWidth: 0.5)) } }
+                        .contentShape(Rectangle())
                         .animation(Motion.spring, value: selection)
                 }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(3).background(Brand.muted, in: Capsule()).fixedSize()
+        .padding(2).background(Brand.muted, in: RoundedRectangle(cornerRadius: 9, style: .continuous)).fixedSize()
     }
 }
 

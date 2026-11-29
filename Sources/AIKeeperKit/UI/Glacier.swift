@@ -29,9 +29,8 @@ private struct ElevationStyle<S: InsettableShape>: ViewModifier {
         switch level {
         case .flat:
             content.overlay(shape.strokeBorder(Brand.edge, lineWidth: 1))
-        case .raised:   // Beautiful sm: 0 2 3 -1 at 10%, 0 1 0 at 2%, and a ring at 8%
+        case .raised:   // v2: raised is still flat. Only floating things cast a shadow.
             content.overlay(shape.strokeBorder(Brand.edge, lineWidth: 1))
-                .shadow(color: .black.opacity(0.10), radius: 1.5, y: 1.5).shadow(color: .black.opacity(0.02), radius: 0, y: 1)
         case .floating: // Beautiful md: six stacked layers at 6%, each twice the last
             content.overlay(shape.strokeBorder(Brand.edge, lineWidth: 1))
                 .shadow(color: .black.opacity(0.06), radius: 0.5, y: 1).shadow(color: .black.opacity(0.06), radius: 1.5, y: 3)
@@ -43,7 +42,7 @@ private struct ElevationStyle<S: InsettableShape>: ViewModifier {
 
 extension View {
     /// A surface at one of three levels. Use `.flat` for cards and rows, `.raised` for the selected item, `.floating` for popovers and sheets.
-    func surface(_ fill: Color = Brand.card, radius: CGFloat = 20, _ level: Elevation = .flat) -> some View {
+    func surface(_ fill: Color = Brand.card, radius: CGFloat = 10, _ level: Elevation = .flat) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return background(shape.fill(fill)).modifier(ElevationStyle(shape: shape, level: level))
     }
@@ -55,9 +54,7 @@ struct JellyFill<S: InsettableShape>: View {
     let shape: S
     var tint: Color
     var body: some View {
-        shape.fill(LinearGradient(colors: [tint.opacity(0.78), tint], startPoint: .top, endPoint: .bottom))
-            .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0)], startPoint: .top, endPoint: .center)))
-            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+        shape.fill(tint)
     }
 }
 
@@ -67,9 +64,9 @@ struct GlyphTile: View {
     var tint: Color = Brand.periwinkle
     var size: CGFloat = 32
     var body: some View {
-        JellyFill(shape: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous), tint: tint)
+        JellyFill(shape: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous), tint: tint)
             .frame(width: size, height: size)
-            .overlay(Image(systemName: symbol).font(.system(size: size * 0.46, weight: .semibold)).foregroundStyle(.white))
+            .overlay(Image(systemName: symbol).font(.system(size: size * 0.5, weight: .medium)).foregroundStyle(.white))
             .accessibilityHidden(true)
     }
 }
@@ -109,10 +106,7 @@ private struct Reveal: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduce
     func body(content: Content) -> some View {
         content
-            .opacity(shown || reduce ? 1 : 0)
-            .offset(y: shown || reduce ? 0 : 14)
-            .scaleEffect(shown || reduce ? 1 : 0.985)
-            .onAppear { guard !shown else { return }; withAnimation(Motion.out(0.6).delay(0.08 + 0.07 * Double(index))) { shown = true } }
+            // v2: screens do not animate on load. Kept as a no-op so call sites stay valid.
     }
 }
 extension View { func reveal(_ index: Int = 0) -> some View { modifier(Reveal(index: index)) } }
@@ -147,18 +141,14 @@ struct LanternButton: View {
     var body: some View {
         Button(action: action) {
             ZStack {
-                Circle().fill(RadialGradient(colors: [Color(red: 0.86, green: 0.88, blue: 1), Brand.periwinkle, Color(red: 0.23, green: 0.27, blue: 0.88)],
-                                             center: UnitPoint(x: 0.36, y: 0.28), startRadius: 0, endRadius: size * 0.75))
-                Circle().fill(LinearGradient(colors: [.white.opacity(0.55), .clear], startPoint: .top, endPoint: .center)).padding(size * 0.07).blur(radius: 1)
-                Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1)
+                Circle().fill(Brand.accent)
+                Circle().strokeBorder(Color.black.opacity(0.12), lineWidth: 1)
                 if size >= 80 { Text(title).font(.system(size: size * 0.15, weight: .semibold)).foregroundStyle(.white) }
             }
             .frame(width: size, height: size)
-            .shadow(color: Brand.periwinkle.opacity(glowing && enabled ? (breathe ? 0.75 : 0.5) : 0.2), radius: breathe ? size * 0.22 : size * 0.15, y: size * 0.1)
             .grayscale(enabled ? 0 : 1)
         }
         .buttonStyle(LanternStyle())
-        .onAppear { if glowing && !reduce { withAnimation(.easeInOut(duration: 1.7).repeatForever(autoreverses: true)) { breathe = true } } }
         .accessibilityLabel(title)
     }
 }
@@ -185,25 +175,25 @@ struct TintCard<Footer: View>: View {
     var value: String
     var note: String
     var chip: (text: String, color: Color)? = nil
-    var height: CGFloat = 196
+    var height: CGFloat = 168
     @ViewBuilder var footer: Footer
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                GlyphTile(symbol: symbol, tint: tint, size: 30)
-                Text(title).font(.brand(14, .semibold))
+            HStack(spacing: 8) {
+                Image(systemName: symbol).font(.system(size: 13, weight: .medium)).foregroundStyle(tint).frame(width: 16)
+                Text(title).font(.brand(13, .semibold))
                 Spacer(minLength: 6)
                 if let chip {
-                    Text(chip.text).font(.brand(11.5, .semibold)).foregroundStyle(chip.color)
-                        .padding(.horizontal, 9).padding(.vertical, 4).background(chip.color.opacity(0.14), in: Capsule())
+                    Text(chip.text).font(.brand(11.5, .medium)).foregroundStyle(chip.color)
+                        .padding(.horizontal, 7).frame(height: 20).background(chip.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 }
             }
             Spacer(minLength: 8)
-            Text(value).font(.system(size: 34, weight: .medium)).tracking(-0.8).monospacedDigit().contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.7)
-            Text(note).font(.bCallout).foregroundStyle(.secondary).lineLimit(1).padding(.top, 1)
+            Text(value).font(.system(size: 28, weight: .semibold)).tracking(-0.5).monospacedDigit().contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.7)
+            Text(note).font(.bCaption).foregroundStyle(.secondary).lineLimit(1).padding(.top, 1)
             footer.frame(height: 46, alignment: .bottom).padding(.top, 10)
         }
-        .padding(18).frame(height: height)
-        .surface(Brand.card, radius: 24)
+        .padding(16).frame(height: height)
+        .surface(Brand.card, radius: 10)
     }
 }

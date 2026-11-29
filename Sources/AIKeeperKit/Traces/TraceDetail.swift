@@ -175,7 +175,7 @@ struct TraceDetailView: View {
     @Environment(NavState.self) private var nav
     let session: SessionInfo
     private enum DTab: String, CaseIterable { case highlights = "Highlights", tree = "Span tree", messages = "Messages", files = "Files", cost = "Cost" }
-    private enum Filter: String, CaseIterable { case all = "All spans", slow = "Slower than 5 s", errors = "Errors only" }
+    private enum Filter: String, CaseIterable { case all = "All spans", errors = "Failed", denied = "Declined" }
     private enum Row: Identifiable {
         case session, turn(Int), span(Int, Int)
         var id: String { switch self { case .session: "s"; case .turn(let t): "t\(t)"; case .span(let t, let i): "t\(t)s\(i)" } }
@@ -187,6 +187,9 @@ struct TraceDetailView: View {
     @State private var selected: String?
     @State private var collapsed = Set<Int>()   // turns folded in the tree
     @State private var find = ""
+    @State private var minMs = 0.0          // only steps at least this slow
+    @State private var minCost = 0.0        // only turns that cost at least this much
+    @State private var chat = true          // Chat shows input and output; JSON shows the raw record
     @FocusState private var treeFocused: Bool
     @State private var pane = 0
     @State private var sharing = false
@@ -198,6 +201,7 @@ struct TraceDetailView: View {
 
     var body: some View {
         let o = SessionHistoryView.outcome(session, store)
+        HStack(spacing: 0) {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Button { nav.openTrace = nil } label: { HStack(spacing: 4) { Image(systemName: "chevron.left").font(.system(size: 10, weight: .semibold)); Text("Traces") }.font(.bCaption).foregroundStyle(.secondary) }.buttonStyle(.plain)
@@ -224,6 +228,8 @@ struct TraceDetailView: View {
                     }
                 } else { VStack(spacing: 10) { ProgressView(); Text("Reading the session's log…").font(.bCaption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity, maxHeight: .infinity) }
             }.buttonStyle(.brandOutline)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            if tab == .tree, let d = detail, !d.turns.isEmpty { Divider(); inspector(d).frame(width: 380).buttonStyle(.brandOutline) }
         }
         .background(Brand.background)
         .sheet(isPresented: $sharing) { ShareSheet(session: session) }
@@ -236,18 +242,21 @@ struct TraceDetailView: View {
 
     // MARK: Span tree
 
+    private var filtering: Bool { filter != .all || !tool.isEmpty || !find.isEmpty || minMs > 0 }
+
     private func rows(_ d: TraceDetail) -> [Row] {
         var out: [Row] = [.session]
         for t in d.turns {
+            if t.cost < minCost { continue }
             let spans = t.spans.indices.filter { i in
                 let sp = t.spans[i]
-                return (filter == .all || (filter == .slow && sp.ms >= 5000) || (filter == .errors && sp.failed)) && (tool.isEmpty || sp.name == tool)
+                return (filter == .all || (filter == .errors && sp.failed) || (filter == .denied && sp.denied)) && sp.ms >= minMs && (tool.isEmpty || sp.name == tool)
                     && (find.isEmpty || sp.title.localizedCaseInsensitiveContains(find) || sp.name.localizedCaseInsensitiveContains(find))
             }
-            if filter != .all || !tool.isEmpty || !find.isEmpty, spans.isEmpty { continue }
+            if filtering, spans.isEmpty { continue }
             out.append(.turn(t.id))
             // A folded turn hides its steps, unless you are searching or filtering for them.
-            if collapsed.contains(t.id) && filter == .all && tool.isEmpty && find.isEmpty { continue }
+            if collapsed.contains(t.id) && !filtering { continue }
             out += spans.map { .span(t.id, $0) }
         }
         return out
@@ -256,23 +265,28 @@ struct TraceDetailView: View {
     private func tree(_ d: TraceDetail) -> some View {
         let list = rows(d)
         let tools = Array(Set(d.turns.flatMap { $0.spans.map(\.name) })).sorted()
-        return HStack(spacing: 0) {
-            VStack(spacing: 12) {
+        return VStack(spacing: 12) {
                 traceTotals(d).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
+                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) {
                     Seg(Filter.allCases.map { ($0.rawValue, $0) }, selection: $filter)
+                    PillMenu([("Any duration", 0.0), ("Slower than 1 s", 1000), ("Slower than 5 s", 5000), ("Slower than 30 s", 30_000)], selection: $minMs)
+                    PillMenu([("Any cost", 0.0), ("Turns over $1", 1), ("Turns over $5", 5), ("Turns over $10", 10)], selection: $minCost)
                     PillMenu([("Tool: any", "")] + tools.map { ("Tool: " + $0.replacingOccurrences(of: "mcp__", with: ""), $0) }, selection: $tool)
                     HStack(spacing: 6) {
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                         TextField("Find a step", text: $find).textFieldStyle(.plain)
                         if !find.isEmpty { Button { find = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }.buttonStyle(.plain) }
                     }
-                    .padding(.horizontal, 10).frame(height: 28).frame(width: 190)
+                    .padding(.horizontal, 10).frame(height: 28).frame(minWidth: 120, maxWidth: 190)
                     .background(Brand.card, in: Capsule()).overlay(Capsule().strokeBorder(Brand.border))
-                    Spacer()
+                    Spacer(minLength: 0)
+                    if filtering || minCost > 0 {
+                        Button("Clear") { filter = .all; tool = ""; find = ""; minMs = 0; minCost = 0 }.buttonStyle(.plain).font(.bCaption).foregroundStyle(Brand.primaryText)
+                        Text("\(list.filter { if case .span = $0 { true } else { false } }.count) steps").font(.bCaption).foregroundStyle(.secondary).fixedSize()
+                    }
                     Button(collapsed.isEmpty ? "Fold all" : "Unfold all") { withAnimation(Motion.spring) { collapsed = collapsed.isEmpty ? Set(d.turns.map(\.id)) : [] } }
                         .buttonStyle(.brandOutline).controlSize(.small)
-                }
+                }.frame(minWidth: 860) }
                 VStack(spacing: 0) {
                     HStack(spacing: 10) {
                         Text("Span").frame(maxWidth: .infinity, alignment: .leading); Text("Timeline, 0 to \(dur(d.seconds))").frame(width: 220, alignment: .leading)
@@ -291,10 +305,7 @@ struct TraceDetailView: View {
                     .onKeyPress(.leftArrow) { fold(true, list); return .handled }
                     .onKeyPress(.rightArrow) { fold(false, list); return .handled }
                 }.frame(maxHeight: .infinity).panel().clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }.padding(.horizontal, 28).padding(.vertical, 16)
-            Divider()
-            inspector(d).frame(width: 380)
-        }
+        }.padding(.horizontal, 28).padding(.vertical, 16)
     }
 
     /// The whole trace in one line of numbers, like the totals above a LangSmith run tree.
@@ -376,57 +387,106 @@ struct TraceDetailView: View {
         }.padding(.horizontal, 16).padding(.vertical, 6)
     }
 
-    private func codeBlock(_ s: String, failed: Bool = false) -> some View {
+    private func spanJSON(_ sp: TraceSpan) -> String {
+        Self.json(["tool": sp.name, "title": sp.title, "input": sp.input, "output": sp.output, "failed": sp.failed, "declined": sp.denied, "duration_ms": Int(sp.ms), "started": ISO8601DateFormatter().string(from: sp.at)])
+    }
+    static func json(_ o: [String: Any]) -> String {
+        (try? JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    }
+    /// Tool input that is JSON reads better laid out; anything else stays as it was.
+    static func pretty(_ s: String) -> String {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard t.hasPrefix("{") || t.hasPrefix("["), let d = t.data(using: .utf8), let o = try? JSONSerialization.jsonObject(with: d),
+              let p = try? JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]), let out = String(data: p, encoding: .utf8) else { return s }
+        return out
+    }
+
+    private func codeBlock(_ s: String, failed: Bool = false, tall: Bool = false) -> some View {
         ScrollView { Text(s.isEmpty ? "(nothing)" : s).font(.code(12)).foregroundStyle(failed ? Brand.destructive : Color.primary).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12) }
-            .frame(maxHeight: 260).background(Brand.muted, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .frame(maxHeight: tall ? 520 : 260).background(Brand.muted, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func stat(_ label: String, _ value: String, warn: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).font(.bCaption).foregroundStyle(.secondary).lineLimit(1)
+            Text(value).font(.brand(16, .semibold)).monospacedDigit().foregroundStyle(warn ? Brand.reclaimText : Color.primary).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Brand.muted.opacity(0.7), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func drawerHead(_ symbol: String, _ tint: Color, _ title: String, _ sub: String) -> some View {
+        HStack(spacing: 12) {
+            GlyphTile(symbol: symbol, tint: tint, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.brand(15, .semibold)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Text(sub).font(.bCaption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
     }
 
     private func inspector(_ d: TraceDetail) -> some View {
         let sel = selected ?? "s"
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if sel.contains("s"), sel != "s", let (t, i) = parse(sel), t < d.turns.count, i < d.turns[t].spans.count {
-                    let sp = d.turns[t].spans[i]
-                    Text(sp.name.replacingOccurrences(of: "mcp__", with: "") + (sp.name.lowercased() == "bash" ? ": " + sp.title : "")).font(.brand(15, .semibold)).fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 6) {
-                        if sp.denied { Tag(text: "Declined by you", tone: .amber) } else if sp.failed { Tag(text: "Failed", tone: .red) } else { Tag(text: "OK", tone: .green) }
-                        Tag(text: dur(sp.ms / 1000)); Tag(text: "Turn \(t + 1) of \(d.turns.count)"); Tag(text: Self.clock.string(from: sp.at))
-                    }
-                    Seg([("Input", 0), ("Output", 1), ("Details", 2)], selection: $pane)
-                    if pane == 2 {
-                        VStack(spacing: 0) {
-                            kv("Tool", sp.name.replacingOccurrences(of: "mcp__", with: "")); kv("Status", sp.denied ? "Declined by you" : sp.failed ? "Failed" : "OK", warn: sp.failed)
-                            kv("Started", Self.clock.string(from: sp.at)); kv("Duration", dur(sp.ms / 1000), warn: sp.ms >= 30_000)
-                            kv("Turn", "\(t + 1) of \(d.turns.count)"); kv("Input size", "\(sp.input.count) characters"); kv("Output size", "\(sp.output.count) characters")
-                        }
-                    } else {
-                        codeBlock(pane == 0 ? sp.input : sp.output, failed: pane == 1 && sp.failed)
-                        if pane == 1, sp.output.hasPrefix("…") { Text("Showing the end of the output.").font(.bCaption).foregroundStyle(.secondary) }
-                    }
-                    HStack(spacing: 8) {
-                        Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(pane == 1 ? sp.output : sp.input, forType: .string) } label: { Text(pane == 1 ? "Copy output" : "Copy input").frame(maxWidth: .infinity) }
-                        Button {
-                            let json: [String: Any] = ["tool": sp.name, "title": sp.title, "input": sp.input, "output": sp.output, "failed": sp.failed, "duration_ms": sp.ms, "started": ISO8601DateFormatter().string(from: sp.at)]
-                            if let data = try? JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys]), let text = String(data: data, encoding: .utf8) {
-                                NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
-                            }
-                        } label: { Text("Copy as JSON").frame(maxWidth: .infinity) }
-                    }
-                } else if sel.hasPrefix("t"), let t = Int(sel.dropFirst()), t < d.turns.count {
-                    let turn = d.turns[t]
-                    Text("Turn \(t + 1) of \(d.turns.count)").font(.brand(15, .semibold))
-                    HStack(spacing: 6) { Tag(text: dur(turn.seconds)); Tag(text: "\(turn.replies) model calls"); Tag(text: "\(turn.spans.count) tool calls"); if turn.spans.contains(where: \.failed) { Tag(text: "\(turn.spans.filter(\.failed).count) failed", tone: .red) } }
-                    Text("You asked").font(.bHeadline); codeBlock(turn.prompt)
-                    Text("The agent's last reply").font(.bHeadline); codeBlock(turn.reply)
-                    kv("Cost", String(format: "$%.2f", turn.cost)); kv("Output tokens", tok(turn.outTokens)); kv("Largest request", tok(turn.peakContext) + " tokens")
-                } else {
-                    Text("Session").font(.brand(15, .semibold))
-                    kv("Working time", dur(d.seconds)); kv("Turns", "\(d.turns.count)"); kv("Tool calls", d.failed > 0 ? "\(d.toolCalls), \(d.failed) failed" : "\(d.toolCalls)")
-                    kv("Model calls", "\(d.modelCalls)"); kv("Cost", String(format: "$%.2f", d.cost)); kv("Started", session.first.formatted(date: .abbreviated, time: .shortened))
-                    Note(text: "Select a turn or a tool call to see what went in and what came back. The timeline shows working time; time you were away is left out.")
+        var footer: AnyView?
+        let body = VStack(alignment: .leading, spacing: 16) {
+            if sel.contains("s"), sel != "s", let (t, i) = parse(sel), t < d.turns.count, i < d.turns[t].spans.count {
+                let sp = d.turns[t].spans[i]
+                let k = kind(sp.name, failed: sp.failed)
+                let name = sp.name.replacingOccurrences(of: "mcp__", with: "")
+                let _ = (footer = AnyView(HStack(spacing: 8) {
+                    Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(chat ? (pane == 1 ? sp.output : sp.input) : spanJSON(sp), forType: .string) } label: { Text(!chat ? "Copy JSON" : pane == 1 ? "Copy output" : "Copy input").frame(maxWidth: .infinity) }
+                    Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(spanJSON(sp), forType: .string) } label: { Text("Copy as JSON").frame(maxWidth: .infinity) }
+                }.controlSize(.large)))
+                drawerHead(k.0, k.1, name + (sp.name.lowercased() == "bash" ? ": " + sp.title : ""), "Turn \(t + 1) of \(d.turns.count) · \(Self.clock.string(from: sp.at))")
+                HStack(spacing: 8) {
+                    stat("Result", sp.denied ? "Declined" : sp.failed ? "Failed" : "OK", warn: sp.failed)
+                    stat("Duration", dur(sp.ms / 1000), warn: sp.ms >= 30_000)
                 }
-            }.padding(20)
-        }.background(Brand.card)
+                HStack(spacing: 8) {
+                    Seg([("Chat", true), ("JSON", false)], selection: $chat)
+                    if chat { Seg([("Input", 0), ("Output", 1), ("Details", 2)], selection: $pane) }
+                }
+                if !chat {
+                    codeBlock(spanJSON(sp), tall: true)
+                } else if pane == 2 {
+                    VStack(spacing: 0) {
+                        kv("Tool", name); kv("Started", Self.clock.string(from: sp.at)); kv("Turn", "\(t + 1) of \(d.turns.count)")
+                        kv("Input size", "\(sp.input.count) characters"); kv("Output size", "\(sp.output.count) characters")
+                    }
+                } else {
+                    codeBlock(Self.pretty(pane == 0 ? sp.input : sp.output), failed: pane == 1 && sp.failed, tall: true)
+                    if pane == 1, sp.output.hasPrefix("…") { Text("Showing the end of the output.").font(.bCaption).foregroundStyle(.secondary) }
+                }
+            } else if sel.hasPrefix("t"), let t = Int(sel.dropFirst()), t < d.turns.count {
+                let turn = d.turns[t]
+                drawerHead("bubble.left", Brand.lilac, "Turn \(t + 1) of \(d.turns.count)", "\(turn.replies) model calls · \(turn.spans.count) tool calls")
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    stat("Time", dur(turn.seconds)); stat("Cost", String(format: "$%.2f", turn.cost))
+                    stat("Output tokens", tok(turn.outTokens)); stat("Largest request", tok(turn.peakContext))
+                }
+                if turn.spans.contains(where: \.failed) { Tag(text: "\(turn.spans.filter(\.failed).count) failed", tone: .red) }
+                Seg([("Chat", true), ("JSON", false)], selection: $chat)
+                if chat {
+                    Text("You asked").font(.bCaption.weight(.medium)).foregroundStyle(.secondary); codeBlock(turn.prompt)
+                    Text("The agent's last reply").font(.bCaption.weight(.medium)).foregroundStyle(.secondary); codeBlock(turn.reply)
+                } else {
+                    codeBlock(Self.json(["turn": t + 1, "prompt": turn.prompt, "reply": turn.reply, "seconds": turn.seconds, "cost_usd": turn.cost, "output_tokens": turn.outTokens, "model_calls": turn.replies, "tool_calls": turn.spans.count, "peak_context": turn.peakContext]), tall: true)
+                }
+            } else {
+                drawerHead("text.justify.left", Brand.periwinkle, session.title.isEmpty ? session.project : session.title, session.first.formatted(date: .abbreviated, time: .shortened))
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    stat("Working time", dur(d.seconds)); stat("Cost", String(format: "$%.2f", d.cost))
+                    stat("Turns", "\(d.turns.count)"); stat("Model calls", "\(d.modelCalls)")
+                    stat("Tool calls", "\(d.toolCalls)"); stat("Failed", "\(d.failed)", warn: d.failed > 0)
+                }
+                Note(text: "Pick a turn or a tool call to see what went in and what came back. The timeline counts working time only; time you were away is left out.")
+            }
+        }
+        return VStack(spacing: 0) {
+            ScrollView { body.padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 16) }
+            if let footer { footer.padding(.horizontal, 20).padding(.vertical, 14).background(Brand.card) }
+        }.frame(maxHeight: .infinity).background(Brand.card)
     }
 
     private func parse(_ id: String) -> (Int, Int)? {

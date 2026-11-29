@@ -123,20 +123,20 @@ struct MenuContent: View {
     private var diskRow: some View {
         let safe = store.stats.safeBytes, only = store.stats.onlyHereBytes
         return HStack(spacing: 12) {
-            LanternButton(title: "Reclaim", size: 40, glowing: safe > 0) { store.basket.resetToSafe(); nav.showBasket = true; showWindow() }
-                .disabled(safe == 0 || store.isScanning)
             VStack(alignment: .leading, spacing: 1) {
-                Text(store.hasData ? (safe > 0 ? "\(safe.bytesString) safe to reclaim" : "Nothing safe to clear") : "Measuring…").font(.bBody.weight(.semibold))
+                Text(store.hasData ? (safe > 0 ? "\(safe.bytesString) safe to clear" : "Nothing safe to clear") : "Measuring…").font(.bBody.weight(.semibold))
                 Text(only > 0 ? "\(only.bytesString) more needs a look" : "\(store.disk.available.bytesString) free on this Mac").font(.bCaption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 6)
+            Button("Clear") { store.basket.resetToSafe(); nav.showBasket = true; showWindow() }
+                .buttonStyle(.brandProminent).controlSize(.small).disabled(safe == 0 || store.isScanning)
         }
     }
 
     private var spendRow: some View {
         let budget = Prefs.budgetDaily, spent = store.spentToday
         return HStack(alignment: .top, spacing: 12) {
-            TierChip(symbol: "chart.bar", tone: .blue)
+            Image(systemName: "chart.bar").font(.system(size: 14, weight: .medium)).foregroundStyle(Brand.mutedForeground).frame(width: 20)
             VStack(alignment: .leading, spacing: 4) {
                 Text(String(format: "$%.2f today", spent)).font(.bBody.weight(.semibold))
                 if budget > 0 {
@@ -153,7 +153,7 @@ struct MenuContent: View {
     private func agentsRow(_ live: [AgentProc]) -> some View {
         let waiting = live.filter { $0.state == .needsInput }.count
         return HStack(alignment: .top, spacing: 12) {
-            TierChip(symbol: "bolt.horizontal", tone: .violet)
+            Image(systemName: "bolt.horizontal").font(.system(size: 14, weight: .medium)).foregroundStyle(Brand.mutedForeground).frame(width: 20)
             VStack(alignment: .leading, spacing: 6) {
                 Text(live.isEmpty ? "No agents running" : waiting > 0 ? "\(live.count) running · \(waiting) waiting" : "\(live.count) agent\(live.count == 1 ? "" : "s") running").font(.bBody.weight(.semibold))
                 ForEach(live.sorted { ($0.state == .needsInput ? 0 : 1) < ($1.state == .needsInput ? 0 : 1) }.prefix(3)) { a in

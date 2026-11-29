@@ -36,7 +36,7 @@ extension NavState {
         case .agentData: cleanMode = .agentData; open(.cleanup, .clean)
         case .folders: filesMode = .folders; open(.cleanup, .files)
         case .duplicates: filesMode = .duplicates; open(.cleanup, .files)
-        case .containers: cleanMode = .agentData; dataMode = .containers; open(.cleanup, .clean)
+        case .containers: open(.cleanup, .containers)
         case .savedSnapshots: autoMode = .snapshots; open(.cleanup, .automate)
         case .cleanHistory: autoMode = .history; open(.cleanup, .automate)
         }
