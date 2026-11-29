@@ -125,6 +125,9 @@ struct SessionHistoryView: View {
     @State private var searching = false
     @State private var selected: String?
     @State private var dayIndex: Int?
+    @AppStorage(Period.key) private var periodRaw = Period.week.rawValue
+    @State private var stats = PeriodStats()
+    @State private var noteFilter = 0     // your own marks: any, starred, good, bad, tagged
     @State private var pages = 1
     @State private var pendingDelete: SessionInfo?
     @State private var detailTab = 0
@@ -151,22 +154,27 @@ struct SessionHistoryView: View {
                 VStack(spacing: 0) {
                     chrome
                     VStack(spacing: 14) {
+                        metrics
                         activity.fixedSize(horizontal: false, vertical: true)
-                        filters
+                        ScrollView(.horizontal, showsIndicators: false) { filters.frame(minWidth: 640) }   // scrolls instead of pushing the drawer out
                         table(pick: pick)
-                    }.padding(.horizontal, 28).padding(.vertical, 14)
-                }
+                    }.padding(.horizontal, 24).padding(.vertical, 14)
+                }.frame(minWidth: 0, maxWidth: .infinity).clipped()
                 if let pick, geo.size.width >= 980 {
                     Divider()
                     inspector(pick).frame(width: 340)
                 }
             }
         }
-        .task(id: key) {
+        .task(id: "\(key)|\(noteFilter)|\(TraceNotes.shared.notes.count)") {
             pages = 1   // a different filter starts again from the newest 100
             if !query.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }   // wait for a pause in typing
             if Task.isCancelled { return }
-            await model.update(store.sessions, .init(tool: tool, orphansOnly: orphansOnly, query: query, matches: matches, day: dayFilter))
+            let marked = noteFilter == 0 ? store.sessions : store.sessions.filter { s in
+                let n = TraceNotes.shared.note(s.id)
+                switch noteFilter { case 1: return n.starred; case 2: return n.verdict == 1; case 3: return n.verdict == -1; default: return !n.tags.isEmpty }
+            }
+            await model.update(marked, .init(tool: tool, orphansOnly: orphansOnly, query: query, matches: matches, day: dayFilter))
         }
         .onChange(of: query) { _, q in search(q) }
         .sheet(item: $sheet) { sh in
@@ -203,6 +211,34 @@ struct SessionHistoryView: View {
         }
     }
 
+    /// The period's numbers for the agent chosen below: sessions, tokens, spend, time, tool calls, failures.
+    private var metrics: some View {
+        let p = Period(rawValue: periodRaw) ?? .week, st = stats
+        return VStack(spacing: 8) {
+            HStack { Text("Last \(p.label)").font(.brand(13, .semibold)); Spacer(); PeriodPicker() }
+            let n = max(st.series.tokens.count, 2)
+            let when: (Int) -> String = { p.pointLabel($0, count: n) }
+            StatStrip(items: [
+                .init(title: "Sessions", value: "\(st.sessions)", note: st.activeSeconds > 0 ? "\(MetricFmt.duration(st.activeSeconds / Double(max(st.sessions, 1)))) average" : nil,
+                      series: st.series.sessions, tint: Brand.periwinkle, label: when, format: { "\(Int($0)) sessions" }),
+                .init(title: "Tokens", value: MetricFmt.tokens(st.tokens), note: "\(MetricFmt.tokens(st.output)) written",
+                      series: st.series.tokens, tint: Brand.lilac, label: when, format: { "\(MetricFmt.tokens(Int($0))) tokens" }, go: .area(.insights, .context)),
+                .init(title: "Spend", value: MetricFmt.money(st.cost), note: "\(MetricFmt.money(st.avgCost)) a session",
+                      series: st.series.cost, tint: Brand.peach, label: when, format: { MetricFmt.money($0) }, go: .area(.insights, .cost)),
+                .init(title: "Time working", value: MetricFmt.duration(st.activeSeconds), note: "agents at work",
+                      series: st.series.active, tint: Brand.sky, label: when, format: { MetricFmt.duration($0) }, go: .area(.insights, .speed)),
+                .init(title: "Tool calls", value: "\(st.toolCalls)", note: "\(st.edits) edits",
+                      series: st.series.toolCalls, tint: Brand.mint, label: when, format: { "\(Int($0)) calls" }, go: .area(.sessions, .logs)),
+                .init(title: "Failed steps", value: st.toolCalls > 0 ? "\(Int((st.failRate * 100).rounded()))%" : "—", note: st.loops > 0 ? "\(st.loops) loop\(st.loops == 1 ? "" : "s")" : "no loops",
+                      series: st.series.errors, tint: Brand.destructive, label: when, format: { "\(Int($0)) failed" }, go: .area(.insights, .reliability)),
+            ])
+        }
+        .task(id: "\(periodRaw)|\(tool?.rawValue ?? "")|\(store.usage.count)|\(store.sessions.count)|\(store.traceBySession.count)") {
+            let usage = store.usage, sessions = store.sessions, traces = store.traceBySession, since = p.start, t = tool
+            stats = await Task.detached(priority: .userInitiated) { PeriodStats.compute(usage: usage, sessions: sessions, traces: traces, clean: [], since: since, agent: t) }.value
+        }
+    }
+
     private var filters: some View {
         HStack(spacing: 10) {
             HStack(spacing: 8) {
@@ -214,6 +250,7 @@ struct SessionHistoryView: View {
             .background(Brand.card, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Brand.border))
             Seg([("All agents", AgentTool?.none)] + AgentTool.enabled.map { ($0.rawValue, AgentTool?.some($0)) }, selection: $tool)
+            PillMenu([("Any mark", 0), ("Starred", 1), ("Good runs", 2), ("Bad runs", 3), ("Tagged", 4)], selection: $noteFilter)
             Toggle("Folder deleted", isOn: $orphansOnly).toggleStyle(.checkbox).fixedSize()
             if let d = dayFilter {
                 Button { withAnimation(Motion.spring) { dayIndex = nil } } label: {
@@ -651,7 +688,12 @@ private struct SessionRow: View {
         HStack(spacing: 14) {
             Text(SessionFmt.time.string(from: s.first)).font(.bCaption).foregroundStyle(.secondary).frame(width: 56, alignment: .leading)
             VStack(alignment: .leading, spacing: 1) {
-                Text(s.title.isEmpty ? s.project : s.title).font(.bBody.weight(.medium)).lineLimit(1).help(s.title.isEmpty ? s.project : s.title)
+                HStack(spacing: 5) {
+                    Text(s.title.isEmpty ? s.project : s.title).font(.bBody.weight(.medium)).lineLimit(1).help(s.title.isEmpty ? s.project : s.title)
+                    let n = TraceNotes.shared.note(s.id)
+                    if n.starred { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(Brand.reclaim) }
+                    if n.verdict != 0 { Image(systemName: n.verdict > 0 ? "hand.thumbsup.fill" : "hand.thumbsdown.fill").font(.system(size: 9)).foregroundStyle(n.verdict > 0 ? Brand.ok : Brand.destructive) }
+                }
                 HStack(spacing: 6) {
                     Text(s.project)
                     if !folderExists { Tag(text: "Folder deleted", tone: .gray) }

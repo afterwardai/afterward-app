@@ -59,8 +59,8 @@ struct Tag: View {
     var tone: Tone = .gray
     var body: some View {
         Text(text).font(.brand(11, .medium)).lineLimit(1)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(tone.bg, in: Capsule()).foregroundStyle(tone.fg)
+            .padding(.horizontal, 7).frame(height: 20)
+            .background(tone.bg, in: RoundedRectangle(cornerRadius: 6, style: .continuous)).foregroundStyle(tone.fg)
     }
 }
 

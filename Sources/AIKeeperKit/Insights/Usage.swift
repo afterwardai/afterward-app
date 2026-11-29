@@ -7,6 +7,13 @@ enum AgentTool: String, CaseIterable, Codable {
     static var enabled: [AgentTool] { allCases.filter { ToolSettings.enabled($0.toolID) } }
 }
 
+struct CostParts {
+    var input = 0.0, output = 0.0, cacheRead = 0.0, cacheWrite = 0.0
+    var total: Double { input + output + cacheRead + cacheWrite }
+    var cached: Double { cacheRead + cacheWrite }
+    static func + (a: CostParts, b: CostParts) -> CostParts { CostParts(input: a.input + b.input, output: a.output + b.output, cacheRead: a.cacheRead + b.cacheRead, cacheWrite: a.cacheWrite + b.cacheWrite) }
+}
+
 struct UsageRow: Codable {
     let agent: AgentTool
     let day: Date
@@ -29,8 +36,10 @@ struct UsageRow: Codable {
     var tokens: Int { input + output + cacheRead + cacheWrite }
 
     /// Estimated at public API list prices ($/MTok). Cache read = 0.1x input, cache write = 1.25x (Claude).
-    var cost: Double {
-        if let c = costOverride { return c }
+    var cost: Double { costParts.total }
+
+    /// Where the cost comes from: uncached input, output, cache reads and cache writes. When the agent reported its own cost, the parts are scaled to match it.
+    var costParts: CostParts {
         let (i, o): (Double, Double) = switch family {
         case "Haiku": (1, 5)
         case "Sonnet": (3, 15)
@@ -38,7 +47,14 @@ struct UsageRow: Codable {
         default: (5, 25)
         }
         let write = agent == .claude ? 1.25 : 0
-        return (Double(input) * i + Double(output) * o + Double(cacheRead) * i * 0.1 + Double(cacheWrite) * i * write) / 1e6
+        var p = CostParts(input: Double(input) * i / 1e6, output: Double(output) * o / 1e6,
+                          cacheRead: Double(cacheRead) * i * 0.1 / 1e6, cacheWrite: Double(cacheWrite) * i * write / 1e6)
+        if let c = costOverride {
+            let t = p.total
+            if t > 0 { let k = c / t; p = CostParts(input: p.input * k, output: p.output * k, cacheRead: p.cacheRead * k, cacheWrite: p.cacheWrite * k) }
+            else { p = CostParts(input: c, output: 0, cacheRead: 0, cacheWrite: 0) }
+        }
+        return p
     }
 }
 

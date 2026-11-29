@@ -277,12 +277,16 @@ struct ModelsTab: View {
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     chrome
-                    VStack(spacing: 12) {
-                        summary
-                        toolbar
-                        table(rows, pick: pick)
-                        bottomBar(rows)
-                    }.padding(.horizontal, 28).padding(.vertical, 10)
+                    HStack(spacing: 0) {
+                        rail
+                        Divider()
+                        VStack(spacing: 12) {
+                            summary
+                            toolbar
+                            table(rows, pick: pick)
+                            bottomBar(rows)
+                        }.padding(.horizontal, 20).padding(.vertical, 10)
+                    }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 if let pick, g.size.width >= 980 { Divider(); inspector(pick).frame(width: 340) }
             }
@@ -293,6 +297,56 @@ struct ModelsTab: View {
         } message: { list in
             Text(list.contains { $0.ollamaTag != nil } ? "Ollama models are removed with ollama rm and cannot be put back from the Trash. Everything else can be restored from here." : "You can put \(list.count == 1 ? "it" : "them") back from this page.")
         }
+    }
+
+    // MARK: Sources
+
+    /// Every place models come from, with what each one takes. Pick one to see only its models.
+    private var rail: some View {
+        let live = self.live
+        let total = live.reduce(0) { $0 + $1.bytes }
+        func row(_ v: ModelView, _ symbol: String, _ tint: Color, _ title: String, _ value: String) -> some View {
+            let on = view == v
+            return Button { view = v } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: symbol).font(.system(size: 13, weight: .medium)).foregroundStyle(on ? Brand.primaryText : tint).frame(width: 20)
+                    Text(title).font(.brand(13, .medium)).foregroundStyle(on ? Brand.primaryText : Color.primary).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(value).font(.bCaption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                }
+                .padding(.horizontal, 10).frame(height: 32)
+                .background(on ? Brand.primaryTint : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous)).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+        }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                row(.all, "square.stack.3d.up", Brand.mutedForeground, "All models", total.bytesString)
+                row(.duplicates, "doc.on.doc", Brand.reclaimText, "Duplicates", model.duplicateReclaim.bytesString)
+                Text("Sources").font(.bCaption.weight(.medium)).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 4)
+                ForEach(ModelSource.allCases.filter { $0 != .folders }) { s in
+                    let mine = live.filter { $0.source == s }
+                    row(.source(s), s.symbol, s.tint, s.rawValue, mine.isEmpty ? "None" : mine.reduce(0) { $0 + $1.bytes }.bytesString)
+                }
+                Text("Folders").font(.bCaption.weight(.medium)).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 4)
+                let mine = live.filter { $0.source == .folders }
+                if !mine.isEmpty { row(.source(.folders), "folder", Brand.slate, "Your folders", mine.reduce(0) { $0 + $1.bytes }.bytesString) }
+                ForEach(model.folders, id: \.self) { f in
+                    Text((f as NSString).lastPathComponent).font(.bCaption).foregroundStyle(.secondary).padding(.horizontal, 10).frame(height: 24).lineLimit(1).help(f)
+                }
+                Button { addFolder() } label: { Label("Add folder…", systemImage: "plus").font(.bCaption).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 30) }
+                    .buttonStyle(.plain).foregroundStyle(Brand.primaryText)
+            }.padding(12)
+        }.frame(width: 210)
+    }
+
+    /// Tokens and cost that agent sessions logged against this model name, so a local model shows what it was used for.
+    private func tokenUse(_ m: ModelItem) -> (tokens: Int, cost: Double, days: Int)? {
+        let stem = m.name.lowercased().replacingOccurrences(of: ".gguf", with: "").replacingOccurrences(of: ".safetensors", with: "")
+        let key = stem.split(separator: "/").last.map(String.init) ?? stem
+        guard key.count >= 3 else { return nil }
+        let hits = store.usage.filter { let n = $0.model.lowercased(); return n.contains(key) || key.contains(n) && n.count >= 4 }
+        guard !hits.isEmpty else { return nil }
+        return (hits.reduce(0) { $0 + $1.input + $1.output }, hits.reduce(0) { $0 + $1.cost }, Set(hits.map(\.day)).count)
     }
 
     // MARK: Pieces
@@ -316,11 +370,6 @@ struct ModelsTab: View {
                     Spacer(minLength: 0)
                 }
             }.frame(height: 8)
-            HStack(spacing: 14) {
-                ForEach(ModelSource.allCases.filter { (by[$0] ?? 0) > 0 }) { s in
-                    HStack(spacing: 5) { Circle().fill(s.tint).frame(width: 7, height: 7); Text(s.rawValue).foregroundStyle(.secondary); Text((by[s] ?? 0).bytesString).fontWeight(.medium) }.font(.bCaption).lineLimit(1).fixedSize()
-                }
-            }
         }
         .padding(16).background(Brand.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Brand.edge))
@@ -328,12 +377,9 @@ struct ModelsTab: View {
 
     private var toolbar: some View {
         HStack(spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                Seg([("All", ModelView.all), ("Duplicates", .duplicates)] + ModelSource.allCases.map { ($0.rawValue, ModelView.source($0)) }, selection: $view).fixedSize()
-            }
-            HStack(spacing: 6) { Image(systemName: "magnifyingglass").foregroundStyle(.secondary); TextField("Search names and paths", text: $query).textFieldStyle(.plain).frame(width: 150) }
+            HStack(spacing: 6) { Image(systemName: "magnifyingglass").foregroundStyle(.secondary); TextField("Search names and paths", text: $query).textFieldStyle(.plain).frame(maxWidth: .infinity) }
                 .padding(.horizontal, 10).frame(height: 28).background(Brand.muted, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            Button { addFolder() } label: { Image(systemName: "folder.badge.plus") }.help("Look for models in another folder")
+            Spacer(minLength: 0)
             Button { export() } label: { Image(systemName: "square.and.arrow.up") }.help("Export the list as Markdown")
             Button { Task { await model.scan() } } label: { Image(systemName: "arrow.clockwise") }.help("Scan again").disabled(model.loading)
         }
@@ -377,9 +423,8 @@ struct ModelsTab: View {
                     }
                     Text(m.shownPath).font(.bCaption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }.frame(maxWidth: .infinity, alignment: .leading).help(m.path)
-                Text(m.source.rawValue).font(.bCaption).foregroundStyle(.secondary).lineLimit(1).frame(width: 96, alignment: .leading)
                 Text(m.bytes.bytesString).font(.bBody).monospacedDigit().frame(width: 74, alignment: .trailing)
-                Text(m.modified?.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)) ?? "unknown").font(.bCaption2).foregroundStyle(.secondary).frame(width: 84, alignment: .trailing)
+                Text(m.modified?.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)) ?? "unknown").font(.bCaption2).foregroundStyle(.secondary).frame(width: 70, alignment: .trailing)
                 Tag(text: st.0, tone: st.1).frame(width: 70, alignment: .trailing)
             }
             .opacity(trashed ? 0.55 : 1)
@@ -418,6 +463,17 @@ struct ModelsTab: View {
                 kv("Where", m.shownPath)
                 kv("Last changed", m.modified?.formatted(date: .abbreviated, time: .omitted) ?? "unknown")
                 if let l = m.linkedTo { kv("Stored on", l) }
+            }
+            if let u = tokenUse(m) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Used by your agents").font(.bCaption.weight(.medium)).foregroundStyle(.secondary)
+                    HStack(spacing: 14) {
+                        VStack(alignment: .leading) { Text(u.tokens >= 1_000_000 ? String(format: "%.1fM", Double(u.tokens) / 1e6) : "\(u.tokens / 1000)K").font(.brand(17, .semibold)).monospacedDigit(); Text("tokens").font(.bCaption).foregroundStyle(.secondary) }
+                        VStack(alignment: .leading) { Text("\(u.days)").font(.brand(17, .semibold)).monospacedDigit(); Text("days of use").font(.bCaption).foregroundStyle(.secondary) }
+                    }
+                }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Brand.muted, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            } else if m.source == .ollama || m.source == .lmstudio {
+                Text("No agent session has used this model, so it is a good one to remove.").font(.bCaption).foregroundStyle(.secondary)
             }
             Note(text: note(m))
             Spacer(minLength: 0)

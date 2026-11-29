@@ -5,7 +5,9 @@ struct EntryListView: View {
     let filter: WorkspaceFilter
     @State private var selection = Set<Entry.ID>()
     @State private var search = ""
-    @State private var order = [KeyPathComparator(\Entry.sizeValue, order: .reverse)]
+    @State private var order = [KeyPathComparator(\WSRow.sizeValue, order: .reverse)]
+    @State private var stacked = true                  // worktrees of one repo sit under one stack row
+    @State private var usage: [String: TaskUsage] = [:]
     @State private var showInspector = true   // the detail panel is part of the page, as designed; the toolbar button still hides it
     @State private var showStale = false
 
@@ -24,8 +26,51 @@ struct EntryListView: View {
                     || ($0.branch ?? "").localizedCaseInsensitiveContains(search)
             }
         }
-        return list.sorted(using: order)
+        return list
     }
+
+
+    /// One line in the table: a worktree or other entry, or a stack of worktrees that belong to one repo.
+    fileprivate struct WSRow: Identifiable {
+        let id: String
+        var entry: Entry?
+        var repo = ""
+        var children: [WSRow]?
+        var name: String { entry?.name ?? repo }
+        var sizeValue: Int64 { entry?.sizeValue ?? (children ?? []).reduce(0) { $0 + max($1.sizeValue, 0) } }
+        var activityValue: Date { entry?.activityValue ?? (children ?? []).map(\.activityValue).max() ?? .distantPast }
+    }
+
+    /// What the agents spent on the work in one folder: tokens, cost and how many sessions.
+    struct TaskUsage { var tokens = 0, cost = 0.0, sessions = 0 }
+
+    private func tree(_ rows: [Entry]) -> [WSRow] {
+        let leaves = rows.map { WSRow(id: $0.id, entry: $0) }
+        guard stacked else { return leaves.sorted(using: order) }
+        var out: [WSRow] = []
+        for (repo, group) in Dictionary(grouping: leaves.filter { $0.entry?.kind == .workspace }, by: { $0.entry?.repoName ?? "" }) {
+            if group.count > 1 { out.append(WSRow(id: "stack:" + repo, repo: repo, children: group.sorted(using: order))) } else { out += group }
+        }
+        out += leaves.filter { $0.entry?.kind != .workspace }
+        return out.sorted(using: order)
+    }
+
+    private func taskUsage(_ r: WSRow) -> TaskUsage? {
+        if let e = r.entry { return usage[e.id] }
+        let parts = (r.children ?? []).compactMap { taskUsage($0) }
+        return parts.isEmpty ? nil : parts.reduce(into: TaskUsage()) { $0.tokens += $1.tokens; $0.cost += $1.cost; $0.sessions += $1.sessions }
+    }
+
+    private func computeUsage() {
+        var out: [String: TaskUsage] = [:]
+        for e in store.entries where e.kind == .workspace {
+            let hits = store.sessions.filter { $0.cwd == e.path || $0.cwd.hasPrefix(e.path + "/") }
+            if !hits.isEmpty { out[e.id] = TaskUsage(tokens: hits.reduce(0) { $0 + $1.tokens }, cost: hits.reduce(0) { $0 + $1.cost }, sessions: hits.count) }
+        }
+        usage = out
+    }
+
+    private func tok(_ n: Int) -> String { n >= 1_000_000 ? String(format: "%.1fM", Double(n) / 1e6) : n >= 1000 ? "\(n / 1000)K" : "\(n)" }
 
     private var staleCount: Int { store.stats.staleCount }
     private var selected: [Entry] { store.entries.filter { selection.contains($0.id) } }
@@ -69,6 +114,7 @@ struct EntryListView: View {
             .background(Brand.card)
             .inspectorColumnWidth(min: 280, ideal: 330, max: 440)
         }
+        .task(id: store.sessions.count + store.entries.count) { computeUsage() }
         .onChange(of: selection) { _, new in if new.count == 1 { showInspector = true } }
         .task(id: rows.first?.id) { if selection.isEmpty, let first = rows.first { selection = [first.id] } }   // something is always open in the panel
         .onChange(of: store.requestedSelection) { _, id in
@@ -86,6 +132,7 @@ struct EntryListView: View {
             Spacer()
             Menu {
                     Stepper("Idle after \(store.staleDays) days", value: Bindable(store).staleDays, in: 3...180)
+                    Toggle("Stack worktrees by repo", isOn: $stacked)
                     Toggle("Show \(staleCount) stale records", isOn: $showStale)
                     Divider()
                     Button(store.prRefreshing ? "Refreshing pull requests…" : "Refresh pull requests") { Task { await store.fetchPRs() } }
@@ -100,42 +147,70 @@ struct EntryListView: View {
     // MARK: Table
 
     private func table(_ rows: [Entry]) -> some View {
-        return Table(rows, selection: $selection, sortOrder: $order) {
-            TableColumn("Name", value: \.name) { e in
-                HStack(spacing: 10) {
-                    rowIcon(e)
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 8) {
-                            Text(e.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
-                            if !store.runningAgents(in: e).isEmpty { Pill(text: "Agent running", color: Brand.accent) }
+        return Table(tree(rows), children: \.children, selection: $selection, sortOrder: $order) {
+            TableColumn("Name", value: \.name) { r in
+                if let e = r.entry {
+                    HStack(spacing: 10) {
+                        rowIcon(e)
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 8) {
+                                Text(e.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                                if !store.runningAgents(in: e).isEmpty { Pill(text: "Agent running", color: Brand.accent) }
+                            }
+                            Text(subtitle(e)).font(.bCaption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                         }
-                        Text(subtitle(e)).font(.bCaption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    }
+                } else {
+                    HStack(spacing: 10) {
+                        Image(systemName: "square.stack.3d.up").foregroundStyle(Brand.primaryText).frame(width: 20)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(r.repo).fontWeight(.semibold).lineLimit(1)
+                            Text("\(r.children?.count ?? 0) worktrees in one stack").font(.bCaption).foregroundStyle(.secondary)
+                        }
                     }
                 }
-            }.width(min: 170, ideal: 300)
-            TableColumn("Git") { e in
-                if let g = e.gitSummary { Pill(text: g.text, color: g.color, truncates: true) }
-            }.width(min: 120, ideal: 150)
-            TableColumn("Size", value: \.sizeValue) { e in
-                if e.measured {
+            }.width(min: 220, ideal: 320)
+            TableColumn("Pull request") { r in
+                if let pr = r.entry?.pr, let url = URL(string: pr.url) {
+                    Link(destination: url) {
+                        HStack(spacing: 4) {
+                            Image(systemName: pr.state == "MERGED" ? "arrow.triangle.merge" : "arrow.triangle.pull").font(.system(size: 10))
+                            Text("#\(pr.number) \(pr.title)").lineLimit(1).truncationMode(.tail)
+                        }.font(.bCaption).foregroundStyle(pr.state == "MERGED" ? Brand.merged : pr.state == "CLOSED" ? Brand.mutedForeground : Brand.primaryText)
+                    }.help(pr.title)
+                } else if r.entry?.kind == .workspace { Text("None").font(.bCaption).foregroundStyle(.tertiary) }
+            }.width(min: 130, ideal: 200)
+            TableColumn("Agent usage") { r in
+                if let u = taskUsage(r) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text((e.size ?? 0).bytesString).monospacedDigit()
-                        if e.artifactBytes > 0 {
-                            // Icon instead of the word "rebuildable": the full label clipped in a narrow column.
-                            Label(e.artifactBytes.bytesString, systemImage: "shippingbox")
-                                .font(.bCaption).foregroundStyle(Brand.reclaimText).monospacedDigit().lineLimit(1)
-                                .help("\(e.artifactBytes.bytesString) of rebuildable build folders")
+                        Text("\(MetricFmt.tokens(u.tokens)) tokens").monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
+                        Text("\(MetricFmt.money(u.cost)) · \(u.sessions) \(u.sessions == 1 ? "session" : "sessions")").font(.bCaption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+                    }.help("What agents spent working in this folder")
+                } else if r.entry?.kind == .workspace { Text("No sessions").font(.bCaption).foregroundStyle(.tertiary) }
+            }.width(min: 118, ideal: 140)
+            TableColumn("Git") { r in
+                if let g = r.entry?.gitSummary { Pill(text: g.text, color: g.color, truncates: true) }
+            }.width(min: 110, ideal: 140)
+            TableColumn("Size", value: \.sizeValue) { r in
+                if let e = r.entry {
+                    if e.measured {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text((e.size ?? 0) == 0 ? "—" : (e.size ?? 0).bytesString).monospacedDigit()
+                            if e.artifactBytes > 0 {
+                                Label(e.artifactBytes.bytesString, systemImage: "shippingbox")
+                                    .font(.bCaption).foregroundStyle(Brand.reclaimText).monospacedDigit().lineLimit(1)
+                                    .help("\(e.artifactBytes.bytesString) of rebuildable build folders")
+                            }
                         }
-                    }
-                } else { ProgressView().controlSize(.mini) }
-            }.width(min: 90, ideal: 110)
-            TableColumn("Last active", value: \.activityValue) { e in
-                if let d = e.lastActivity { Text(d.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))).foregroundStyle(.secondary) }
-            }.width(min: 80, ideal: 100)
-            TableColumn("Status") { e in
-                let (t, c) = e.statusPill
-                Pill(text: t, color: c, truncates: true)
-            }.width(min: 110, ideal: 125)
+                    } else { ProgressView().controlSize(.mini) }
+                } else { Text(r.sizeValue.bytesString).monospacedDigit().fontWeight(.medium) }
+            }.width(min: 84, ideal: 100)
+            TableColumn("Last active", value: \.activityValue) { r in
+                if r.activityValue > .distantPast { Text(r.activityValue.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated))).foregroundStyle(.secondary) }
+            }.width(min: 70, ideal: 90)
+            TableColumn("Status") { r in
+                if let e = r.entry { let (t, c) = e.statusPill; Pill(text: t, color: c, truncates: true) }
+            }.width(min: 100, ideal: 115)
         }
         .scrollContentBackground(.hidden)   // the table sits on the design system's background
         .alternatingRowBackgrounds(.disabled)   // hairline rows on a card, not zebra stripes
@@ -155,9 +230,14 @@ struct EntryListView: View {
         }
     }
 
+    private func sourceName(_ e: Entry) -> String {
+        for s in [Source.conductor, .claude, .codex, .superset, .pi, .zcode] where e.sources.contains(s) { return s.rawValue }
+        return e.sources.first?.rawValue ?? "Git"
+    }
+
     private func subtitle(_ e: Entry) -> String {
         switch e.kind {
-        case .workspace: [e.repoName, e.branch].compactMap { $0 }.joined(separator: " · ")
+        case .workspace: [sourceName(e), e.repoName, e.branch].compactMap { $0 }.joined(separator: " · ")
         default: e.note
         }
     }
@@ -243,6 +323,7 @@ struct DetailView: View {
                 if let g = e.git, e.kind == .workspace { gitSection(e, g) }
                 if !e.reasons.isEmpty { whySection(e) }
                 storage(e)
+                if e.kind == .workspace { agentActivity(e) }
                 details(e)
                 actions(e)
             }
@@ -361,6 +442,29 @@ struct DetailView: View {
         }
     }
 
+    // MARK: Agent activity
+
+    /// What agents did in this folder: sessions, tokens, spend, time, and how many steps failed.
+    @ViewBuilder private func agentActivity(_ e: Entry) -> some View {
+        let hits = store.sessions.filter { $0.cwd == e.path || $0.cwd.hasPrefix(e.path + "/") }
+        if !hits.isEmpty {
+            let traces = hits.compactMap { store.traceBySession[$0.sessionID] }
+            let calls = traces.reduce(0) { $0 + $1.toolCalls }, errs = traces.reduce(0) { $0 + $1.toolErrors }
+            let secs = traces.reduce(0.0) { $0 + $1.activeSeconds }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Agent activity").font(.bHeadline)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    ForEach([("Sessions", "\(hits.count)"), ("Tokens", MetricFmt.tokens(hits.reduce(0) { $0 + $1.tokens })),
+                             ("Spend", MetricFmt.money(hits.reduce(0) { $0 + $1.cost })), ("Time working", MetricFmt.duration(secs)),
+                             ("Tool calls", "\(calls)"), ("Failed steps", calls > 0 ? "\(Int((Double(errs) / Double(calls) * 100).rounded()))%" : "—")], id: \.0) { t in
+                        VStack(alignment: .leading, spacing: 2) { Text(t.0).font(.bCaption).foregroundStyle(.secondary); Text(t.1).font(.brand(15, .semibold)).monospacedDigit() }
+                            .padding(10).frame(maxWidth: .infinity, alignment: .leading).background(Brand.muted, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                }
+            }
+        }
+    }
+
     // MARK: Storage
 
     private func storage(_ e: Entry) -> some View {
@@ -368,7 +472,7 @@ struct DetailView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Storage").font(.bHeadline)
                 Spacer()
-                Text((e.size ?? 0).bytesString).font(.figure(22)).monospacedDigit()
+                Text((e.size ?? 0) == 0 ? "Not measured" : (e.size ?? 0).bytesString).font(.system(size: 20, weight: .semibold)).monospacedDigit()
             }
             if e.artifactBytes > 0, let size = e.size, size > 0 {
                 GeometryReader { geo in

@@ -69,8 +69,13 @@ struct SkillsView: View {
             Text("This runs \(SkillScanner.installCommand). It downloads SkillSpector \(SkillScanner.pinnedRef) and its dependencies from the internet, and Python 3.12 if you don't have it. AI Keeper does not bundle it. Needs uv.")
         }
         .confirmationDialog(removeTitle, isPresented: Binding(get: { pendingRemove != nil }, set: { if !$0 { pendingRemove = nil } }), titleVisibility: .visible) {
-            Button("Move to quarantine") { remove(permanent: false) }
-            Button("Delete permanently", role: .destructive) { remove(permanent: true) }
+            let plan = SkillRemoval.plan(pendingRemove ?? [])
+            if !plan.removable.isEmpty {
+                Button("Move to quarantine") { remove(permanent: false) }
+                Button("Delete permanently", role: .destructive) { remove(permanent: true) }
+            }
+            if plan.skipped.contains(where: { $0.skill.scope == .project }) { Button("Move project skills to the Trash") { trashProjectSkills(plan) } }
+            if plan.skipped.contains(where: { $0.skill.scope == .plugin }) { Button("Copy the uninstall command") { copyUninstall(plan) } }
             Button("Cancel", role: .cancel) {}
         } message: { Text(removeMessage) }
         .sheet(isPresented: $showRemoved) { QuarantineSheet().environment(store) }
@@ -121,8 +126,27 @@ struct SkillsView: View {
         let plan = SkillRemoval.plan(pendingRemove ?? [])
         var m = plan.removable.prefix(6).map(\.name).joined(separator: ", ") + (plan.removable.count > 6 ? " and \(plan.removable.count - 6) more" : "")
         m += ". They are moved to a quarantine, with the links other tools use, and Removed lets you restore them. Scanner findings are heuristics, so check the ones you are unsure about first."
-        if !plan.skipped.isEmpty { m += " Left alone: \(plan.skipped.count) (plugin or project skills, which are not removed from here)." }
+        if plan.removable.isEmpty { m = "" }
+        for (s, why) in plan.skipped.prefix(4) { m += (m.isEmpty ? "" : " ") + "\(s.name): \(why)." }
+        if plan.skipped.count > 4 { m += " And \(plan.skipped.count - 4) more." }
         return m
+    }
+
+    /// Project skills go to the Trash, not the quarantine, because they belong to a git repository.
+    private func trashProjectSkills(_ plan: SkillRemoval.Plan) {
+        let mine = plan.skipped.map(\.skill).filter { $0.scope == .project }
+        let done = mine.filter { SkillRemoval.trashProject($0) }.count
+        selection = []
+        notice = "Moved \(done) project skill\(done == 1 ? "" : "s") to the Trash. Put \(done == 1 ? "it" : "them") back from there, or restore with git."
+        Task { await store.loadSkills() }
+    }
+
+    /// A plugin brings its skills back on every update, so the plugin itself has to go.
+    private func copyUninstall(_ plan: SkillRemoval.Plan) {
+        let plugins = Array(Set(plan.skipped.map(\.skill).filter { $0.scope == .plugin }.compactMap(\.plugin))).sorted()
+        let cmd = plugins.map { "claude plugin uninstall \($0)" }.joined(separator: "\n")
+        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(cmd, forType: .string)
+        notice = "Copied. Run in a terminal to remove the plugin and its skills:\n\(cmd)"
     }
 
     private func remove(permanent: Bool) {

@@ -32,11 +32,11 @@ struct SettingsView: View {
                     let on = p == pane
                     Button { pane = p } label: {
                         HStack(spacing: 10) {
-                            GlyphTile(symbol: p.symbol, tint: p.jelly, size: 24)
-                            Text(p.rawValue).font(.brand(13, .medium))
+                            Image(systemName: p.symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(on ? Brand.primaryText : Brand.mutedForeground).frame(width: 20)
+                            Text(p.rawValue).font(.brand(13, .medium)).foregroundStyle(on ? Brand.primaryText : Color.primary.opacity(0.8))
                             Spacer()
                         }
-                        .foregroundStyle(Color.primary).padding(.horizontal, 8).frame(height: 36)
+                        .padding(.horizontal, 10).frame(height: 32)
                         .modifier(SettingsSelected(on: on)).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                 }
@@ -46,7 +46,7 @@ struct SettingsView: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text(pane.rawValue).font(.system(size: 22, weight: .semibold)).tracking(-0.4)
+                    Text(pane.rawValue).font(.system(size: 20, weight: .semibold)).tracking(-0.3)
                     switch pane {
                     case .general: GeneralPane()
                     case .agents: AgentsPane(open: open)
@@ -290,5 +290,5 @@ private struct PrivacyPane: View {
 
 private struct SettingsSelected: ViewModifier {
     let on: Bool
-    func body(content: Content) -> some View { if on { content.surface(Brand.card, radius: 12, .raised) } else { content } }
+    func body(content: Content) -> some View { if on { content.background(Brand.primaryTint, in: RoundedRectangle(cornerRadius: 8, style: .continuous)) } else { content } }
 }

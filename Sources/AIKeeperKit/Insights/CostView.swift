@@ -11,11 +11,14 @@ struct CostView: View {
     @AppStorage(Prefs.Key.budgetDaily) private var storedDaily = 0.0
     private var dailyBudget: Double { Demo.enabled ? 30 : storedDaily }
 
-    struct ModelRow: Identifiable { let id: String; let model: String; let agent: AgentTool; let sessions: Int; let tokens: Int; let cost: Double }
+    struct ModelRow: Identifiable { let id: String; let model: String; let agent: AgentTool; let sessions: Int; let tokens: Int; let cost: Double; var parts = CostParts() }
+    struct TokenParts { var input = 0, output = 0, cacheRead = 0, cacheWrite = 0 }
     struct Summary {
         var today = 0.0, yesterday = 0.0, total = 0.0, tokens = 0, sessions = 0, cacheRate: Int?
         var perDay: [[Double]] = []          // [day][claude, codex, pi]
         var models: [ModelRow] = []
+        var parts = CostParts()
+        var tokenParts = TokenParts()
         var top: [SessionInfo] = []
     }
 
@@ -36,6 +39,7 @@ struct CostView: View {
                     hero.frame(width: 420)
                     chart
                 }
+                breakdown
                 models
                 if let c = store.codexLimits, tool != .claude { codex(c) }
                 expensive
@@ -126,6 +130,44 @@ struct CostView: View {
         }
     }
 
+    // MARK: Where the money goes
+
+    /// Input, output and cached input apart: what you pay for what you send, what comes back, and what the cache saves.
+    private var breakdown: some View {
+        let p = data.parts, t = data.tokenParts, total = max(p.total, 0.0001)
+        let rows: [(String, String, Int, Double, Color)] = [
+            ("Input", "New prompt tokens, full price", t.input, p.input, Brand.periwinkle),
+            ("Output", "What the model wrote back", t.output, p.output, Brand.mint),
+            ("Cache reads", "Re-used context, a tenth of input price", t.cacheRead, p.cacheRead, Brand.lilac),
+            ("Cache writes", "Saving context for next time, 1.25× input", t.cacheWrite, p.cacheWrite, Brand.peach),
+        ]
+        return Card(padding: 0) {
+            VStack(spacing: 0) {
+                HStack { Text("Where the money goes").font(.brand(13, .semibold)); Spacer(); Text(String(format: "$%.2f in %d days", p.total, days)).font(.bCaption).foregroundStyle(.secondary).monospacedDigit() }
+                    .padding(.horizontal, 16).frame(height: 44)
+                GeometryReader { g in
+                    HStack(spacing: 2) { ForEach(rows.indices, id: \.self) { Capsule().fill(rows[$0].4).frame(width: max(3, g.size.width * rows[$0].3 / total)) }; Spacer(minLength: 0) }
+                }.frame(height: 8).padding(.horizontal, 16).padding(.bottom, 12)
+                ForEach(rows.indices, id: \.self) { i in
+                    let r = rows[i]
+                    HStack(spacing: 12) {
+                        Circle().fill(r.4).frame(width: 8, height: 8)
+                        VStack(alignment: .leading, spacing: 1) { Text(r.0).font(.bBody.weight(.medium)); Text(r.1).font(.bCaption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity, alignment: .leading)
+                        Text("\(compact(r.2)) tokens").font(.bCaption).foregroundStyle(.secondary).monospacedDigit().frame(width: 110, alignment: .trailing)
+                        Text(String(format: "%.0f%%", r.3 / total * 100)).font(.bCaption).foregroundStyle(.secondary).monospacedDigit().frame(width: 44, alignment: .trailing)
+                        Text(String(format: "$%.2f", r.3)).monospacedDigit().frame(width: 90, alignment: .trailing)
+                    }.padding(.horizontal, 16).padding(.vertical, 8).overlay(alignment: .top) { Divider() }
+                }
+                let reads = t.cacheRead
+                if reads > 0 {
+                    let saved = rows[2].3 * 9      // a cache read costs a tenth of input, so each dollar paid saved nine more
+                    Text(String(format: "Cache reads saved about $%.0f compared with sending that context as fresh input.", saved)).font(.bCaption).foregroundStyle(.secondary)
+                        .padding(.horizontal, 16).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading).overlay(alignment: .top) { Divider() }
+                }
+            }
+        }
+    }
+
     // MARK: Model table
 
     private var models: some View {
@@ -134,20 +176,24 @@ struct CostView: View {
             VStack(spacing: 0) {
                 HStack(spacing: 14) {
                     Text("Model").frame(maxWidth: .infinity, alignment: .leading); Text("Agent").frame(width: 110, alignment: .leading)
-                    Text("Sessions").frame(width: 70, alignment: .trailing); Text("Tokens").frame(width: 80, alignment: .trailing)
-                    Text("Spend").frame(width: 80, alignment: .trailing); Text("Share of spend").frame(width: 170, alignment: .leading)
+                    Text("Sessions").frame(width: 62, alignment: .trailing); Text("Tokens").frame(width: 64, alignment: .trailing)
+                    Text("Input").frame(width: 66, alignment: .trailing); Text("Output").frame(width: 66, alignment: .trailing); Text("Cached").frame(width: 66, alignment: .trailing)
+                    Text("Spend").frame(width: 74, alignment: .trailing); Text("Share").frame(width: 90, alignment: .leading)
                 }.font(.brand(11, .medium)).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.vertical, 8)
                 ForEach(data.models.prefix(8)) { m in
                     Divider()
                     HStack(spacing: 14) {
                         HStack(spacing: 8) { ToolIcon(id: ModelLogo.id(for: m.model), fallback: "cpu", size: 16).foregroundStyle(.primary); Text(Self.modelName(m.model)).font(.bBody).lineLimit(1) }.frame(maxWidth: .infinity, alignment: .leading).help(m.model)
                         HStack(spacing: 7) { Circle().fill(AgentColor.of(m.agent.rawValue)).frame(width: 7, height: 7); Text(Self.agentName(m.agent)).font(.bCaption).foregroundStyle(.secondary) }.frame(width: 110, alignment: .leading)
-                        Text("\(m.sessions)").foregroundStyle(.secondary).monospacedDigit().frame(width: 70, alignment: .trailing)
-                        Text(compact(m.tokens)).foregroundStyle(.secondary).monospacedDigit().frame(width: 80, alignment: .trailing)
-                        Text(String(format: "$%.2f", m.cost)).monospacedDigit().frame(width: 80, alignment: .trailing)
+                        Text("\(m.sessions)").foregroundStyle(.secondary).monospacedDigit().frame(width: 62, alignment: .trailing)
+                        Text(compact(m.tokens)).foregroundStyle(.secondary).monospacedDigit().frame(width: 64, alignment: .trailing)
+                        Text(String(format: "$%.2f", m.parts.input)).foregroundStyle(.secondary).monospacedDigit().frame(width: 66, alignment: .trailing)
+                        Text(String(format: "$%.2f", m.parts.output)).foregroundStyle(.secondary).monospacedDigit().frame(width: 66, alignment: .trailing)
+                        Text(String(format: "$%.2f", m.parts.cached)).foregroundStyle(.secondary).monospacedDigit().frame(width: 66, alignment: .trailing)
+                        Text(String(format: "$%.2f", m.cost)).fontWeight(.medium).monospacedDigit().frame(width: 74, alignment: .trailing)
                         GeometryReader { g in
                             ZStack(alignment: .leading) { Capsule().fill(Brand.muted); Capsule().fill(AgentColor.of(m.agent.rawValue)).frame(width: max(3, g.size.width * m.cost / top)) }
-                        }.frame(width: 170, height: 6)
+                        }.frame(width: 90, height: 6)
                     }.padding(.horizontal, 16).padding(.vertical, 8)
                 }
             }
@@ -189,24 +235,27 @@ struct CostView: View {
         var s = Summary()
         s.perDay = Array(repeating: [0, 0, 0], count: days)
         var seen = Set<String>(), cacheRead = 0, prompt = 0
-        var byModel: [String: (agent: AgentTool, sessions: Set<String>, tokens: Int, cost: Double)] = [:]
+        var byModel: [String: (agent: AgentTool, sessions: Set<String>, tokens: Int, cost: Double, parts: CostParts)] = [:]
         for r in usage {
             if let tool, r.agent != tool { continue }
             guard r.day >= cutoff else { continue }
             let c = r.cost
             if r.day >= today { s.today += c } else if r.day >= yesterday { s.yesterday += c }
             s.total += c; s.tokens += r.tokens; seen.insert(r.session)
+            let cp = r.costParts
+            s.parts = s.parts + cp
+            s.tokenParts.input += r.input; s.tokenParts.output += r.output; s.tokenParts.cacheRead += r.cacheRead; s.tokenParts.cacheWrite += r.cacheWrite
             cacheRead += r.cacheRead; prompt += r.input + r.cacheRead + r.cacheWrite
             let d = Int((r.day.timeIntervalSince(cutoff) / 86_400).rounded(.down))
             if d >= 0, d < days { s.perDay[d][r.agent == .claude ? 0 : r.agent == .codex ? 1 : 2] += c }
             let k = "\(r.agent.rawValue)|\(r.model)"
-            var m = byModel[k] ?? (r.agent, [], 0, 0)
-            m.sessions.insert(r.session); m.tokens += r.tokens; m.cost += c
+            var m = byModel[k] ?? (r.agent, [], 0, 0, CostParts())
+            m.sessions.insert(r.session); m.tokens += r.tokens; m.cost += c; m.parts = m.parts + cp
             byModel[k] = m
         }
         s.sessions = seen.count
         s.cacheRate = prompt > 0 ? cacheRead * 100 / prompt : nil
-        s.models = byModel.map { ModelRow(id: $0.key, model: String($0.key.split(separator: "|", maxSplits: 1).last ?? ""), agent: $0.value.agent, sessions: $0.value.sessions.count, tokens: $0.value.tokens, cost: $0.value.cost) }
+        s.models = byModel.map { ModelRow(id: $0.key, model: String($0.key.split(separator: "|", maxSplits: 1).last ?? ""), agent: $0.value.agent, sessions: $0.value.sessions.count, tokens: $0.value.tokens, cost: $0.value.cost, parts: $0.value.parts) }
             .sorted { $0.cost > $1.cost }
         var top: [SessionInfo] = []
         for x in sessions where x.last >= cutoff && (tool == nil || x.agent == tool) {

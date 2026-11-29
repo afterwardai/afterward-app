@@ -313,12 +313,13 @@ struct AutomateHub: View {
     @Environment(NavState.self) private var nav
     var body: some View {
         VStack(spacing: 0) {
-            HStack { Seg([("Rules", AutoMode.rules), ("History", .history), ("Saved snapshots", .snapshots)], selection: Bindable(nav).autoMode); Spacer() }
+            HStack { Seg([("Rules", AutoMode.rules), ("History", .history), ("Saved snapshots", .snapshots), ("Startup and upkeep", .startup)], selection: Bindable(nav).autoMode); Spacer() }
                 .padding(.horizontal, 28).padding(.top, 8).padding(.bottom, 2)
             switch nav.autoMode {
             case .rules: AutomateTab()
             case .history: HistoryPane()
             case .snapshots: VaultView()
+            case .startup: OptimizeTab()
             }
         }
     }

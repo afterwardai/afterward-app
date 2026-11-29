@@ -21,10 +21,10 @@ enum Area: String, CaseIterable, Identifiable {
     var tabs: [Tab] {
         switch self {
         case .today: [.briefing]
-        case .sessions: [.history, .live, .logs, .prompts]
+        case .sessions: [.history, .prompts]
         case .insights: [.findings]                                    // one page; the rest open from its "Look deeper" list
-        case .cleanup: [.overview, .clean, .apps, .files, .models, .optimize, .automate]
-        case .agents: [.tools, .skills, .mcp, .hooks, .budgets]
+        case .cleanup: [.clean, .apps, .files, .containers, .automate]
+        case .agents: [.tools]
         }
     }
     var firstTab: Tab { tabs[0] }
@@ -33,6 +33,9 @@ enum Area: String, CaseIterable, Identifiable {
     var pages: [Tab] {
         switch self {
         case .insights: [.findings, .cost, .speed, .reliability, .context, .advisor, .machine]
+        case .sessions: [.history, .prompts, .live, .logs]
+        case .cleanup: [.overview, .clean, .apps, .files, .containers, .models, .optimize, .automate]
+        case .agents: [.tools, .skills, .mcp, .hooks, .budgets]
         default: tabs
         }
     }
@@ -42,7 +45,7 @@ enum Tab: String, Hashable, Identifiable {
     case briefing = "Briefing"
     case history = "Sessions", live = "Live", logs = "Logs", prompts = "Prompts"
     case findings = "Findings", cost = "Cost", speed = "Speed", reliability = "Reliability", context = "Context", advisor = "Advisor", machine = "Machine"
-    case overview = "Overview", clean = "Clean", apps = "Apps", files = "Files", models = "Models", optimize = "Optimize", automate = "Automate"
+    case overview = "Overview", clean = "Clean", apps = "Apps", files = "Files", containers = "Containers", models = "Models", optimize = "Optimize", automate = "Automate"
     case tools = "Tools", skills = "Skills", mcp = "MCP servers", hooks = "Hooks", budgets = "Budgets"
     var id: String { rawValue }
 
@@ -65,6 +68,7 @@ enum Tab: String, Hashable, Identifiable {
         case .clean: "Junk, developer clutter and agent data, sorted by what losing it would cost"
         case .apps: "Uninstall apps, and everything they left behind"
         case .files: "Large and old files, duplicates and the folder map"
+        case .containers: "Docker and OrbStack: images, stopped containers, volumes and build cache, one by one"
         case .models: "Local AI models and caches: what each costs, what is duplicated, what to move off this disk"
         case .optimize: "What starts with your Mac, and routine maintenance"
         case .automate: "Rules that run by themselves, and what they did"
@@ -73,6 +77,18 @@ enum Tab: String, Hashable, Identifiable {
         case .mcp: "What each server adds to every session, and whether it is used"
         case .hooks: "Commands that run around an agent's tool use"
         case .budgets: "Spend limits for you, then for each agent"
+        }
+    }
+    /// The name shown in the sidebar and the page header.
+    var label: String {
+        switch self {
+        case .history: "Sessions"
+        case .overview: "Storage map"
+        case .clean: "Smart scan"
+        case .automate: "Automations"
+        case .models: "Models"
+        case .tools: "Agents"
+        default: rawValue
         }
     }
     var action: String? {
@@ -105,7 +121,6 @@ final class NavState {
     var cleanMode: CleanMode = .review
     var filesMode: FilesMode = .large
     var autoMode: AutoMode = .rules
-    var dataMode: DataMode = .sources
     var showBasket = false                   // the confirm sheet behind the sidebar's Reclaim button
     var showPalette = false
     /// The session whose full trace is open, in place of the Traces lists.
@@ -118,6 +133,8 @@ final class NavState {
     func open(_ a: Area, _ t: Tab? = nil) {
         openTrace = nil
         area = a
+        // Storage is a mode of Smart scan now, not a page of its own.
+        if a == .cleanup && t == .overview { cleanMode = .storage; tab[a] = .clean; return }
         if let t { tab[a] = t }
     }
 }
@@ -167,29 +184,55 @@ struct AreaView: View {
         if area == .sessions, let s = nav.openTrace { TraceDetailView(session: s).id(s.id) } else { lists }
     }
 
-    private var headerBar: some View {
-        // One bar: where you are, what it is for, and its one action. The window has no separate title.
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            if area == .insights && nav.currentTab != .findings {
-                Button { nav.tab[.insights] = .findings } label: { Label("Insights", systemImage: "chevron.left").font(.brand(13, .medium)) }
-                    .buttonStyle(.plain).foregroundStyle(Brand.primaryText)
-                Text("›").foregroundStyle(.tertiary)
-                Text(nav.currentTab.rawValue).font(.brand(15, .semibold))
-            } else {
-                Text(area.rawValue).font(.brand(15, .semibold))
-            }
-            Text(nav.currentTab.subtitle).font(.bCaption).foregroundStyle(.secondary).lineLimit(1)
-            Spacer(minLength: 8)
-            if area == .today { Text(Date().formatted(.dateTime.weekday(.wide).month().day())).font(.bCaption).foregroundStyle(.secondary) }
-            if let a = nav.currentTab.action { Button(a) { UsageExport.save(store.usage) }.buttonStyle(.brandOutline).controlSize(.small) }
+    /// Pages reached from inside another page, not from the sidebar: they get a way back.
+    private var parentPage: Tab? {
+        switch (area, nav.currentTab) {
+        case (.insights, let t) where t != .findings: .findings
+        case (.sessions, .live), (.sessions, .logs): .history
+        case (.cleanup, .models): .files
+        case (.cleanup, .optimize): .automate
+        case (.agents, .skills), (.agents, .mcp), (.agents, .hooks), (.agents, .budgets): .tools
+        default: nil
         }
-        .padding(.horizontal, 28).frame(height: 52)
     }
 
-    @ViewBuilder private var tabBar: some View {
-        if area.tabs.count > 1 {
-            TabStrip(tabs: area.tabs, selection: Binding(get: { nav.currentTab }, set: { nav.tab[area] = $0 }))
+    private var headerBar: some View {
+        // One bar: the page you are on, what it is for, and its one action. Navigation lives in the sidebar.
+        HStack(spacing: 10) {
+            if let parent = parentPage {
+                Button { nav.tab[area] = parent } label: { HStack(spacing: 4) { Image(systemName: "chevron.left").font(.system(size: 10, weight: .semibold)); Text(parent.label) }.font(.brand(13, .medium)) }
+                    .buttonStyle(.plain).foregroundStyle(Brand.primaryText)
+                Text("/").foregroundStyle(.tertiary)
+                Text(nav.currentTab.label).font(.brand(17, .semibold)).tracking(-0.2)
+            } else {
+                Text(area.tabs.count > 1 ? nav.currentTab.label : area.rawValue).font(.brand(17, .semibold)).tracking(-0.2)
+            }
+            Text(nav.currentTab.subtitle).font(.bCaption).foregroundStyle(.secondary).lineLimit(1).layoutPriority(-1)
+            Spacer(minLength: 8)
+            if area == .sessions && nav.currentTab == .history {
+                // Labels while there is room, icons when the window is narrow.
+                ViewThatFits(in: .horizontal) {
+                    sessionActions(labels: true)
+                    sessionActions(labels: false)
+                }
+            }
+            if let a = nav.currentTab.action { Button(a) { UsageExport.save(store.usage) }.buttonStyle(.brandOutline).controlSize(.small) }
         }
+        .padding(.horizontal, 24).frame(height: 56)
+        .overlay(alignment: .bottom) { Rectangle().fill(Brand.edge).frame(height: 1) }
+    }
+
+    @ViewBuilder private var tabBar: some View { EmptyView() }
+
+    private func sessionActions(labels: Bool) -> some View {
+        HStack(spacing: 8) {
+            Button { Task { await TraceExport.saveGoodRuns(store.sessions, summaries: store.traceBySession) } } label: { if labels { Label("Export good runs", systemImage: "square.and.arrow.up") } else { Image(systemName: "square.and.arrow.up") } }
+                .help("Export good runs")
+            Button { nav.tab[.sessions] = .live } label: { if labels { Label("Running now", systemImage: "dot.radiowaves.left.and.right") } else { Image(systemName: "dot.radiowaves.left.and.right") } }
+                .help("Running now")
+            Button { nav.tab[.sessions] = .logs } label: { if labels { Label("Failures", systemImage: "exclamationmark.triangle") } else { Image(systemName: "exclamationmark.triangle") } }
+                .help("Failures")
+        }.buttonStyle(.brandOutline).controlSize(.small).fixedSize()
     }
 
     private var lists: some View {
@@ -241,10 +284,11 @@ struct AreaView: View {
         case .clean: CleanTab()
         case .apps: AppsTab()
         case .files: FilesTab()
+        case .containers: DockerView()
         case .models: ModelsTab()
         case .optimize: OptimizeTab()
         case .automate: AutomateHub()
-        case .tools: FleetView()
+        case .tools: AgentsPage()
         case .skills: SkillsView()
         case .mcp: MCPView()
         case .hooks: HooksView()
@@ -284,16 +328,15 @@ enum UsageExport {
     @MainActor static func save(_ rows: [UsageRow]) {
         let p = NSSavePanel(); p.nameFieldStringValue = "ai-keeper-usage.csv"; p.allowedContentTypes = [.commaSeparatedText]
         guard p.runModal() == .OK, let url = p.url else { return }
-        var acc: [String: (Int, Int, Int, Int, Double)] = [:]
+        var acc: [String: (Int, Int, Int, Int, CostParts)] = [:]
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"
-        for r in rows { let k = "\(f.string(from: r.day)),\(r.agent.rawValue),\(r.model)"; var x = acc[k] ?? (0, 0, 0, 0, 0); x.0 += r.input; x.1 += r.output; x.2 += r.cacheRead; x.3 += r.cacheWrite; x.4 += r.cost; acc[k] = x }
-        var out = "day,agent,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,estimated_cost_usd\n"
-        for k in acc.keys.sorted() { let x = acc[k]!; out += "\(k),\(x.0),\(x.1),\(x.2),\(x.3),\(String(format: "%.4f", x.4))\n" }
+        for r in rows { let k = "\(f.string(from: r.day)),\(r.agent.rawValue),\(r.model)"; var x = acc[k] ?? (0, 0, 0, 0, CostParts()); x.0 += r.input; x.1 += r.output; x.2 += r.cacheRead; x.3 += r.cacheWrite; x.4 = x.4 + r.costParts; acc[k] = x }
+        var out = "day,agent,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,input_cost_usd,output_cost_usd,cache_read_cost_usd,cache_write_cost_usd,estimated_cost_usd\n"
+        for k in acc.keys.sorted() { let x = acc[k]!; out += "\(k),\(x.0),\(x.1),\(x.2),\(x.3),\(String(format: "%.4f,%.4f,%.4f,%.4f,%.4f", x.4.input, x.4.output, x.4.cacheRead, x.4.cacheWrite, x.4.total))\n" }
         try? out.write(to: url, atomically: true, encoding: .utf8)
     }
 }
 
-enum CleanMode: Hashable { case review, agentData, allWorkspaces }
-enum FilesMode: Hashable { case large, duplicates, folders, trustMap }
-enum AutoMode: Hashable { case rules, history, snapshots }
-enum DataMode: Hashable { case sources, containers }
+enum CleanMode: Hashable { case review, storage, agentData, allWorkspaces }
+enum FilesMode: Hashable { case large, duplicates, models, folders, trustMap }
+enum AutoMode: Hashable { case rules, history, snapshots, startup }

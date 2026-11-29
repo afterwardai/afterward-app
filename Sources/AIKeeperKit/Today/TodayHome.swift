@@ -6,20 +6,66 @@ struct TodayHome: View {
     @Environment(Store.self) private var store
     @Environment(NavState.self) private var nav
     @Environment(Basket.self) private var basket
+    @AppStorage(Period.key) private var periodRaw = Period.week.rawValue
+    @State private var stats = PeriodStats()
 
     var body: some View {
         let items = TodayData.attention(store)
         Page {
-            headline(items)
-            AdaptiveRow(spacing: 14, minChild: 270) {
-                RunningTile().reveal(0)
-                SpendTile().reveal(1)
-                ReclaimTile().reveal(2)
+            periodSection
+            AdaptiveRow(spacing: 16, minChild: 420) {
+                NeedsCard(items: items).frame(maxWidth: .infinity)
+                TimelineCard().frame(width: 440)
             }
-            AdaptiveRow(spacing: 14, minChild: 420) {
-                NeedsCard(items: items).frame(maxWidth: .infinity).reveal(3)
-                TimelineCard().frame(width: 440).reveal(4)
+            AdaptiveRow(spacing: 16, minChild: 270) {
+                RunningTile()
+                SpendTile()
+                ReclaimTile()
             }
+        }
+    }
+
+    /// What happened over the chosen period: tokens, spend, sessions, time, space given back, and what agents hold on this Mac.
+    private var periodSection: some View {
+        let p = Period(rawValue: periodRaw) ?? .week
+        let st = stats
+        let disk = store.footprints.values.reduce(Int64(0), +)
+        let ram = store.agents.reduce(Int64(0)) { $0 + $1.rssBytes }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Last \(p.label)").font(.brand(13, .semibold))
+                Text("\(st.sessions) sessions, \(MetricFmt.tokens(st.input + st.cacheRead + st.cacheWrite)) tokens in, \(MetricFmt.tokens(st.output)) out").font(.bCaption).foregroundStyle(.secondary)
+                Spacer()
+                PeriodPicker()
+            }
+            let n = max(st.series.tokens.count, 2)
+            let when: (Int) -> String = { p.pointLabel($0, count: n) }
+            let samples = MetricHistory.all()
+            StatStrip(items: [
+                .init(title: "Tokens used", value: MetricFmt.tokens(st.tokens), note: st.cacheRead > 0 ? "\(Int(Double(st.cacheRead) / Double(max(st.tokens, 1)) * 100))% from cache" : "all agents",
+                      series: st.series.tokens, tint: Brand.periwinkle, label: when, format: { "\(MetricFmt.tokens(Int($0))) tokens" }, go: .area(.insights, .context)),
+                .init(title: "Spend", value: MetricFmt.money(st.cost), note: st.sessions > 0 ? "\(MetricFmt.money(st.avgCost)) a session" : "estimated",
+                      series: st.series.cost, tint: Brand.peach, label: when, format: { MetricFmt.money($0) }, go: .area(.insights, .cost)),
+                .init(title: "Time working", value: MetricFmt.duration(st.activeSeconds), note: "\(st.toolCalls) tool calls",
+                      series: st.series.active, tint: Brand.sky, label: when, format: { MetricFmt.duration($0) }, go: .area(.insights, .speed)),
+                .init(title: "Space reclaimed", value: st.reclaimedBytes.bytesString, note: st.cleanups > 0 ? "\(st.cleanups) cleanup\(st.cleanups == 1 ? "" : "s"), \(st.lifetimeReclaimed.bytesString) in all" : "\(st.lifetimeReclaimed.bytesString) in all",
+                      series: st.series.reclaimed, tint: Brand.mint, label: when, format: { Int64($0).bytesString }, go: .cleanHistory),
+                .init(title: "Agent data on disk", value: disk > 0 ? disk.bytesString : "Measuring", note: "sessions, caches, logs",
+                      series: MetricHistory.series({ $0.disk }, since: p.start, buckets: n, samples: samples), tint: Brand.lilac, label: when, format: { Int64($0).bytesString }, go: .agentData),
+                .init(title: "Memory in use", value: ram.bytesString, note: "\(store.agents.count) running now",
+                      series: MetricHistory.series({ $0.ram }, since: p.start, buckets: n, samples: samples), tint: Brand.pink, label: when, format: { Int64($0).bytesString }, go: .area(.sessions, .live)),
+            ])
+        }
+        .task {
+            // Disk and memory have no history in the logs, so the app keeps its own readings, one every ten minutes while it runs.
+            while !Task.isCancelled {
+                MetricHistory.record(disk: store.footprints.values.reduce(Int64(0), +), ram: store.agents.reduce(Int64(0)) { $0 + $1.rssBytes })
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+        .task(id: "\(periodRaw)|\(store.usage.count)|\(store.sessions.count)|\(store.traceBySession.count)") {
+            let usage = store.usage, sessions = store.sessions, traces = store.traceBySession, since = p.start
+            stats = await Task.detached(priority: .userInitiated) { PeriodStats.compute(usage: usage, sessions: sessions, traces: traces, clean: CleanLog.all(), since: since) }.value
         }
     }
 

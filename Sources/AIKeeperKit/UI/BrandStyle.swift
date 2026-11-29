@@ -63,15 +63,15 @@ extension Color {
 
 /// The neutral surfaces and tints of the design system (tokens: background, card, popover, muted, border and their partners).
 extension Brand {
-    static let background = Color.dynamic(light: 0xF6F8FD, dark: 0x0E0F14)
+    static let background = Color.dynamic(light: 0xFFFFFF, dark: 0x0E0F14)
     static let card = Color.dynamic(light: 0xFFFFFF, dark: 0x1A1A1C)
     static let popover = Color.dynamic(light: 0xFFFFFF, dark: 0x232326)
-    static let muted = Color.dynamic(light: 0xEEF0F7, dark: 0x22232A)
+    static let muted = Color.dynamic(light: 0xF1F3F6, dark: 0x22232A)
     static let mutedForeground = Color.dynamic(light: 0x66666B, dark: 0xA1A1A6)
     static let border = Color.dynamic(light: 0x000000, lightAlpha: 0.08, dark: 0xFFFFFF, darkAlpha: 0.10)
     static let hover = Color.dynamic(light: 0x000000, lightAlpha: 0.05, dark: 0xFFFFFF, darkAlpha: 0.07)
-    static let primaryText = Color.dynamic(light: 0x4655E8, dark: 0x9AA5FF)
-    static let primaryTint = Color.dynamic(light: 0x5B6CFF, lightAlpha: 0.11, dark: 0x7480FF, darkAlpha: 0.20)
+    static let primaryText = Color.dynamic(light: 0x4C58E0, dark: 0x9AA5FF)
+    static let primaryTint = Color.dynamic(light: 0x4C58E0, lightAlpha: 0.09, dark: 0x7480FF, darkAlpha: 0.20)
     static let reclaimText = Color.dynamic(light: 0xC2532F, dark: 0xFFAE97)
     static let reclaimTint = Color.dynamic(light: 0xFF9066, lightAlpha: 0.16, dark: 0xFFAE97, darkAlpha: 0.18)
     static let destructive = Color.dynamic(light: 0xD70015, dark: 0xFF6961)
@@ -81,7 +81,7 @@ extension Brand {
     static let edge = Color.dynamic(light: 0x191C21, lightAlpha: 0.10, dark: 0xFFFFFF, darkAlpha: 0.10)
     static let liftNear = Color.dynamic(light: 0x000000, lightAlpha: 0.07, dark: 0x000000, darkAlpha: 0.45)
     static let liftFar = Color.dynamic(light: 0x191C21, lightAlpha: 0.02, dark: 0x000000, darkAlpha: 0.20)
-    static let sidebar = Color.dynamic(light: 0xEEF1FA, dark: 0x15161C)
+    static let sidebar = Color.dynamic(light: 0xF1F2F6, dark: 0x15161C)
 }
 
 /// The primary button: `primary` (cobalt unless a tint is set), continuous corners, scales to 97% when pressed.
@@ -89,15 +89,14 @@ struct BrandProminentStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     @Environment(\.controlSize) private var size
     func makeBody(configuration: Configuration) -> some View {
-        let pad: (CGFloat, CGFloat) = size == .small || size == .mini ? (12, 5) : size == .large ? (24, 11) : (16, 7)
-        let shape = Capsule()
+        let small = size == .small || size == .mini, large = size == .large
+        let shape = RoundedRectangle(cornerRadius: large ? 9 : small ? 7 : 8, style: .continuous)
         configuration.label
-            .font(.brand(size == .large ? 14.5 : 13, .semibold))
+            .font(.brand(large ? 13.5 : small ? 12 : 13, .medium))
             .foregroundStyle(.white)
-            .padding(.horizontal, pad.0).padding(.vertical, pad.1)
-            .background(shape.fill(.tint))
-            .overlay(shape.fill(LinearGradient(colors: [.white.opacity(0.3), .clear], startPoint: .top, endPoint: .center)))
-            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.5), .white.opacity(0.04)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .padding(.horizontal, large ? 16 : small ? 10 : 12).frame(height: large ? 34 : small ? 24 : 28)
+            .background(shape.fill(Brand.accent))
+            .overlay(shape.strokeBorder(Color.black.opacity(0.14), lineWidth: 1))
             .overlay(shape.fill(Color.black.opacity(configuration.isPressed ? 0.16 : 0)))
             .opacity(enabled ? 1 : 0.4)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
@@ -113,10 +112,10 @@ struct BrandOutlineStyle: ButtonStyle {
     @Environment(\.controlSize) private var size
     func makeBody(configuration: Configuration) -> some View {
         let small = size == .small || size == .mini, large = size == .large
-        let shape = Capsule()
+        let shape = RoundedRectangle(cornerRadius: large ? 9 : small ? 7 : 8, style: .continuous)
         configuration.label
-            .font(.brand(large ? 14 : small ? 12 : 13, .medium)).foregroundStyle(Color.primary)
-            .padding(.horizontal, large ? 20 : small ? 12 : 14).frame(height: large ? 40 : small ? 26 : 30)
+            .font(.brand(large ? 13.5 : small ? 12 : 13, .medium)).foregroundStyle(Color.primary)
+            .padding(.horizontal, large ? 16 : small ? 10 : 12).frame(height: large ? 34 : small ? 24 : 28)
             .background(Brand.card, in: shape)
             .overlay(shape.strokeBorder(Brand.border, lineWidth: 1))
             .overlay(shape.fill(Color.primary.opacity(configuration.isPressed ? 0.08 : 0)))

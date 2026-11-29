@@ -159,11 +159,7 @@ struct AgentDataTab: View {
     @State private var message: String?
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack { Seg([("Sources", DataMode.sources), ("Containers", DataMode.containers)], selection: Bindable(nav).dataMode); Spacer() }
-                .padding(.horizontal, 28).padding(.top, 8).padding(.bottom, 2)
-            if nav.dataMode == .containers { DockerView() } else { sources }
-        }
+        sources
         .task { await store.sources.measureIfNeeded() }
     }
 
@@ -234,7 +230,7 @@ struct AgentDataTab: View {
             Tag(text: Tier.rebuildable.title, tone: .green).frame(width: 110, alignment: .leading)
             Text("Rebuilt when needed").font(.bCaption).foregroundStyle(.secondary).frame(width: 170, alignment: .leading)
             Text(m.dockerTotal.map { $0.bytesString } ?? "—").font(.bBody).monospacedDigit().frame(width: 70, alignment: .trailing)
-            Button("Prune") { nav.dataMode = .containers }.disabled(m.dockerTotal == nil).frame(width: 78)
+            Button("Open") { nav.go(.containers) }.disabled(m.dockerTotal == nil).frame(width: 78)
         }
         .padding(.horizontal, 20).padding(.vertical, 10).overlay(alignment: .top) { Divider() }
     }

@@ -17,30 +17,23 @@ struct ReclaimCard: View {
                     StorageBar(disk: store.disk, segments: store.storage.segments(store.disk), height: 6)
                 }
             }.buttonStyle(.plain).help("See what is using your storage")
-            Divider()
-            HStack(spacing: 10) {
-                LanternButton(title: "Reclaim", size: 42, glowing: safe > 0 && !store.isScanning) {
-                    if safe == 0 && store.hasData { nav.go(.review) } else { basket.resetToSafe(); nav.showBasket = true }
-                }
-                .disabled(store.isScanning || !store.hasData)
-                .help(safe == 0 && store.hasData ? "Review what needs a look" : "Reclaim \(safe.bytesString)")
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title).font(.bCaption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-                    HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        Text(store.hasData ? parts.number : "—").font(.system(size: 24, weight: .medium)).tracking(-0.5).monospacedDigit().contentTransition(.numericText())
-                            .lineLimit(1).minimumScaleFactor(0.6).fixedSize(horizontal: true, vertical: false)
-                        Text(store.hasData ? parts.unit : "").font(.bCaption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 0)
-                Button { Task { await store.rescan() } } label: { Image(systemName: "arrow.clockwise").frame(width: 14) }
-                    .buttonStyle(.brandOutline).controlSize(.small).disabled(store.isScanning).help("Rescan (⌘R)").accessibilityLabel("Rescan")
+            Button {
+                if safe == 0 && store.hasData { nav.go(.review) } else { basket.resetToSafe(); nav.showBasket = true }
+            } label: {
+                Text(store.isScanning ? title : safe == 0 && store.hasData ? "Review what needs a look" : "Clear \(safe.bytesString)").frame(maxWidth: .infinity)
             }
-            HStack(spacing: 6) { status; Spacer(minLength: 0) }
+            .buttonStyle(.brandProminent).controlSize(.large)
+            .disabled(store.isScanning || !store.hasData)
+            .help(safe == 0 && store.hasData ? "Review what needs a look" : "Clear \(safe.bytesString) of rebuildable files")
+            HStack(spacing: 6) {
+                status; Spacer(minLength: 0)
+                Button { Task { await store.rescan() } } label: { Image(systemName: "arrow.clockwise").font(.system(size: 11, weight: .medium)) }
+                    .buttonStyle(.plain).foregroundStyle(.secondary).disabled(store.isScanning).help("Rescan (⌘R)").accessibilityLabel("Rescan")
+            }
             if case .measuring(let d, let t) = store.phase { JellyBar(fraction: Double(d) / Double(max(t, 1)), tint: Brand.periwinkle, height: 6) }
         }
-        .padding(12).panel(12)
-        .padding(.horizontal, 10).padding(.bottom, 10).padding(.top, 4)
+        .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 14)
+        .overlay(alignment: .top) { Rectangle().fill(Brand.border).frame(height: 1) }
     }
 
     private var low: Bool { store.disk.total > 0 && Double(store.disk.available) / Double(store.disk.total) < 0.08 }
@@ -100,8 +93,8 @@ struct SidebarView: View {
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 10).frame(height: 32)
-            .background(Brand.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Brand.border))
+            .background(Brand.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Brand.border))
         }
         .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain)
         .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 4)
@@ -111,7 +104,10 @@ struct SidebarView: View {
     private var sidebarList: some View {
         ScrollView {
             VStack(spacing: 2) {
-                ForEach(Area.allCases) { a in row(a) }
+                ForEach(Area.allCases) { a in
+                    row(a)
+                    if nav.area == a && a.tabs.count > 1 { subItems(a) }
+                }
                 Divider().padding(.vertical, 8).padding(.horizontal, 10)
                 Button { nav.showPalette = true } label: {
                     HStack(spacing: 10) {
@@ -132,8 +128,8 @@ struct SidebarView: View {
         let on = nav.area == a
         return Button { nav.open(a) } label: {
             HStack(spacing: 10) {
-                GlyphTile(symbol: a.glyph, tint: a.tint, size: 24)
-                Text(a.rawValue).font(.brand(13, on ? .semibold : .regular))
+                Image(systemName: a.glyph).font(.system(size: 14, weight: .medium)).foregroundStyle(on ? Brand.primaryText : Brand.mutedForeground).frame(width: 18)
+                Text(a.rawValue).font(.brand(13, .medium)).foregroundStyle(on ? Brand.primaryText : Color.primary.opacity(0.78))
                 Spacer(minLength: 4)
                 if let b = badge(a) {
                     let hot = a == .agents && b.contains("needs")
@@ -142,13 +138,29 @@ struct SidebarView: View {
                         .foregroundStyle(hot ? Brand.reclaimText : Brand.mutedForeground)
                 }
             }
-            .foregroundStyle(Color.primary)
-            .padding(.horizontal, 8).frame(height: 38)
+            .padding(.horizontal, 10).frame(height: 32)
             .modifier(SelectedRow(on: on))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// The few pages inside the open area, listed under it. This replaces the tab strip.
+    private func subItems(_ a: Area) -> some View {
+        VStack(spacing: 1) {
+            ForEach(a.tabs) { t in
+                let on = nav.currentTab == t || (a == .cleanup && [.models, .optimize].contains(nav.currentTab) && t == (nav.currentTab == .models ? .files : .automate))
+                    || (a == .sessions && [.live, .logs].contains(nav.currentTab) && t == .history)
+                Button { nav.tab[a] = t } label: {
+                    Text(t.label).font(.brand(13, on ? .medium : .regular)).foregroundStyle(on ? Color.primary : Brand.mutedForeground)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: 28)
+                        .background(on ? Color.primary.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(.leading, 28).padding(.bottom, 6)
     }
 
     private func badge(_ a: Area) -> String? {
@@ -172,7 +184,7 @@ struct SidebarView: View {
 private struct SelectedRow: ViewModifier {
     let on: Bool
     func body(content: Content) -> some View {
-        if on { content.surface(Brand.card, radius: 14, .raised) } else { content }
+        if on { content.background(Brand.primaryTint, in: RoundedRectangle(cornerRadius: 8, style: .continuous)) } else { content }
     }
 }
 

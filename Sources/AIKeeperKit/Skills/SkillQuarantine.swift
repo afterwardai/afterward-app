@@ -53,6 +53,11 @@ enum SkillRemoval {
         return plan
     }
 
+    /// A project skill lives in a repository. It goes to the Trash, so it can be put back, and git shows the deletion.
+    static func trashProject(_ s: SkillInfo) -> Bool {
+        (try? FileManager.default.trashItem(at: URL(fileURLWithPath: s.realPath), resultingItemURL: nil)) != nil
+    }
+
     private static func isSymlink(_ path: String) -> Bool {
         (try? FileManager.default.attributesOfItem(atPath: path))?[.type] as? FileAttributeType == .typeSymbolicLink
     }

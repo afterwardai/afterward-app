@@ -20,13 +20,46 @@ struct InsightsHome: View {
     var body: some View {
         let tips = Array(store.advice.tips.filter { !InsightDismissals.isDismissed($0, in: dismissed) }.prefix(Self.maxFindings))
         Page {
-            AdaptiveRow(spacing: 20, minChild: 460) {
-                VStack(spacing: 14) {
-                    if tips.isEmpty { empty } else { ForEach(tips) { FindingCard(tip: $0) { InsightDismissals.dismiss($0); dismissed = InsightDismissals.all() } } }
-                }.frame(maxWidth: .infinity)
-                VStack(spacing: 14) { deeper }.frame(width: 340)
-            }
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    Text("Worth changing").font(.brand(13, .semibold))
+                    Text(tips.isEmpty ? "" : "\(tips.count) from your last 30 days").font(.bCaption).foregroundStyle(.secondary)
+                    Spacer()
+                }.padding(.horizontal, 16).frame(height: 44)
+                if tips.isEmpty { empty } else { ForEach(tips) { FindingCard(tip: $0) { InsightDismissals.dismiss($0); dismissed = InsightDismissals.all() } } }
+            }.panel()
+            AdaptiveRow(spacing: 16, minChild: 230) { ForEach(summaries, id: \.0) { summary($0) } }
+            HStack(spacing: 16) {
+                Button("Which agent for which task") { nav.tab[.insights] = .advisor }
+                Button("What agents cost this Mac") { nav.tab[.insights] = .machine }
+                Spacer()
+            }.buttonStyle(.plain).font(.bCaption.weight(.medium)).foregroundStyle(Brand.primaryText)
         }
+    }
+
+    private var summaries: [(String, String, String, String, Tab)] {
+        let agg = store.advice.agg
+        let turn = TraceAgg.median(agg.turnSeconds)
+        return [
+            ("Cost", String(format: "$%.0f", store.spentWeek), "this week, by model and agent", "dollarsign.circle", .cost),
+            ("Speed", turn > 0 ? (turn >= 90 ? String(format: "%.1f min", turn / 60) : String(format: "%.0f s", turn)) : "—", "median turn", "bolt", .speed),
+            ("Reliability", agg.toolCalls > 0 ? "\(Int((agg.failRate * 100).rounded()))%" : "—", "of steps failed", "exclamationmark.triangle", .reliability),
+            ("Context", agg.bigContext > 0 ? "\(agg.bigContext)" : "—", "long sessions", "square.3.layers.3d", .context),
+        ]
+    }
+
+    private func summary(_ x: (String, String, String, String, Tab)) -> some View {
+        Button { nav.tab[.insights] = x.4 } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Image(systemName: x.3).font(.system(size: 13, weight: .medium)).foregroundStyle(Brand.mutedForeground)
+                    Text(x.0).font(.brand(13, .semibold)); Spacer()
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
+                }
+                Text(x.1).font(.system(size: 28, weight: .semibold)).tracking(-0.5).monospacedDigit().padding(.top, 6)
+                Text(x.2).font(.bCaption).foregroundStyle(.secondary)
+            }.padding(16).frame(maxWidth: .infinity, alignment: .leading).panel().contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 
     private var empty: some View {
@@ -39,33 +72,6 @@ struct InsightsHome: View {
         }
     }
 
-    private var deeper: some View {
-        let agg = store.advice.agg
-        let turn = TraceAgg.median(agg.turnSeconds)
-        let rows: [(String, String, String, Tab)] = [
-            ("Cost", "By model, agent and day", String(format: "$%.0f this week", store.spentWeek), .cost),
-            ("Speed", "Where agent time goes", turn > 0 ? (turn >= 90 ? String(format: "%.1f min a turn", turn / 60) : String(format: "%.0f s a turn", turn)) : "", .speed),
-            ("Reliability", "What fails and loops", agg.toolCalls > 0 ? "\(Int((agg.failRate * 100).rounded()))% failed" : "", .reliability),
-            ("Context", "Tokens and cache", agg.bigContext > 0 ? "\(agg.bigContext) long" : "", .context),
-            ("Advisor", "Which agent for which task", store.advice.tips.isEmpty ? "" : "\(store.advice.tips.count)", .advisor),
-            ("Machine", "What agents cost this Mac", "", .machine),
-        ]
-        return Card(padding: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                CardTitle(title: "Look deeper").padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 6)
-                ForEach(rows.indices, id: \.self) { i in
-                    Button { nav.tab[.insights] = rows[i].3 } label: {
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 1) { Text(rows[i].0).font(.bBody.weight(.semibold)); Text(rows[i].1).font(.bCaption).foregroundStyle(.secondary) }
-                            Spacer(minLength: 6)
-                            Text(rows[i].2).font(.bCaption.weight(.medium)).monospacedDigit()
-                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.tertiary)
-                        }.padding(.horizontal, 18).padding(.vertical, 10).contentShape(Rectangle())
-                    }.buttonStyle(HoverRowStyle()).overlay(alignment: .top) { Divider() }
-                }
-            }
-        }
-    }
 }
 
 private struct FindingCard: View {
@@ -84,25 +90,16 @@ private struct FindingCard: View {
     }
 
     var body: some View {
-        Card(padding: 18) {
-            HStack(alignment: .center, spacing: 16) {
-                TierChip(symbol: symbol, tone: tone, size: 36)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(tip.title).font(.system(size: 15, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
-                    Text(tip.body).font(.bCallout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }.frame(maxWidth: .infinity, alignment: .leading).help(tip.why)
-                if !tip.value.isEmpty {
-                    VStack(alignment: .trailing, spacing: 5) {
-                        Text(tip.value).font(.system(size: 20, weight: .semibold)).monospacedDigit().lineLimit(1)
-                        GeometryReader { g in ZStack(alignment: .leading) { Capsule().fill(Brand.muted); Capsule().fill(tone.fg).frame(width: max(4, g.size.width * min(max(tip.fraction, 0), 1))) } }.frame(width: 96, height: 5)
-                        Text(tip.caption).font(.bCaption2).foregroundStyle(.secondary).lineLimit(1)
-                    }.fixedSize()
-                }
-                HStack(spacing: 6) {
-                    Button(tip.action) { nav.open(tip.area, tip.tab) }.buttonStyle(.brandProminent).controlSize(.small).fixedSize()
-                    Button { dismiss(tip) } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)) }.controlSize(.small).help("Dismiss").accessibilityLabel("Dismiss")
-                }
-            }
+        HStack(alignment: .center, spacing: 14) {
+            Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(Brand.primaryText).frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tip.title).font(.brand(13, .medium)).fixedSize(horizontal: false, vertical: true)
+                Text(tip.body).font(.bCaption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }.frame(maxWidth: .infinity, alignment: .leading).help(tip.why)
+            if !tip.value.isEmpty { Text(tip.value).font(.brand(13, .medium)).monospacedDigit().lineLimit(1).fixedSize() }
+            Button(tip.action) { nav.open(tip.area, tip.tab) }.buttonStyle(.brandOutline).controlSize(.small).fixedSize()
+            Button { dismiss(tip) } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)) }.buttonStyle(.plain).foregroundStyle(.tertiary).help("Dismiss").accessibilityLabel("Dismiss")
         }
+        .padding(.horizontal, 16).padding(.vertical, 12).overlay(alignment: .top) { Divider() }
     }
 }
