@@ -14,6 +14,7 @@ struct RootView: View {
                 .frame(width: 232)
                 .background(Brand.sidebar)
                 .overlay(alignment: .trailing) { Rectangle().fill(Brand.border).frame(width: 1) }
+                .safeAreaInset(edge: .bottom, spacing: 0) { firstRunPill }
             ZStack {
                 AreaView(area: nav.area)
             }
@@ -57,5 +58,38 @@ struct RootView: View {
     private func dismissSplash() {
         guard showSplash else { return }
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.45)) { showSplash = false }
+    }
+
+    /// Shown after "Run in background" on the first-run scan: a live pill at the bottom of the sidebar.
+    /// Clicking it reopens the onboarding sheet (straight to the results once the scan is done).
+    @ViewBuilder private var firstRunPill: some View {
+        if nav.showFirstRunProgress, store.isScanning || store.lastScan != nil {
+            VStack(spacing: 0) {
+                Divider()
+                Button {
+                    store.needsOnboarding = true
+                } label: {
+                    HStack(spacing: 8) {
+                        if store.isScanning { ProgressView().controlSize(.mini) }
+                        else { Image(systemName: "checkmark.circle.fill").foregroundStyle(Brand.ok) }
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(store.isScanning ? "Scanning this Mac" : "Scan finished").font(.bCaption.weight(.medium))
+                            if case .measuring(let d, let t) = store.phase {
+                                Text("\(d) of \(t)").font(.bCaption2).foregroundStyle(.secondary).monospacedDigit()
+                            } else if !store.isScanning {
+                                Text("See what you can get back").font(.bCaption2).foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                        if store.isScanning { Text("bg").font(.bCaption2).foregroundStyle(.tertiary) }
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .background(Brand.sidebar)
+            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+        }
     }
 }

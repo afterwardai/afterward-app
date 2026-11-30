@@ -42,6 +42,11 @@ struct CleanupOutcome {
 final class Store {
     enum Phase: Equatable { case idle, discovering, measuring(done: Int, total: Int), done }
 
+    /// The workspace currently being measured, for the first-run progress screen. Updated as the scan's task
+    /// group hands out work; nil the rest of the time. Deliberately separate from `Phase` so views that only
+    /// care about done/total don't re-render when the name changes. Settable for the screenshot harness.
+    var measuringEntry: Entry?
+
     /// Every view reads totals from `stats`, computed once per change instead of re-filtering on each render.
     var entries: [Entry] = [] { didSet { refreshStats() } }
     private(set) var stats = Stats([])
@@ -53,6 +58,9 @@ final class Store {
     var phase: Phase = .idle
     var disk = DiskInfo()
     var lastScan: Date?
+    /// When the running scan started, for elapsed-time display on the first-run progress screen. Settable for
+    /// the screenshot harness.
+    var scanStarted: Date?
     var plan: CleanupPlan?
     var jobs: [CleanupJob] = []
     var tasks: [BackgroundTask] = []
@@ -197,8 +205,10 @@ final class Store {
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.smartRescan("You came back to the app", minAge: 900) }
         }
-        guard ToolSettings.onboarded else {
-            needsOnboarding = true   // first launch: let the user pick tools before anything is scanned
+        guard ToolSettings.onboarded, UserDefaults.standard.bool(forKey: "firstRunResultsSeen") else {
+            // First launch, or the first scan was backgrounded and its results were never seen: re-offer
+            // onboarding so the user lands on the results screen instead of silently skipping it.
+            needsOnboarding = true
             await detectTools()
             return
         }
@@ -215,12 +225,23 @@ final class Store {
     /// The last step of first run: remember the choices and scan. The first-run window stays open until the person finishes it.
     func startFirstScan() async {
         UserDefaults.standard.set(true, forKey: ToolSettings.onboardedKey)
+        // The scan is now running and may outlive the onboarding sheet ("Run in background"). The results step
+        // is owed until the user acts on it; a relaunch before that re-offers onboarding instead of skipping it.
+        UserDefaults.standard.set(false, forKey: "firstRunResultsSeen")
         toolsChanged = false
         loadUsage()
         await rescan()
     }
 
-    func completeOnboarding() { needsOnboarding = false }
+    func completeOnboarding() {
+        needsOnboarding = false
+        UserDefaults.standard.set(true, forKey: "firstRunResultsSeen")
+    }
+
+    /// The user chose "Run in background" during the first scan: close the sheet, let the scan finish, but the
+    /// results step is still owed. The progress pill in the sidebar reopens it (see RootView); if the app quits
+    /// first, the next launch re-offers onboarding because the results were never confirmed.
+    func completeOnboardingTemporarily() { needsOnboarding = false }
 
     private func refreshSpend() {
         let rows = usage
@@ -338,7 +359,9 @@ final class Store {
 
     func scan() async {
         guard !isScanning else { return }
+        scanStarted = Date()
         phase = .discovering
+        measuringEntry = nil
         refreshDisk()
         let found = await Task.detached(priority: .userInitiated) { Discovery.all() }.value
         let cached = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -377,7 +400,9 @@ final class Store {
             var next = 0, done = 0
             let width = 3   // each worker spawns git and du; more in parallel only makes the rest of the Mac wait
             while next < min(width, todo.count) {
-                let e = todo[next]; next += 1
+                let e = todo[next]
+                measuringEntry = e
+                next += 1
                 group.addTask(priority: .background) { Enricher.enrich(e) }
             }
             while let result = await group.next() {
@@ -385,10 +410,13 @@ final class Store {
                 done += 1
                 if Date().timeIntervalSince(lastFlush) > 0.3 { flush(done: done) }
                 if next < todo.count {
-                    let e = todo[next]; next += 1
+                    let e = todo[next]
+                    measuringEntry = e
+                    next += 1
                     group.addTask(priority: .background) { Enricher.enrich(e) }
                 }
             }
+            measuringEntry = nil
             flush(done: done)
         }
         phase = .done

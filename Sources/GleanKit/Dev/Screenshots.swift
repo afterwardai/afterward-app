@@ -187,12 +187,33 @@ enum Screenshots {
         await pause(1.0)
 
         if everything {
-            // First run: the onboarding sheet.
+            // First run: the onboarding sheet, then the scan step with invented mid-scan numbers.
             store.needsOnboarding = true
             await pause(1.8)
             if let sheet = window.attachedSheet { await settle(sheet); captureWindow(sheet, to: url("onboarding")) } else { print("no onboarding sheet") }
+            OnboardingView.jumpToScan = true
+            store.needsOnboarding = false
+            await pause(1.5)   // let SwiftUI tear the sheet down before re-presenting, or it never re-appears
+            store.needsOnboarding = true
+            await pause(2.0)
+            if let sheet = window.attachedSheet { await settle(sheet); captureWindow(sheet, to: url("onboarding-scan")) } else { print("no onboarding-scan sheet") }
+            OnboardingView.jumpToScan = false
+            store.phase = .done
             store.needsOnboarding = false
             await pause(1.0)
+
+            // The "Run in background" pill, live during a scan.
+            OnboardingView.jumpToScan = true
+            store.phase = .measuring(done: 340, total: 917)
+            store.measuringEntry = store.entries.first
+            store.scanStarted = Date().addingTimeInterval(-47)
+            store.completeOnboardingTemporarily()
+            nav.showFirstRunProgress = true
+            await pause(0.8)
+            captureWindow(window, to: url("onboarding-pill"))
+            nav.showFirstRunProgress = false
+            store.phase = .done
+            OnboardingView.jumpToScan = false
         }
 
         // The progress panel, shown in its own window.

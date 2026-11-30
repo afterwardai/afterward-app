@@ -123,6 +123,8 @@ final class NavState {
     var autoMode: AutoMode = .rules
     var showBasket = false                   // the confirm sheet behind the sidebar's Reclaim button
     var showPalette = false
+    /// A first scan is running with its sheet closed ("Run in background"): shows the progress pill that reopens it.
+    var showFirstRunProgress = false
     /// The session whose full trace is open, in place of the Traces lists.
     var openTrace: SessionInfo?
     /// The agent filter at the top of the sidebar. nil means all agents.
