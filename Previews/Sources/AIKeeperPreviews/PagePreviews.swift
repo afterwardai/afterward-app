@@ -29,17 +29,24 @@ import SwiftUI
 
 // MARK: Cleanup
 
-#Preview("Cleanup · Review") { CleanupReview().previewEnv(.cleanup, .review).previewPage(height: 820) }
-#Preview("Cleanup · Review · dark") { CleanupReview().previewEnv(.cleanup, .review).previewPage(height: 820).preferredColorScheme(.dark) }
-#Preview("Cleanup · Review · narrow") { CleanupReview().previewEnv(.cleanup, .review).previewPage(width: 828, height: 820) }
+// Cleanup collapsed into a single "Smart scan" tab (`.clean`) with sub-modes picked by `nav.cleanMode` (Review,
+// Storage map, Agent data, All workspaces). The storage map, agent data and clean-up history stopped being tabs of
+// their own; previews now render the inner views directly and point the sidebar at the enclosing tab.
+#Preview("Cleanup · Review") { CleanupReview().previewEnv(.cleanup, .clean).previewPage(height: 820) }
+#Preview("Cleanup · Review · dark") { CleanupReview().previewEnv(.cleanup, .clean).previewPage(height: 820).preferredColorScheme(.dark) }
+#Preview("Cleanup · Review · narrow") { CleanupReview().previewEnv(.cleanup, .clean).previewPage(width: 828, height: 820) }
 #Preview("Cleanup · Item detail") {
-    ReclaimDetail(item: PreviewKit.store.reclaimItems.first { $0.kind == .merged } ?? PreviewKit.store.reclaimItems[0]) {}.previewEnv(.cleanup, .review).previewPage(height: 820)
+    ReclaimDetail(item: PreviewKit.store.reclaimItems.first { $0.kind == .merged } ?? PreviewKit.store.reclaimItems[0]) {}.previewEnv(.cleanup, .clean).previewPage(height: 820)
 }
-#Preview("Cleanup · Map") { CleanupMap().previewEnv(.cleanup, .map).previewPage(height: 820) }
-#Preview("Cleanup · Agent data") { AgentDataTab().previewEnv(.cleanup, .agentData).previewPage(height: 820) }
+// Storage map used to be its own tab (.map) and its own view (CleanupMap); it is now the .storage sub-mode of Smart
+// scan and lives in StorageOverview. Opening .overview on the nav is already wired to switch to that sub-mode.
+#Preview("Cleanup · Storage map") { StorageOverview().previewEnv(.cleanup, .overview).previewPage(height: 820) }
+#Preview("Cleanup · Agent data") { AgentDataTab().previewEnv(.cleanup, .clean).previewPage(height: 820) }
 #Preview("Cleanup · Automate") { AutomateTab().previewEnv(.cleanup, .automate).previewPage(height: 820) }
-#Preview("Cleanup · History") { CleanupHistory().previewEnv(.cleanup, .cleaned).previewPage(height: 820) }
-#Preview("Cleanup · Basket") { BasketSheet().previewEnv(.cleanup, .review) }
+// Cleanup history (the record of past reclaim runs) used to be its own tab (.cleaned) and view (CleanupHistory);
+// it is now HistoryPane, shown from inside AutomateHub.
+#Preview("Cleanup · History") { HistoryPane().previewEnv(.cleanup, .automate).previewPage(height: 820) }
+#Preview("Cleanup · Basket") { BasketSheet().previewEnv(.cleanup, .clean) }
 
 // MARK: Agents
 
@@ -68,4 +75,4 @@ import SwiftUI
 
 #Preview("App · Today") { RootView().previewEnv(.today).frame(width: 1360, height: 900) }
 #Preview("App · Insights") { RootView().previewEnv(.insights, .reliability).frame(width: 1360, height: 900) }
-#Preview("App · Cleanup · dark") { RootView().previewEnv(.cleanup, .review).frame(width: 1360, height: 900).preferredColorScheme(.dark) }
+#Preview("App · Cleanup · dark") { RootView().previewEnv(.cleanup, .clean).frame(width: 1360, height: 900).preferredColorScheme(.dark) }
