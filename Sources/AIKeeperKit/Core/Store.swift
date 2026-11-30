@@ -72,7 +72,14 @@ final class Store {
     var footprints: [String: Int64] = [:]
     var toolsChanged = false
     var enabledTools: Set<String> = Set(ToolSettings.storedEnabled ?? ToolCatalog.all.map(\.id)) {
-        didSet { if !Demo.enabled { UserDefaults.standard.set(enabledTools.sorted(), forKey: ToolSettings.enabledKey) } }
+        didSet {
+            if !Demo.enabled {
+                UserDefaults.standard.set(enabledTools.sorted(), forKey: ToolSettings.enabledKey)
+                // Every tool shown in the picker becomes "seen", so a later app version adding more agents still
+                // opts the user in by default for the new ones.
+                ToolSettings.markSeen(ToolCatalog.all.map(\.id))
+            }
+        }
     }
     var repoRoots: [String] = ToolSettings.roots {
         didSet { UserDefaults.standard.set(repoRoots, forKey: ToolSettings.rootsKey) }

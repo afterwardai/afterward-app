@@ -87,7 +87,7 @@ enum DeveloperFlags {
             for c in Discovery.codex(force: true) { print("CODEX \(c.path.replacingOccurrences(of: home, with: "~")) repo=\(c.repoPath ?? "BROKEN LINK")") }
             for c in Discovery.superset(force: true) { print("SUPERSET \(c.path.replacingOccurrences(of: home, with: "~")) branch=\(c.branch ?? "-") repo=\(c.repoName ?? "-")") }
             let u = UsageParser.load()
-            for t in AgentTool.allCases { let r = u.rows.filter { $0.agent == t }; print("USAGE \(t.rawValue): rows=\(r.count) tokens=\(r.reduce(0) { $0 + $1.tokens }) cost=$\(String(format: "%.2f", r.reduce(0) { $0 + $1.cost }))") }
+            for t in AgentTool.allCases { let r = u.rows.filter { $0.agent == t }; let s = u.sessions.filter { $0.agent == t }; print("USAGE \(t.rawValue): rows=\(r.count) sessions=\(s.count) tokens=\(r.reduce(0) { $0 + $1.tokens }) cost=$\(String(format: "%.2f", r.reduce(0) { $0 + $1.cost }))") }
             for s in u.sessions where s.agent == .pi { print("PI SESSION \(s.title.prefix(50)) | \(s.project) | tokens=\(s.tokens)") }
             let all = Discovery.all().filter { $0.kind == .workspace }
             let counts = Dictionary(grouping: all.flatMap { e in e.sources.map { ($0, e) } }, by: { $0.0 }).mapValues(\.count)
