@@ -5,10 +5,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "AIKeeperPreviews",
+    name: "GleanPreviews",
     platforms: [.macOS(.v14)],
-    dependencies: [.package(name: "AIKeeper", path: "..")],
+    dependencies: [.package(name: "Glean", path: "..")],
     targets: [
-        .target(name: "AIKeeperPreviews", dependencies: [.product(name: "AIKeeperKit", package: "AIKeeper")], path: "Sources/AIKeeperPreviews"),
+        .target(name: "GleanPreviews", dependencies: [.product(name: "GleanKit", package: "Glean")], path: "Sources/GleanPreviews"),
     ]
 )

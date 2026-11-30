@@ -4,10 +4,10 @@
 # Usage: scripts/test-launch.sh [path-to-binary]
 set -uo pipefail
 cd "$(dirname "$0")/.."
-BIN="${1:-.build/debug/AIKeeper}"
+BIN="${1:-.build/debug/Glean}"
 [ -x "$BIN" ] || { echo "Build first; no binary at $BIN"; exit 1; }
 DATA="$(mktemp -d)"
-AIKEEPER_DEMO=1 AIKEEPER_DATA="$DATA" "$BIN" </dev/null >"$DATA/out.log" 2>&1 &
+GLEAN_DEMO=1 GLEAN_DATA="$DATA" "$BIN" </dev/null >"$DATA/out.log" 2>&1 &
 PID=$!
 sleep 6
 if kill -0 "$PID" 2>/dev/null; then

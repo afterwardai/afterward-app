@@ -1,6 +1,6 @@
 # Third-party material
 
-AI Keeper itself is MIT licensed (see [LICENSE](LICENSE)). It includes or refers to the following.
+Glean itself is MIT licensed (see [LICENSE](LICENSE)). It includes or refers to the following.
 
 ## Fonts (SIL Open Font License 1.1)
 
@@ -15,11 +15,11 @@ These ship inside the app (`Contents/Resources/Fonts`) and are used on the websi
 ## Logos
 
 The logos of other tools (Claude, OpenAI, Gemini, Cursor, OpenCode, Pi, Git, Conductor, Superset, Goose, Aider and Z.ai) belong to their owners.
-They are used only to identify the tools AI Keeper works with, and do not imply any endorsement.
+They are used only to identify the tools Glean works with, and do not imply any endorsement.
 The one-colour marks come from [Simple Icons](https://simpleicons.org) (CC0 1.0); the others are the tools' own app icons.
 They are embedded from [`assets/tool-logos`](assets/tool-logos) by `scripts/gen-tool-logos.py`.
 
 ## Software it uses but does not include
 
-- [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector) (Apache-2.0) scans skills. AI Keeper does not bundle it: it is installed on request with `uv`, and runs as a separate process.
+- [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector) (Apache-2.0) scans skills. Glean does not bundle it: it is installed on request with `uv`, and runs as a separate process.
 - The GitHub CLI (`gh`), `git`, `docker` and `uv`, when you have them, are run as separate programs.

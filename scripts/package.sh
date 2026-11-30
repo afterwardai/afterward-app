@@ -1,20 +1,20 @@
 #!/bin/bash
-# Builds a universal, signed "AI Keeper.app" and zips it for release.
+# Builds a universal, signed "Glean.app" and zips it for release.
 #   VERSION=1.2.3                required
 #   SIGN_IDENTITY="Developer ID Application: …"   optional; ad-hoc signed without it
 #   NOTARIZE=1 plus either APPLE_API_KEY_P8 (base64) + APPLE_API_KEY_ID + APPLE_API_ISSUER,
 #                    or APPLE_ID + APPLE_TEAM_ID + APPLE_APP_PASSWORD     optional; notarizes and staples
-# Output: dist/AI-Keeper-<version>.zip and dist/AI-Keeper-<version>.zip.sha256
+# Output: dist/Glean-<version>.zip and dist/Glean-<version>.zip.sha256
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION="${VERSION:?set VERSION, e.g. VERSION=0.1.0}"
 
 ARCHS="${ARCHS:-arm64 x86_64}" VERSION="$VERSION" ./scripts/bundle.sh
 
-APP="dist/AI Keeper.app"
-ZIP="dist/AI-Keeper-${VERSION}.zip"
+APP="dist/Glean.app"
+ZIP="dist/Glean-${VERSION}.zip"
 rm -rf "$APP" "$ZIP" "$ZIP.sha256"
-mv dist/AIKeeper.app "$APP"   # the cask installs "AI Keeper.app"
+mv dist/Glean.app "$APP"   # the cask installs "Glean.app"
 
 if [ -n "${SIGN_IDENTITY:-}" ]; then
   codesign --force --deep --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP"

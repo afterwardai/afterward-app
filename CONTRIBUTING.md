@@ -1,11 +1,11 @@
-# Contributing to AI Keeper
+# Contributing to Glean
 
 Thanks for helping. Bug reports, tool support, documentation and code are all welcome.
 
 ## Before you start
 
-- **Found a bug?** Search the [issues](https://github.com/chungquantin/ai-keeper/issues) first, then use the [bug report form](https://github.com/chungquantin/ai-keeper/issues/new?template=bug_report.yml). Say which version you run: `keeper version`, or the app's About box.
-- **Want a feature or a new tool supported?** Use the [feature request form](https://github.com/chungquantin/ai-keeper/issues/new?template=feature_request.yml). For a new agent tool, tell us where it keeps its worktrees, sessions and logs.
+- **Found a bug?** Search the [issues](https://github.com/chungquantin/glean/issues) first, then use the [bug report form](https://github.com/chungquantin/glean/issues/new?template=bug_report.yml). Say which version you run: `glean version`, or the app's About box.
+- **Want a feature or a new tool supported?** Use the [feature request form](https://github.com/chungquantin/glean/issues/new?template=feature_request.yml). For a new agent tool, tell us where it keeps its worktrees, sessions and logs.
 - **Planning a larger change?** Open an issue first so we can agree on the approach before you spend time on it.
 - Please read the [Code of Conduct](CODE_OF_CONDUCT.md). It includes how we treat AI-assisted contributions.
 
@@ -14,38 +14,38 @@ Thanks for helping. Bug reports, tool support, documentation and code are all we
 You need macOS 14 or later and Swift 5.9 or later (Xcode or the command line tools). There are no other dependencies.
 
 ```bash
-git clone https://github.com/chungquantin/ai-keeper
-cd ai-keeper
+git clone https://github.com/chungquantin/glean
+cd glean
 swift build                    # debug build
-.build/debug/AIKeeper          # run the app (use "keeper" commands through a symlink named keeper)
+.build/debug/Glean          # run the app (use "glean" commands through a symlink named glean)
 ```
 
 Useful while developing:
 
-- `AIKEEPER_DEMO=1` shows invented data instead of scanning your Mac, and `AIKEEPER_DATA=<folder>` keeps caches and the vault out of your real ones.
-- `AIKEEPER_NOSPLASH=1` skips the loading screen.
-- `.build/debug/AIKeeper ui --snapshot home --size 100x24` prints one frame of the terminal dashboard.
+- `GLEAN_DEMO=1` shows invented data instead of scanning your Mac, and `GLEAN_DATA=<folder>` keeps caches and the vault out of your real ones.
+- `GLEAN_NOSPLASH=1` skips the loading screen.
+- `.build/debug/Glean ui --snapshot home --size 100x24` prints one frame of the terminal dashboard.
 
 ## Tests
 
 ```bash
 ./scripts/test.sh              # unit tests (Swift Testing); also works with only the Command Line Tools installed
 ./scripts/check-previews.sh    # the Xcode previews still type-check
-./scripts/test-cli.sh          # the keeper command end to end, against a throwaway repo
+./scripts/test-cli.sh          # the glean command end to end, against a throwaway repo
 ./scripts/test-launch.sh       # builds the app and checks that it opens and stays running
 ```
 
-If you change behaviour, add a check to `scripts/test-cli.sh`. A change that deletes, moves or restores files must be covered by one, and by a unit test in `Tests/AIKeeperKitTests`.
+If you change behaviour, add a check to `scripts/test-cli.sh`. A change that deletes, moves or restores files must be covered by one, and by a unit test in `Tests/GleanKitTests`.
 
 ## Safety comes first
 
-AI Keeper deletes things, so these rules are not negotiable and a change must not weaken them:
+Glean deletes things, so these rules are not negotiable and a change must not weaken them:
 
 - Anything that deletes is a preview until the user confirms (`--yes` in the CLI, a confirmation in the app).
 - Unsaved work (uncommitted files, unpushed commits) is saved to the vault before a workspace is removed.
 - A workspace with a running agent is skipped. Main checkouts are never removed.
 - Paths are validated before anything is removed (a removal refuses a path outside your home folder), and the skills scanner refuses symlinks.
-- The app makes no network requests of its own. `keeper update` is the one exception, and it only runs when the user types it; it must keep verifying the published checksum and the signature before it replaces anything.
+- The app makes no network requests of its own. `glean update` is the one exception, and it only runs when the user types it; it must keep verifying the published checksum and the signature before it replaces anything.
 
 ## Pull requests
 
@@ -61,7 +61,7 @@ Maintainers cut releases by pushing a `v*` tag. See the Releasing section of the
 
 ## Previews
 
-Every component and page has an Xcode preview, on invented demo data. Run `open Previews/Package.swift`, pick a file in `Previews/Sources/AIKeeperPreviews`, and use the canvas.
+Every component and page has an Xcode preview, on invented demo data. Run `open Previews/Package.swift`, pick a file in `Previews/Sources/GleanPreviews`, and use the canvas.
 Without Xcode, `./scripts/check-previews.sh` type-checks them. Add a `#Preview` when you add a view.
 
 ## Working on the app

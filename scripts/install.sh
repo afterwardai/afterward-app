@@ -3,10 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ./scripts/bundle.sh
-DEST="/Applications/AI Keeper.app"
-pkill -x AIKeeper 2>/dev/null || true
+DEST="/Applications/Glean.app"
+pkill -x Glean 2>/dev/null || true
 rm -rf "$DEST"
-cp -R dist/AIKeeper.app "$DEST"
+cp -R dist/Glean.app "$DEST"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$DEST"
 mdimport "$DEST" 2>/dev/null || true
 echo "Installed $DEST"
