@@ -25,6 +25,14 @@ enum Migration {
     static func run(defaults: UserDefaults = .standard, bundleID: String? = Bundle.main.bundleIdentifier) {
         migrateUserDefaults(defaults: defaults, bundleID: bundleID)
         migrateDataDirectory()
+        backfillResultsSeen(defaults: defaults)
+    }
+
+    /// "firstRunResultsSeen" postdates onboarding itself. Anyone who already finished onboarding before this
+    /// version counts as having seen the first results; only runs pending from the background flow get re-offered.
+    static func backfillResultsSeen(defaults: UserDefaults) {
+        guard defaults.object(forKey: "firstRunResultsSeen") == nil else { return }
+        defaults.set(defaults.bool(forKey: "onboarded"), forKey: "firstRunResultsSeen")
     }
 
     /// Copies preferences from the most recent previous bundle ID if this build is the new ID and nothing has copied yet.

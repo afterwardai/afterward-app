@@ -60,13 +60,15 @@ struct OnboardingView: View {
     @Environment(Store.self) private var store
     @Environment(NavState.self) private var nav
     @State private var step = 0
+    /// Lets the screenshot harness jump straight to the scan step (`GLEAN_SHOTS_ALL=1`). Not user state.
+    nonisolated(unsafe) package static var jumpToScan = false
     @State private var picked: Set<String> = []
     @State private var roots: [String] = []
     @State private var detecting = true
-    @State private var scanStarted = Date()
     @AppStorage(Prefs.Key.showMenuBar) private var showMenuBar = true
 
-    private var scanDone: Bool { step == 2 && !store.isScanning && (store.lastScan.map { $0 >= scanStarted } ?? false) }
+    /// Scan finished since this screen asked it to start.
+    private var scanDone: Bool { step == 2 && !store.isScanning && (store.lastScan.map { $0 >= (store.scanStarted ?? Date()) } ?? false) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -80,8 +82,11 @@ struct OnboardingView: View {
             .padding(.horizontal, 36).padding(.top, 36).frame(maxHeight: .infinity, alignment: .top)
             dots.padding(.vertical, 18)
         }
-        .frame(width: 560, height: 680)
-        .task { await detect() }
+        .frame(width: 640, height: 700)
+        .task {
+            if Self.jumpToScan { step = 2; store.phase = .measuring(done: 340, total: 917); store.measuringEntry = store.entries.first; store.scanStarted = Date().addingTimeInterval(-47) }
+            await detect()
+        }
     }
 
     private var dots: some View {
@@ -156,47 +161,131 @@ struct OnboardingView: View {
         return "Project folders: \(shown)\(more). Change them later in Settings."
     }
 
-    // MARK: 3. The first result
+    // MARK: 3. The first scan, live, and the first result
 
     private var result: some View {
+        scanDone ? AnyView(resultSummary) : AnyView(scanProgress)
+    }
+
+    /// The phases the first scan goes through, shown as chips so the user can see where they are.
+    private enum ScanStep { case discover, measure, finish
+        init(_ phase: Store.Phase) {
+            switch phase {
+            case .idle, .discovering: self = .discover
+            case .measuring: self = .measure
+            case .done: self = .finish
+            }
+        }
+        var order: Int { switch self { case .discover: 0; case .measure: 1; case .finish: 2 } }
+    }
+
+    private var phaseChips: some View {
+        let current = ScanStep(store.phase)
+        let items: [(ScanStep, String, String)] = [
+            (.discover, "magnifyingglass", "Finding folders"),
+            (.measure, "speedometer", "Measuring"),
+            (.finish, "checkmark.circle", "Adding up"),
+        ]
+        return HStack(spacing: 6) {
+            ForEach(items, id: \.0) { s, symbol, label in
+                HStack(spacing: 5) {
+                    Image(systemName: s.order < current.order ? "checkmark" : symbol).font(.system(size: 9, weight: .bold))
+                    Text(label).font(.bCaption).fontWeight(s == current ? .semibold : .regular)
+                }
+                .padding(.horizontal, 9).frame(height: 22)
+                .background(s == current ? Brand.primaryTint : Brand.muted, in: Capsule())
+                .foregroundStyle(s == current ? Brand.primaryText : (s.order < current.order ? Brand.ok : Color.secondary))
+                if s != .finish { Circle().fill(Brand.mutedForeground.opacity(0.3)).frame(width: 3, height: 3) }
+            }
+        }
+    }
+
+    /// Live state for the scanning screen: elapsed time, an ETA from mean per-item duration, bytes read so far.
+    private var progressNumbers: (elapsed: String, eta: String?) {
+        guard let started = store.scanStarted else { return ("0s", nil) }
+        let elapsed = Date().timeIntervalSince(started)
+        var eta: String?
+        if case .measuring(let done, let total) = store.phase, done > 0, done < total {
+            let left = elapsed / Double(done) * Double(total - done)
+            eta = left >= 90 ? "about \(Int(left / 60 + 0.5)) min left" : "about \(max(2, Int(left)))s left"
+        }
+        return (elapsed.shortDuration.replacingOccurrences(of: " ", with: ""), eta)
+    }
+
+    private var scanProgress: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .center, spacing: 14) {
+                LanternButton(title: "", size: 56) {}.allowsHitTesting(false)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Scanning this Mac").font(.system(size: 23, weight: .semibold)).tracking(-0.5)
+                    Text("You can keep working; numbers land here in a minute.").font(.bCallout).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                RunInBackgroundButton { runInBackground() }
+            }
+            phaseChips
+            if case .measuring(let d, let t) = store.phase {
+                VStack(alignment: .leading, spacing: 6) {
+                    ProgressView(value: Double(d), total: Double(max(t, 1)))
+                    if let n = store.measuringEntry {
+                        Text("Measuring \(n.name)").font(.bCaption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    }
+                }
+            } else {
+                HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Finding your workspaces…").font(.bCallout).foregroundStyle(.secondary) }
+            }
+            HStack(spacing: 0) {
+                statCell(value: "\(store.entries.count)", label: "workspaces found")
+                statCell(value: progressNumbers.elapsed, label: "elapsed")
+                statCell(value: progressNumbers.eta ?? "—", label: "estimated", dim: progressNumbers.eta == nil)
+                statCell(value: store.stats.managedBytes > 0 ? store.stats.managedBytes.bytesString : "—", label: "read so far",
+                         note: store.stats.measuredCount > 0 ? "\(store.stats.measuredCount) measured" : nil)
+            }.padding(.vertical, 10).padding(.horizontal, 4)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("What happens next").font(.bCaption).fontWeight(.semibold).foregroundStyle(.secondary)
+                Text("After the scan you will see how much is safe to clear and what to look at first. Nothing is removed without you.")
+                    .font(.bCallout).fixedSize(horizontal: false, vertical: true)
+            }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Brand.muted, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func statCell(value: String, label: String, note: String? = nil, dim: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(value).font(.system(size: 19, weight: .semibold, design: .rounded)).monospacedDigit()
+                .foregroundStyle(dim ? Color.secondary.opacity(0.55) : Color.primary)
+            Text(label).font(.bCaption).foregroundStyle(.secondary)
+            if let note { Text(note).font(.bCaption2).foregroundStyle(.tertiary) }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The final step of first run: what there is to get back.
+    private var resultSummary: some View {
         let st = store.stats, safe = st.safeBytes, parts = safe.byteParts
         let tiers: [(Tier, Int64)] = [(.rebuildable, st.rebuildBytes), (.onRemote, st.remoteBytes), (.onlyHere, st.onlyHereBytes)]
         return VStack(alignment: .leading, spacing: 16) {
-            if !scanDone {
-                Spacer()
-                VStack(spacing: 14) {
-                    LanternButton(title: "", size: 64) {}.allowsHitTesting(false)
-                    Text("Scanning this Mac").font(.system(size: 22, weight: .semibold))
-                    if case .measuring(let d, let t) = store.phase {
-                        ProgressView(value: Double(d), total: Double(max(t, 1))).frame(width: 240)
-                        Text("Measuring \(d) of \(t)").font(.bCaption).foregroundStyle(.secondary).monospacedDigit()
-                    } else { Text("Finding your workspaces…").font(.bCaption).foregroundStyle(.secondary) }
-                }.frame(maxWidth: .infinity)
-                Spacer()
+            Text("Scan finished in \(max(1, Int((store.lastScan ?? Date()).timeIntervalSince(store.scanStarted ?? Date())))) seconds").font(.bCaption2).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(parts.number).font(.system(size: 72, weight: .semibold)).tracking(-2).monospacedDigit()
+                    Text(parts.unit).font(.system(size: 26, weight: .medium)).foregroundStyle(.secondary)
+                }
+                Text(safe > 0 ? "you can get back without losing any work." : "is safe to clear right now. Nothing to do yet.").font(.system(size: 15))
+            }
+            Ladder(parts: tiers.map { (Double($0.1), $0.0.color) }, label: tiers.map { "\($0.0.title) \($0.1.bytesString)" }.joined(separator: ", "))
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(tiers, id: \.0.id) { t, b in
+                    HStack(spacing: 8) { Circle().fill(t.color).frame(width: 7, height: 7); Text("\(t.title) \(b.bytesString)" + (t == .onlyHere && b > 0 ? " · look first" : "")).font(.bCaption).foregroundStyle(.secondary) }
+                }
+            }
+            Spacer(minLength: 0)
+            Toggle("Show Glean in the menu bar", isOn: $showMenuBar).toggleStyle(.checkbox)
+            if safe > 0 {
+                Button { finish(); store.basket.resetToSafe(); nav.showBasket = true } label: { Text("Reclaim \(safe.bytesString)").frame(maxWidth: .infinity) }
+                    .buttonStyle(.brandProminent).controlSize(.large).keyboardShortcut(.defaultAction)
+                Button("Review first") { finish(); nav.go(.review) }.buttonStyle(.plain).foregroundStyle(Brand.primaryText).frame(maxWidth: .infinity)
             } else {
-                Text("Scan finished in \(max(1, Int((store.lastScan ?? Date()).timeIntervalSince(scanStarted)))) seconds").font(.bCaption2).foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(parts.number).font(.system(size: 72, weight: .semibold)).tracking(-2).monospacedDigit()
-                        Text(parts.unit).font(.system(size: 26, weight: .medium)).foregroundStyle(.secondary)
-                    }
-                    Text(safe > 0 ? "you can get back without losing any work." : "is safe to clear right now. Nothing to do yet.").font(.system(size: 15))
-                }
-                Ladder(parts: tiers.map { (Double($0.1), $0.0.color) }, label: tiers.map { "\($0.0.title) \($0.1.bytesString)" }.joined(separator: ", "))
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(tiers, id: \.0.id) { t, b in
-                        HStack(spacing: 8) { Circle().fill(t.color).frame(width: 7, height: 7); Text("\(t.title) \(b.bytesString)" + (t == .onlyHere && b > 0 ? " · look first" : "")).font(.bCaption).foregroundStyle(.secondary) }
-                    }
-                }
-                Spacer(minLength: 0)
-                Toggle("Show Glean in the menu bar", isOn: $showMenuBar).toggleStyle(.checkbox)
-                if safe > 0 {
-                    Button { finish(); store.basket.resetToSafe(); nav.showBasket = true } label: { Text("Reclaim \(safe.bytesString)").frame(maxWidth: .infinity) }
-                        .buttonStyle(.brandProminent).controlSize(.large).keyboardShortcut(.defaultAction)
-                    Button("Review first") { finish(); nav.go(.review) }.buttonStyle(.plain).foregroundStyle(Brand.primaryText).frame(maxWidth: .infinity)
-                } else {
-                    Button { finish() } label: { Text("Open Glean").frame(maxWidth: .infinity) }.buttonStyle(.brandProminent).controlSize(.large).keyboardShortcut(.defaultAction)
-                }
+                Button { finish() } label: { Text("Open Glean").frame(maxWidth: .infinity) }.buttonStyle(.brandProminent).controlSize(.large).keyboardShortcut(.defaultAction)
             }
         }
     }
@@ -215,12 +304,39 @@ struct OnboardingView: View {
     private func startScan() {
         store.enabledTools = picked
         if !roots.isEmpty { store.repoRoots = roots }
-        scanStarted = Date(); step = 2
+        step = 2
         Notifier.requestPermission()
         Task { await store.startFirstScan() }
     }
 
-    private func finish() { store.completeOnboarding() }
+    /// Close the sheet and let the scan finish behind the app. The results screen comes back through the
+    /// progress pill in the sidebar; onboarding itself is finished by the result screen's final button.
+    private func runInBackground() {
+        nav.showFirstRunProgress = true
+        store.completeOnboardingTemporarily()
+    }
+
+    private func finish() {
+        nav.showFirstRunProgress = false
+        store.completeOnboarding()
+    }
+}
+
+/// The pill-shaped secondary action under the scan progress. Kept as its own view so its help text and
+/// styling stay with it.
+private struct RunInBackgroundButton: View {
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Label("Run in background", systemImage: "arrow.down.forward.circle")
+                .font(.bCallout.weight(.medium))
+                .padding(.horizontal, 11).frame(height: 26)
+                .background(Brand.muted, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Brand.primaryText)
+        .help("Close this window. The scan keeps going and a progress pill shows where it is.")
+    }
 }
 
 enum ProjectRoots {
