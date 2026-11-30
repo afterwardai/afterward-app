@@ -1,4 +1,4 @@
-/* AI Keeper design system
+/* Glean design system
    Tokens first, then base, then components. Documented live in design-system.html.
    Light only. Cobalt is the brand, amber marks reclaimable space and nothing else. */
 
@@ -171,7 +171,7 @@ h3 { font-size: var(--fs-lg); letter-spacing: -0.02em; line-height: 1.2; }
 .video-frame { border-radius: var(--r-xl); overflow: hidden; box-shadow: var(--e-lg); background: var(--floor); aspect-ratio: 16 / 9; }
 .video-frame video { display: block; width: 100%; height: 100%; object-fit: cover; }
 
-/* ---------- Terminal windows (the real keeper dashboard) ---------- */
+/* ---------- Terminal windows (the real glean dashboard) ---------- */
 .term { background: #0d0e12; border-radius: 10px; overflow: hidden; box-shadow: var(--e-md); max-width: 100%; width: max-content; }
 .term-lg { box-shadow: var(--e-lg); }
 .term-bar { height: 28px; display: flex; align-items: center; padding: 0 16px; background: #15171d; border-bottom: 1px solid #23262f; font: 12px var(--font-code); color: #6f7886; }

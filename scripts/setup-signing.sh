@@ -3,7 +3,7 @@
 # Run it yourself in a terminal. Nothing secret is printed, logged or kept on disk.
 # See docs/SIGNING.md for how to get each item.
 set -euo pipefail
-REPO="${REPO:-chungquantin/ai-keeper}"
+REPO="${REPO:-chungquantin/ai-glean}"
 
 command -v gh >/dev/null || { echo "Install the GitHub CLI first: brew install gh"; exit 1; }
 who="$(gh api user --jq .login)"

@@ -42,14 +42,14 @@ jobs:
 
       - name: Check the bundle
         run: |
-          plutil -lint dist/AIKeeper.app/Contents/Info.plist
-          test -f dist/AIKeeper.app/Contents/Resources/AppIcon.icns
-          test -f dist/AIKeeper.app/Contents/Resources/Fonts/BricolageGrotesque.ttf
-          codesign --verify --deep --strict dist/AIKeeper.app
+          plutil -lint dist/Glean.app/Contents/Info.plist
+          test -f dist/Glean.app/Contents/Resources/AppIcon.icns
+          test -f dist/Glean.app/Contents/Resources/Fonts/BricolageGrotesque.ttf
+          codesign --verify --deep --strict dist/Glean.app
 
       - name: Smoke test the command line
         run: |
-          dist/AIKeeper.app/Contents/MacOS/AIKeeper help
-          dist/AIKeeper.app/Contents/MacOS/AIKeeper status
-          ./scripts/test-cli.sh dist/AIKeeper.app/Contents/MacOS/AIKeeper
-          ./scripts/test-launch.sh dist/AIKeeper.app/Contents/MacOS/AIKeeper
+          dist/Glean.app/Contents/MacOS/Glean help
+          dist/Glean.app/Contents/MacOS/Glean status
+          ./scripts/test-cli.sh dist/Glean.app/Contents/MacOS/Glean
+          ./scripts/test-launch.sh dist/Glean.app/Contents/MacOS/Glean

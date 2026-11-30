@@ -59,7 +59,7 @@ func titleCard(alpha: Double, lift: Double) {
     let a = CGFloat(alpha), dy = CGFloat(lift)
     icon.draw(in: NSRect(x: CGFloat(W) / 2 - 56, y: 850 + dy, width: 112, height: 112), from: .zero, operation: .sourceOver, fraction: a)
     text("Your coding agents\nleave gigabytes behind.", NSFont.systemFont(ofSize: 104, weight: .heavy), ink, at: NSPoint(x: 160, y: 810 + dy), kern: -4.4, align: .center, width: CGFloat(W) - 320, alpha: a)
-    text("AI Keeper finds what they left on your Mac and clears it in the background.", NSFont.systemFont(ofSize: 34), slate, at: NSPoint(x: 160, y: 520 + dy), align: .center, width: CGFloat(W) - 320, alpha: a)
+    text("Glean finds what they left on your Mac and clears it in the background.", NSFont.systemFont(ofSize: 34), slate, at: NSPoint(x: 160, y: 520 + dy), align: .center, width: CGFloat(W) - 320, alpha: a)
 }
 
 func outroCard(alpha: Double, lift: Double) {
@@ -74,10 +74,10 @@ func outroCard(alpha: Double, lift: Double) {
     ink.withAlphaComponent(a).setFill(); path.fill()
     ns.restoreGraphicsState()
     let mono = NSFont.monospacedSystemFont(ofSize: 25, weight: .medium)
-    text("$ brew tap chungquantin/ai-keeper", mono, rgb(223, 228, 236), at: NSPoint(x: box.minX + 36, y: box.minY + 96), alpha: a)
-    text("$ brew trust --tap chungquantin/ai-keeper", mono, rgb(223, 228, 236), at: NSPoint(x: box.minX + 36, y: box.minY + 59), alpha: a)
-    text("$ brew install --cask ai-keeper", mono, rgb(223, 228, 236), at: NSPoint(x: box.minX + 36, y: box.minY + 22), alpha: a)
-    text("github.com/chungquantin/ai-keeper", NSFont.systemFont(ofSize: 30, weight: .semibold), cobalt, at: NSPoint(x: 160, y: 370 + dy), align: .center, width: CGFloat(W) - 320, alpha: a)
+    text("$ brew tap chungquantin/ai-glean", mono, rgb(223, 228, 236), at: NSPoint(x: box.minX + 36, y: box.minY + 96), alpha: a)
+    text("$ brew trust --tap chungquantin/ai-glean", mono, rgb(223, 228, 236), at: NSPoint(x: box.minX + 36, y: box.minY + 59), alpha: a)
+    text("$ brew install --cask ai-glean", mono, rgb(223, 228, 236), at: NSPoint(x: box.minX + 36, y: box.minY + 22), alpha: a)
+    text("github.com/chungquantin/ai-glean", NSFont.systemFont(ofSize: 30, weight: .semibold), cobalt, at: NSPoint(x: 160, y: 370 + dy), align: .center, width: CGFloat(W) - 320, alpha: a)
 }
 
 var cache: (Int, CGImage)?

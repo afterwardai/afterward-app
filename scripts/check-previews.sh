@@ -6,11 +6,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-mkdir -p "$WORK/Sources/AIKeeperPreviews"
+mkdir -p "$WORK/Sources/GleanPreviews"
 sed "s#path: \"..\"#path: \"$PWD\"#" Previews/Package.swift > "$WORK/Package.swift"
 n=0
-for f in Previews/Sources/AIKeeperPreviews/*.swift; do
-  python3 - "$f" "$WORK/Sources/AIKeeperPreviews/$(basename "$f")" <<'PY'
+for f in Previews/Sources/GleanPreviews/*.swift; do
+  python3 - "$f" "$WORK/Sources/GleanPreviews/$(basename "$f")" <<'PY'
 import re, sys
 src = open(sys.argv[1]).read()
 i = [0]
