@@ -128,6 +128,24 @@ enum Resume {
         case .claude: cmd = "claude --resume \(shellQuote(s.sessionID))"
         case .codex: cmd = "codex resume \(shellQuote(s.sessionID))"
         case .pi: cmd = "pi --session \(shellQuote(s.file))"
+        case .opencode: cmd = "opencode --session \(shellQuote(s.sessionID))"
+        case .goose:
+            // Goose names sessions by id; the subcommand is `session --resume <name>`. If the id is not a Goose session
+            // name (e.g. a user renamed it) the CLI will say so and the user can pick manually.
+            cmd = "goose session --resume --name \(shellQuote(s.sessionID))"
+        case .cursor:
+            // Cursor's agent CLI doesn't have a stable resume subcommand. Launch cursor-agent in the folder; the user
+            // can pick the agent from the picker it shows.
+            cmd = "cursor-agent"
+        case .grok:
+            // Grok's --resume takes a session id or path; passing just the id picks the session in the current cwd.
+            cmd = "grok --resume \(shellQuote(s.sessionID))"
+        case .gemini:
+            // Gemini CLI's resume reads the project hash from cwd; resume with no id opens the last session.
+            cmd = "gemini --resume"
+        case .aider:
+            // Aider restores the chat automatically when launched in a folder that has .aider.chat.history.md.
+            cmd = "aider"
         }
         let script = "#!/bin/zsh -l\ncd \(shellQuote(s.cwd)) && \(cmd)\n"
         let url = Persist.dir.appendingPathComponent("resume-\(s.sessionID.prefix(8)).command")

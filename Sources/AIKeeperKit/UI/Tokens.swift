@@ -8,6 +8,12 @@ enum AgentColor {
     static let conductor = Color.dynamic(light: 0x9B7CF5, dark: 0xC3B1FF)
     static let superset = Color.dynamic(light: 0xFF6FBF, dark: 0xFFA3D8)
     static let pi = Color.dynamic(light: 0x9AA1B5, dark: 0x9AA1B5)
+    static let opencode = Color.dynamic(light: 0xFF4D8F, dark: 0xFF84B4)
+    static let goose = Color.dynamic(light: 0x9C6A3C, dark: 0xD6A477)
+    static let cursor = Color.dynamic(light: 0x18B4C7, dark: 0x4DD5E8)
+    static let grok = Color.dynamic(light: 0x111111, dark: 0xEDEDED)         // xAI black
+    static let gemini = Color.dynamic(light: 0x4285F4, dark: 0x74A4FF)       // Google blue
+    static let aider = Color.dynamic(light: 0x7F5BFF, dark: 0xA996FF)        // purple
     static let good = Color.dynamic(light: 0x0E8F72, dark: 0x3EE6BE)
     static func of(_ name: String) -> Color {
         switch name.lowercased() {
@@ -15,6 +21,12 @@ enum AgentColor {
         case "codex": codex
         case "conductor": conductor
         case "superset": superset
+        case "opencode": opencode
+        case "goose": goose
+        case "cursor", "cursor agent": cursor
+        case "grok": grok
+        case "gemini", "gemini cli": gemini
+        case "aider": aider
         default: pi
         }
     }

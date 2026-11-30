@@ -3,6 +3,8 @@ import SwiftUI
 
 enum AgentTool: String, CaseIterable, Codable {
     case claude = "Claude", codex = "Codex", pi = "Pi"
+    case opencode = "OpenCode", goose = "Goose", cursor = "Cursor"
+    case grok = "Grok", gemini = "Gemini", aider = "Aider"
     var toolID: String { rawValue.lowercased() }
     static var enabled: [AgentTool] { allCases.filter { ToolSettings.enabled($0.toolID) } }
 }
@@ -26,35 +28,34 @@ struct UsageRow: Codable {
     let cacheWrite: Int
     var costOverride: Double? = nil   // Pi reports its own cost per message
 
+    /// Which family the row's model belongs to, for the model-mix breakdown in Insights. Pi only ever runs on one hosted
+    /// model and reports its own cost, so its family is pinned regardless of the model string.
     var family: String {
-        let m = model.lowercased()
-        if agent == .codex { return "Codex" }
         if agent == .pi { return "Pi" }
-        for f in ["opus", "sonnet", "haiku", "fable"] where m.contains(f) { return f.capitalized }
-        return "Other"
+        return ModelPricing.price(for: model).family
     }
     var tokens: Int { input + output + cacheRead + cacheWrite }
 
-    /// Estimated at public API list prices ($/MTok). Cache read = 0.1x input, cache write = 1.25x (Claude).
+    /// Estimated at public API list prices ($/MTok). Cache read is billed at a fraction of input;
+    /// cache write is charged only by providers that expose a separate cache tier (Anthropic).
     var cost: Double { costParts.total }
 
-    /// Where the cost comes from: uncached input, output, cache reads and cache writes. When the agent reported its own cost, the parts are scaled to match it.
+    /// Where the cost comes from: uncached input, output, cache reads and cache writes. When the agent reported its own
+    /// cost (Pi, and anything that passes `costOverride`), the parts are scaled to match it so the total is authoritative
+    /// and the breakdown still shows roughly what the spend was for.
     var costParts: CostParts {
-        let (i, o): (Double, Double) = switch family {
-        case "Haiku": (1, 5)
-        case "Sonnet": (3, 15)
-        case "Codex": (1.25, 10)
-        default: (5, 25)
+        let p = ModelPricing.price(for: model)
+        var c = CostParts(
+            input: Double(input) * p.input / 1e6,
+            output: Double(output) * p.output / 1e6,
+            cacheRead: Double(cacheRead) * p.input * p.cacheReadMult / 1e6,
+            cacheWrite: Double(cacheWrite) * p.input * p.cacheWriteMult / 1e6)
+        if let reported = costOverride {
+            let t = c.total
+            if t > 0 { let k = reported / t; c = CostParts(input: c.input * k, output: c.output * k, cacheRead: c.cacheRead * k, cacheWrite: c.cacheWrite * k) }
+            else { c = CostParts(input: reported, output: 0, cacheRead: 0, cacheWrite: 0) }
         }
-        let write = agent == .claude ? 1.25 : 0
-        var p = CostParts(input: Double(input) * i / 1e6, output: Double(output) * o / 1e6,
-                          cacheRead: Double(cacheRead) * i * 0.1 / 1e6, cacheWrite: Double(cacheWrite) * i * write / 1e6)
-        if let c = costOverride {
-            let t = p.total
-            if t > 0 { let k = c / t; p = CostParts(input: p.input * k, output: p.output * k, cacheRead: p.cacheRead * k, cacheWrite: p.cacheWrite * k) }
-            else { p = CostParts(input: c, output: 0, cacheRead: 0, cacheWrite: 0) }
-        }
-        return p
+        return c
     }
 }
 
@@ -72,6 +73,11 @@ struct SessionInfo: Identifiable, Hashable, Codable {
     let tokens: Int
     let bytes: Int64
     var cwdExists: Bool { FileManager.default.fileExists(atPath: cwd) }
+    /// Agents that store sessions inside a shared SQLite database, not as standalone per-session log files.
+    /// Deleting one session cannot be a simple "move the file to Trash" — the DB holds every other session too.
+    var isDBBacked: Bool { file.contains("#") && (file.hasSuffix("#" + sessionID) || file.contains(".db#")) }
+    /// What to reveal in Finder for this session. For DB-backed agents, the DB file; for file-backed agents, the log.
+    var revealPath: String { isDBBacked ? String(file.split(separator: "#").first ?? Substring(file)) : file }
 }
 
 struct CodexLimits: Codable {
@@ -242,9 +248,41 @@ enum UsageParser {
                 if let info { out.sessions.append(info) }
             }
         }
+
+        // Pluggable per-agent adapters: OpenCode, Goose, Cursor and anything else that lives in a shared DB or its
+        // own on-disk tree. Each adapter is a self-contained reader; this loop is what makes the Sessions page know
+        // about them. Adding a new agent is one `AgentAdapter` and one entry in `AgentAdapters.all`.
+        for adapter in AgentAdapters.all where ToolSettings.enabled(adapter.id) {
+            let rowsSessions: ([UsageRow], [SessionInfo])
+            if let sig = adapter.signaturePath, FileManager.default.fileExists(atPath: sig) {
+                rowsSessions = sqliteCached(sig, key: adapter.id, load: adapter.load)
+            } else if adapter.signaturePath != nil {
+                // Agent not installed (no DB / data file on disk). Skip without parsing — keeps relaunch fast when
+                // an agent the user set up on another machine is not present here.
+                rowsSessions = ([], [])
+            } else {
+                rowsSessions = adapter.load()
+            }
+            out.rows += rowsSessions.0
+            out.sessions += rowsSessions.1
+        }
+
         pruneCaches(claude: liveClaude, codex: liveCodex, pi: livePi)
         if let n = newest, n.1.primaryResets > .now || n.1.weeklyResets > .now { out.codex = n.1 }
         return out
+    }
+
+    /// Caches a parser's output by a signature path's mtime+size. Reused by every adapter that advertises a
+    /// `signaturePath`, so an unchanged DB or marker file is read exactly once per process.
+    private nonisolated(unsafe) static var sqliteSigCache: [String: (sig: String, rows: [UsageRow], sessions: [SessionInfo])] = [:]
+    static func sqliteCached(_ path: String, key: String, load: () -> ([UsageRow], [SessionInfo])) -> ([UsageRow], [SessionInfo]) {
+        let v = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+        let sig = "\(v?.contentModificationDate?.timeIntervalSince1970 ?? 0)|\(v?.fileSize ?? 0)"
+        cacheLock.lock(); let hit = sqliteSigCache[key]; cacheLock.unlock()
+        if let hit, hit.sig == sig { return (hit.rows, hit.sessions) }
+        let (rows, sessions) = load()
+        cacheLock.lock(); sqliteSigCache[key] = (sig, rows, sessions); cacheLock.unlock()
+        return (rows, sessions)
     }
 
     /// Cost, title and activity for a single Claude session file (used for live agent rows).
