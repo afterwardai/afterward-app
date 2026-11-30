@@ -65,6 +65,7 @@ enum SetupCommands {
                 if verb == "enable" { on.formUnion(chosen) } else { on.subtract(chosen) }
                 UserDefaults.standard.set(ids.filter(on.contains), forKey: ToolSettings.enabledKey)
                 UserDefaults.standard.set(true, forKey: ToolSettings.onboardedKey)
+                ToolSettings.markSeen(ids)
                 Out.line("\(verb == "enable" ? "Enabled" : "Disabled") \(chosen.joined(separator: ", ")). Run `keeper scan` to refresh."); return 0
             }
             let found = Dictionary(ToolCatalog.detect().map { ($0.spec.id, $0) }, uniquingKeysWith: { x, _ in x })

@@ -61,11 +61,14 @@ final class SessionHistoryModel: ObservableObject {
             let v = cal.startOfDay(for: d); dayCache[k] = v; return v
         }
         // The 60-day activity chart counts every session, not just the filtered ones.
-        var counts = [[Double]](repeating: [0, 0, 0], count: 60)
+        // One stacked slot per agent. Keep the order stable so colours on the chart match the legend below it.
+        let agentOrder = AgentTool.allCases
+        let agentIndex: [AgentTool: Int] = Dictionary(uniqueKeysWithValues: agentOrder.enumerated().map { ($1, $0) })
+        var counts = [[Double]](repeating: Array(repeating: 0, count: agentOrder.count), count: 60)
         for s in all {
             let d = Int((today.timeIntervalSince(dayStart(s.last)) / 86_400).rounded())
-            guard d >= 0, d < 60 else { continue }
-            counts[59 - d][s.agent == .claude ? 0 : s.agent == .codex ? 1 : 2] += 1
+            guard d >= 0, d < 60, let col = agentIndex[s.agent] else { continue }
+            counts[59 - d][col] += 1
         }
         let q = i.query
         let rows = all.filter { s in
@@ -204,7 +207,7 @@ struct SessionHistoryView: View {
                 HStack(alignment: .firstTextBaseline) {
                     (Text(SessionFmt.count.string(from: NSNumber(value: model.total)) ?? "\(model.total)").font(.bBody.weight(.bold)) + Text(" sessions, \(SessionFmt.count.string(from: NSNumber(value: Int(model.chart.reduce(0) { $0 + $1.reduce(0, +) }))) ?? "0") in 60 days").font(.bBody).foregroundStyle(.secondary)).lineLimit(1).fixedSize()
                     Spacer()
-                    Legend(items: [("Claude", AgentColor.claude), ("Codex", AgentColor.codex), ("Pi", AgentColor.pi)])
+                    Legend(items: AgentTool.allCases.map { ($0.rawValue, AgentColor.of($0.rawValue)) })
                 }
                 ActivityChart(data: model.chart, selectedDay: $dayIndex)
             }
@@ -312,10 +315,12 @@ struct SessionHistoryView: View {
                                         .simultaneousGesture(TapGesture(count: 2).onEnded { nav.openTrace = s })
                                         .contextMenu {
                                             Button("Resume in Terminal") { Resume.open(s) }.disabled(!model.exists(s))
-                                            Button("Reveal log in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: s.file)]) }
+                                            Button("Reveal log in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: s.revealPath)]) }
                                             Button("Copy session ID") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(s.sessionID, forType: .string) }
                                             Divider()
                                             Button("Move log to Trash…", role: .destructive) { pendingDelete = s }
+                                                .disabled(s.isDBBacked)
+                                                .help(s.isDBBacked ? "This session lives inside a shared database; delete it from inside its agent." : "")
                                         }
                                         .overlay(alignment: .top) { if i > 0 { Divider().padding(.leading, 16) } }
                                 }
@@ -370,7 +375,9 @@ struct SessionHistoryView: View {
                     }
                 } else {
                     basics(s)
-                    Note(text: s.agent == .claude ? (store.traceProgress != nil ? "Reading this session's log…" : "Details are read for sessions from the last \(TraceIndexer.days) days.") : "Steps and messages are read for Claude Code sessions so far.")
+                    Note(text: s.agent == .claude
+                         ? (store.traceProgress != nil ? "Reading this session's log…" : "Details are read for sessions from the last \(TraceIndexer.days) days.")
+                         : "Full step and message traces are read for Claude Code sessions so far. Everything above is read from \(Advisor.name(s.agent))'s own history.")
                 }
                 Spacer(minLength: 8)
                 VStack(spacing: 8) {

@@ -83,6 +83,12 @@ enum AgentCommands {
                 case .claude: cmd = "claude --resume \(q(s.sessionID))"
                 case .codex: cmd = "codex resume \(q(s.sessionID))"
                 case .pi: cmd = "pi --session \(q(s.file))"
+                case .opencode: cmd = "opencode --session \(q(s.sessionID))"
+                case .goose: cmd = "goose session --resume --name \(q(s.sessionID))"
+                case .cursor: cmd = "cursor-agent"
+                case .grok: cmd = "grok --resume \(q(s.sessionID))"
+                case .gemini: cmd = "gemini --resume"
+                case .aider: cmd = "aider"
                 }
                 let line = "cd \(q(s.cwd)) && \(cmd)"
                 guard a.flag("run") else { Out.line(line); return 0 }

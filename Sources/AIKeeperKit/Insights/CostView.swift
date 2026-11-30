@@ -15,7 +15,7 @@ struct CostView: View {
     struct TokenParts { var input = 0, output = 0, cacheRead = 0, cacheWrite = 0 }
     struct Summary {
         var today = 0.0, yesterday = 0.0, total = 0.0, tokens = 0, sessions = 0, cacheRate: Int?
-        var perDay: [[Double]] = []          // [day][claude, codex, pi]
+        var perDay: [[Double]] = []          // [day][AgentTool.allCases index]
         var models: [ModelRow] = []
         var parts = CostParts()
         var tokenParts = TokenParts()
@@ -108,8 +108,11 @@ struct CostView: View {
         Card(padding: 18) {
             VStack(alignment: .leading, spacing: 10) {
                 CardTitle(title: "Daily spend by agent", note: String(format: "$%.2f in %d days", data.total, days))
-                StackedBars(data: data.perDay.isEmpty ? [[0, 0, 0]] : data.perDay, colors: [AgentColor.claude, AgentColor.codex, AgentColor.pi], height: 104)
-                Legend(items: [("Claude Code", AgentColor.claude), ("Codex", AgentColor.codex), ("Pi", AgentColor.pi)])
+                let agentOrder = AgentTool.allCases
+                let colors = agentOrder.map { AgentColor.of($0.rawValue) }
+                let empty = [Array(repeating: 0.0, count: agentOrder.count)]
+                StackedBars(data: data.perDay.isEmpty ? empty : data.perDay, colors: colors, height: 104)
+                Legend(items: agentOrder.map { (Self.agentName($0), AgentColor.of($0.rawValue)) })
             }
         }
     }
@@ -232,8 +235,10 @@ struct CostView: View {
         let today = cal.startOfDay(for: Date())
         let cutoff = cal.date(byAdding: .day, value: -(days - 1), to: today) ?? today
         let yesterday = cal.date(byAdding: .day, value: -1, to: today) ?? today
+        let agentOrder = AgentTool.allCases
+        let agentIndex: [AgentTool: Int] = Dictionary(uniqueKeysWithValues: agentOrder.enumerated().map { ($1, $0) })
         var s = Summary()
-        s.perDay = Array(repeating: [0, 0, 0], count: days)
+        s.perDay = Array(repeating: Array(repeating: 0, count: agentOrder.count), count: days)
         var seen = Set<String>(), cacheRead = 0, prompt = 0
         var byModel: [String: (agent: AgentTool, sessions: Set<String>, tokens: Int, cost: Double, parts: CostParts)] = [:]
         for r in usage {
@@ -247,7 +252,7 @@ struct CostView: View {
             s.tokenParts.input += r.input; s.tokenParts.output += r.output; s.tokenParts.cacheRead += r.cacheRead; s.tokenParts.cacheWrite += r.cacheWrite
             cacheRead += r.cacheRead; prompt += r.input + r.cacheRead + r.cacheWrite
             let d = Int((r.day.timeIntervalSince(cutoff) / 86_400).rounded(.down))
-            if d >= 0, d < days { s.perDay[d][r.agent == .claude ? 0 : r.agent == .codex ? 1 : 2] += c }
+            if d >= 0, d < days, let col = agentIndex[r.agent] { s.perDay[d][col] += c }
             let k = "\(r.agent.rawValue)|\(r.model)"
             var m = byModel[k] ?? (r.agent, [], 0, 0, CostParts())
             m.sessions.insert(r.session); m.tokens += r.tokens; m.cost += c; m.parts = m.parts + cp

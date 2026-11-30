@@ -36,15 +36,21 @@ enum ToolCatalog {
                  binaries: ["zcode"], apps: ["ZCode.app"], dataDirs: [".zcode"], source: .zcode,
                  note: "Finds its disk footprint and running agents. Its history is an undocumented SQLite format, so usage and sessions aren't tracked yet."),
         ToolSpec(id: "cursor", name: "Cursor", symbol: "cursorarrow.rays", blurb: "AI code editor and cursor-agent CLI",
-                 binaries: ["cursor-agent"], apps: ["Cursor.app"], dataDirs: [".cursor"], note: "Monitors running agents and disk footprint."),
+                 binaries: ["cursor-agent"], apps: ["Cursor.app"], dataDirs: [".cursor"], usage: true,
+                 note: "Lists Cursor Agent chats and counts activity. Cursor does not record tokens or cost on disk, so spend is not shown."),
         ToolSpec(id: "goose", name: "Goose", symbol: "bird", blurb: "Open-source agent from Block",
-                 binaries: ["goose"], dataDirs: [".config/goose", ".local/share/goose"]),
+                 binaries: ["goose"], dataDirs: [".config/goose", ".local/share/goose"], usage: true),
         ToolSpec(id: "gemini", name: "Gemini CLI", symbol: "diamond", blurb: "Google's terminal agent",
-                 binaries: ["gemini"], dataDirs: [".gemini"]),
+                 binaries: ["gemini"], dataDirs: [".gemini"], usage: true,
+                 note: "Reads session transcripts under ~/.gemini/tmp/<project>/chats/. Needs Gemini CLI's chat logging turned on (the default)."),
         ToolSpec(id: "aider", name: "Aider", symbol: "text.badge.checkmark", blurb: "Pair-programming agent in the terminal",
-                 binaries: ["aider"], dataDirs: [".aider"]),
+                 binaries: ["aider"], dataDirs: [".aider"], usage: true,
+                 note: "Reads per-repo .aider.chat.history.md files in your project roots. Tokens and cost come from Aider's own footers and are only present when its chat history is enabled."),
+        ToolSpec(id: "grok", name: "Grok", symbol: "x.circle", blurb: "xAI's terminal coding agent",
+                 binaries: ["grok"], dataDirs: [".grok"], usage: true,
+                 note: "Reads per-session summaries under ~/.grok/sessions. Grok writes tokens into its own update stream; spend is estimated from the model."),
         ToolSpec(id: "opencode", name: "OpenCode", symbol: "chevron.left.forwardslash.chevron.right", blurb: "Open-source terminal agent",
-                 binaries: ["opencode"], dataDirs: [".local/share/opencode", ".config/opencode"]),
+                 binaries: ["opencode"], dataDirs: [".local/share/opencode", ".config/opencode"], usage: true),
     ]
 
     static func spec(_ id: String) -> ToolSpec? { all.first { $0.id == id } }
@@ -72,13 +78,32 @@ struct Detection: Identifiable {
 /// User choices, kept in UserDefaults so the CLI and MCP server see them too.
 enum ToolSettings {
     static let enabledKey = "tools.enabled", onboardedKey = "onboarded", rootsKey = "repo.roots"
+    /// Tool ids the user has already been shown in onboarding or the settings sheet. Any tool in the catalog that is
+    /// NOT in this set is new since the last onboarding and should default to on — otherwise adding a new agent to the
+    /// app would silently leave it disabled for every existing user.
+    static let seenKey = "tools.seen"
 
     static var onboarded: Bool { Demo.enabled || UserDefaults.standard.bool(forKey: onboardedKey) }
     static var storedEnabled: [String]? { UserDefaults.standard.stringArray(forKey: enabledKey) }
-    /// Before onboarding every tool counts as enabled, so existing behaviour is unchanged.
+    static var storedSeen: Set<String> { Set(UserDefaults.standard.stringArray(forKey: seenKey) ?? []) }
+
+    /// Before onboarding every tool counts as enabled, so existing behaviour is unchanged. After onboarding a tool is
+    /// enabled if the user explicitly picked it OR if it is new to this version of the app and has not been shown yet.
     static func enabled(_ id: String) -> Bool {
         if Demo.enabled { return ["claude", "codex", "conductor", "superset", "pi"].contains(id) }
-        return storedEnabled?.contains(id) ?? true
+        if let stored = storedEnabled, stored.contains(id) { return true }
+        // No stored list yet → pre-onboarding; everything on. Stored list exists but no entry for this tool → opt in
+        // if we have never shown the tool to the user before (added in an app update).
+        if storedEnabled == nil { return true }
+        return !storedSeen.contains(id)
+    }
+
+    /// Call when the user confirms the tool list in onboarding or settings, so new agents in later versions still
+    /// get the "default on for upgraders" treatment.
+    static func markSeen(_ ids: [String]) {
+        var seen = storedSeen
+        for id in ids { seen.insert(id) }
+        UserDefaults.standard.set(Array(seen).sorted(), forKey: seenKey)
     }
 
     static let candidateRoots = ["Developer", "Projects", "code", "src", "dev", "work", "repos", "GitHub", "Documents/GitHub", "Sites"]
