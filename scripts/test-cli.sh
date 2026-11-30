@@ -296,7 +296,12 @@ make_app "$WORK/newapp/Glean.app" 9.9.9
 (cd "$WORK/newapp" && ditto -c -k --keepParent "Glean.app" "$FIX/v9.9.9/Glean-9.9.9.zip")
 shasum -a 256 "$FIX/v9.9.9/Glean-9.9.9.zip" | cut -d' ' -f1 > "$FIX/v9.9.9/Glean-9.9.9.zip.sha256"
 upd() { GLEAN_UPDATE_BASE="file://$FIX" GLEAN_UPDATE_LATEST="${LATEST:-9.9.9}" GLEAN_UPDATE_APP="$UAPP" "$K" update "$@"; }
-check "update: a development build has nothing to update" '[ "$(code "$K" update --check)" = 1 ]'
+# A development build means a binary that is NOT inside an app bundle. "$BIN" in CI is the bundled app binary, so copy
+# it bare. (A symlink to the bundled binary still resolves to the bundle through realpath() — that is an installed
+# copy, and offering it updates is correct, which the next check pins.)
+DEVBIN="$WORK/glean-dev"; cp "$BIN" "$DEVBIN"
+check "update: a development build has nothing to update" '[ "$(code "$DEVBIN" update --check)" = 1 ]'
+check "update: the installed app checks for updates through a PATH symlink" '[ "$(code upd --check)" = 0 ]'
 check "update: --check reports a newer version"   'upd --check --json | python3 -c "import json,sys; d=json.load(sys.stdin); sys.exit(0 if d[\"update_available\"] is True and d[\"latest_version\"]==\"9.9.9\" and d[\"current_version\"]==\"0.0.1\" and d[\"updated\"] is False else 1)"'
 check "update: without --yes it changes nothing"  'upd </dev/null >/dev/null 2>&1; [ "$(appver)" = 0.0.1 ]'
 cp "$FIX/v9.9.9/Glean-9.9.9.zip.sha256" "$WORK/sha.good"; printf '%064d\n' 0 > "$FIX/v9.9.9/Glean-9.9.9.zip.sha256"
