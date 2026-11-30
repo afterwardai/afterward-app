@@ -1,10 +1,18 @@
 name: Release
 
-# Push a tag like v0.2.0 to build a universal app, publish it on GitHub Releases
-# and point the Homebrew cask at it.
+# Push a tag like v0.3.0, or run it by hand from the Actions tab ("Run workflow"), to build a universal
+# app, publish it on GitHub Releases and point the Homebrew cask at it. Dispatching with no version
+# releases whatever commit you picked and skips the cask bump — dispatching on a v* tag or ref behaves
+# exactly like a tag push.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release (e.g. 0.3.0). Leave empty to release the selected ref as-is without bumping the cask."
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -31,9 +39,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Version from tag
+      - name: Version from tag or dispatch input
         id: meta
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            v="${INPUT_VERSION#v}"
+            echo "version=$v" >> "$GITHUB_OUTPUT"
+            echo "tag=v$v" >> "$GITHUB_OUTPUT"
+            echo "bump_cask=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF_NAME" == v* ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+            echo "bump_cask=true" >> "$GITHUB_OUTPUT"
+          else
+            # Dispatched on a branch with no version given: build and publish on that ref's pre-release,
+            # and skip the cask bump — there is no version to pin it to.
+            short="$(git rev-parse --short HEAD)"
+            echo "version=" >> "$GITHUB_OUTPUT"
+            echo "tag=untagged-$short" >> "$GITHUB_OUTPUT"
+            echo "zip_suffix=untagged-$short" >> "$GITHUB_OUTPUT"
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "bump_cask=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::No version given and the ref is not a v* tag. Publishing a pre-release named untagged-$short off this ref. The cask will NOT be bumped."
+          fi
 
       - name: Check signing configuration
         id: signing
@@ -73,13 +103,16 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
+          # No tag and no version input: package.sh needs a VERSION for the zip name, so use the pre-release tag.
+          if [ -z "$VERSION" ]; then export VERSION="${{ steps.meta.outputs.tag }}"; fi
           if [ "${{ steps.signing.outputs.notarize }}" = "1" ]; then export NOTARIZE=1; else unset SIGN_IDENTITY; fi
           ./scripts/package.sh
+          echo "zip=Glean-${VERSION}.zip" >> "$GITHUB_OUTPUT"
           echo "sha256=$(cat "dist/Glean-${VERSION}.zip.sha256")" >> "$GITHUB_OUTPUT"
 
       - name: Verify the packaged app launches
         run: |
-          unzip -q "dist/Glean-${{ steps.meta.outputs.version }}.zip" -d "$RUNNER_TEMP/check"
+          unzip -q "dist/${{ steps.package.outputs.zip }}" -d "$RUNNER_TEMP/check"
           "$RUNNER_TEMP/check/Glean.app/Contents/MacOS/Glean" help
           lipo -archs "$RUNNER_TEMP/check/Glean.app/Contents/MacOS/Glean"
           # It must also open: run with no arguments, as a double-click does, and check it stays running.
@@ -101,14 +134,18 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ${{ steps.meta.outputs.tag }}
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
           files: |
-            dist/Glean-${{ steps.meta.outputs.version }}.zip
-            dist/Glean-${{ steps.meta.outputs.version }}.zip.sha256
+            dist/${{ steps.package.outputs.zip }}
+            dist/${{ steps.package.outputs.zip }}.sha256
           generate_release_notes: true
           fail_on_unmatched_files: true
 
   cask:
     needs: release
+    if: needs.release.outputs.bump_cask == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
