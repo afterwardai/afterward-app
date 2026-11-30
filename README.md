@@ -15,12 +15,12 @@ them in the background. It also watches running agents, tracks what they cost, a
 Everything runs on your Mac. There is no account, and the app makes no network requests of its own. (The one exception is `glean update`, which contacts GitHub when you run it.)
 
 > [!TIP]
-> **Questions or ideas?** Open an [issue](https://github.com/chungquantin/ai-glean/issues/new/choose) and pick the form that fits.
-> The [website](https://chungquantin.github.io/ai-glean/) has a short tour, and [the command reference](docs/CLI.md) covers the terminal.
+> **Questions or ideas?** Open an [issue](https://github.com/chungquantin/glean/issues/new/choose) and pick the form that fits.
+> The [website](https://getglean.io/) has a short tour, and [the command reference](docs/CLI.md) covers the terminal.
 
 ## Download
 
-[![Download](https://img.shields.io/github/v/release/chungquantin/ai-glean?style=for-the-badge&logo=github&label=Download)](https://github.com/chungquantin/ai-glean/releases/latest)&nbsp;&nbsp;
+[![Download](https://img.shields.io/github/v/release/chungquantin/glean?style=for-the-badge&logo=github&label=Download)](https://github.com/chungquantin/glean/releases/latest)&nbsp;&nbsp;
 [![Homebrew](https://img.shields.io/badge/Homebrew-cask-fbb040?style=for-the-badge&logo=homebrew&logoColor=white)](#install)
 
 Needs **macOS 14 or later**. The app is a universal binary, so it runs on Apple Silicon and Intel.
@@ -35,26 +35,26 @@ Needs **macOS 14 or later**. The app is a universal binary, so it runs on Apple 
 **Homebrew** (also puts `glean` on your PATH):
 
 ```bash
-brew tap chungquantin/ai-keeper https://github.com/chungquantin/ai-glean
-brew trust --tap chungquantin/ai-keeper   # Homebrew asks you to trust a non-official tap once
+brew tap chungquantin/glean https://github.com/chungquantin/glean
+brew trust --tap chungquantin/glean   # Homebrew asks you to trust a non-official tap once
 brew install --cask glean
 ```
 
 **Install script**, which is never quarantined:
 
 ```bash
-curl -fsSL https://chungquantin.github.io/ai-glean/install.sh | bash
+curl -fsSL https://getglean.io/install.sh | bash
 ```
 
-**Zip.** Download `AI-Keeper-<version>.zip` from [Releases](https://github.com/chungquantin/ai-glean/releases/latest) and drag the app to Applications.
+**Zip.** Download `Glean-<version>.zip` from [Releases](https://github.com/chungquantin/glean/releases/latest) and drag the app to Applications.
 
 ## Stats
 
-[![CI](https://github.com/chungquantin/ai-glean/actions/workflows/ci.yml/badge.svg)](https://github.com/chungquantin/ai-glean/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/chungquantin/ai-glean?logo=github)](https://github.com/chungquantin/ai-glean/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/chungquantin/ai-glean/total?logo=github)](https://github.com/chungquantin/ai-glean/releases)
-[![License](https://img.shields.io/github/license/chungquantin/ai-glean?logo=github)](LICENSE)
-[![Stars](https://img.shields.io/github/stars/chungquantin/ai-glean?logo=github)](https://github.com/chungquantin/ai-glean/stargazers)
+[![CI](https://github.com/chungquantin/glean/actions/workflows/ci.yml/badge.svg)](https://github.com/chungquantin/glean/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/chungquantin/glean?logo=github)](https://github.com/chungquantin/glean/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/chungquantin/glean/total?logo=github)](https://github.com/chungquantin/glean/releases)
+[![License](https://img.shields.io/github/license/chungquantin/glean?logo=github)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/chungquantin/glean?logo=github)](https://github.com/chungquantin/glean/stargazers)
 [![Swift](https://img.shields.io/badge/Swift-5.9%2B-F05138?logo=swift&logoColor=white)](Package.swift)
 
 ## What it does
@@ -78,7 +78,7 @@ curl -fsSL https://chungquantin.github.io/ai-glean/install.sh | bash
 | Pi | Sessions and spend |
 | ZCode, Cursor, Goose, Gemini CLI, Aider, OpenCode | Disk use and running agents |
 
-Missing yours? [Request a tool](https://github.com/chungquantin/ai-glean/issues/new?template=feature_request.yml).
+Missing yours? [Request a tool](https://github.com/chungquantin/glean/issues/new?template=feature_request.yml).
 
 ## The command line
 
@@ -124,7 +124,7 @@ No. Without it you just don't get pull request status beside each workspace. Ins
 
 ### Does it work with an agent that isn't listed?
 
-It still finds plain git worktrees. For a new agent's own folders, [open a feature request](https://github.com/chungquantin/ai-glean/issues/new?template=feature_request.yml) saying where it keeps its data.
+It still finds plain git worktrees. For a new agent's own folders, [open a feature request](https://github.com/chungquantin/glean/issues/new?template=feature_request.yml) saying where it keeps its data.
 
 ### Are the cost numbers exact?
 
@@ -181,8 +181,8 @@ with its checksum to GitHub Releases, and updates the cask. Releases are ad-hoc 
 
 ## Contributors
 
-<a href="https://github.com/chungquantin/ai-glean/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=chungquantin/ai-glean" alt="Glean contributors">
+<a href="https://github.com/chungquantin/glean/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=chungquantin/glean" alt="Glean contributors">
 </a>
 
 ## License

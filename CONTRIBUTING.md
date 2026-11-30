@@ -4,8 +4,8 @@ Thanks for helping. Bug reports, tool support, documentation and code are all we
 
 ## Before you start
 
-- **Found a bug?** Search the [issues](https://github.com/chungquantin/ai-glean/issues) first, then use the [bug report form](https://github.com/chungquantin/ai-glean/issues/new?template=bug_report.yml). Say which version you run: `glean version`, or the app's About box.
-- **Want a feature or a new tool supported?** Use the [feature request form](https://github.com/chungquantin/ai-glean/issues/new?template=feature_request.yml). For a new agent tool, tell us where it keeps its worktrees, sessions and logs.
+- **Found a bug?** Search the [issues](https://github.com/chungquantin/glean/issues) first, then use the [bug report form](https://github.com/chungquantin/glean/issues/new?template=bug_report.yml). Say which version you run: `glean version`, or the app's About box.
+- **Want a feature or a new tool supported?** Use the [feature request form](https://github.com/chungquantin/glean/issues/new?template=feature_request.yml). For a new agent tool, tell us where it keeps its worktrees, sessions and logs.
 - **Planning a larger change?** Open an issue first so we can agree on the approach before you spend time on it.
 - Please read the [Code of Conduct](CODE_OF_CONDUCT.md). It includes how we treat AI-assisted contributions.
 
@@ -14,8 +14,8 @@ Thanks for helping. Bug reports, tool support, documentation and code are all we
 You need macOS 14 or later and Swift 5.9 or later (Xcode or the command line tools). There are no other dependencies.
 
 ```bash
-git clone https://github.com/chungquantin/ai-glean
-cd ai-glean
+git clone https://github.com/chungquantin/glean
+cd glean
 swift build                    # debug build
 .build/debug/Glean          # run the app (use "glean" commands through a symlink named glean)
 ```

@@ -74,10 +74,10 @@ func outroCard(alpha: Double, lift: Double) {
     ink.withAlphaComponent(a).setFill(); path.fill()
     ns.restoreGraphicsState()
     let mono = NSFont.monospacedSystemFont(ofSize: 25, weight: .medium)
-    text("$ brew tap chungquantin/ai-glean", mono, rgb(223, 228, 236), at: NSPoint(x: box.minX + 36, y: box.minY + 96), alpha: a)
-    text("$ brew trust --tap chungquantin/ai-glean", mono, rgb(223, 228, 236), at: NSPoint(x: box.minX + 36, y: box.minY + 59), alpha: a)
-    text("$ brew install --cask ai-glean", mono, rgb(223, 228, 236), at: NSPoint(x: box.minX + 36, y: box.minY + 22), alpha: a)
-    text("github.com/chungquantin/ai-glean", NSFont.systemFont(ofSize: 30, weight: .semibold), cobalt, at: NSPoint(x: 160, y: 370 + dy), align: .center, width: CGFloat(W) - 320, alpha: a)
+    text("$ brew tap chungquantin/glean", mono, rgb(223, 228, 236), at: NSPoint(x: box.minX + 36, y: box.minY + 96), alpha: a)
+    text("$ brew trust --tap chungquantin/glean", mono, rgb(223, 228, 236), at: NSPoint(x: box.minX + 36, y: box.minY + 59), alpha: a)
+    text("$ brew install --cask glean", mono, rgb(223, 228, 236), at: NSPoint(x: box.minX + 36, y: box.minY + 22), alpha: a)
+    text("github.com/chungquantin/glean", NSFont.systemFont(ofSize: 30, weight: .semibold), cobalt, at: NSPoint(x: 160, y: 370 + dy), align: .center, width: CGFloat(W) - 320, alpha: a)
 }
 
 var cache: (Int, CGImage)?

@@ -6,7 +6,7 @@ cask "glean" do
   # so the app/binary lines below and the zap block cover both names. Point them at Glean.app from the
   # first release cut after this rename.
 
-  url "https://github.com/chungquantin/ai-keeper/releases/download/v#{version}/AI-Keeper-#{version}.zip"
+  url "https://github.com/chungquantin/glean/releases/download/v#{version}/AI-Keeper-#{version}.zip"
   name "Glean"
   desc "Find and clean up what AI coding agents leave behind"
   homepage "https://getglean.io"

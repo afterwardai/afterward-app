@@ -31,7 +31,7 @@ enum UpdateCommands {
 
     // MARK: Where things are
 
-    private static let repo = "chungquantin/ai-keeper"
+    private static let repo = "chungquantin/glean"
     private static var env: [String: String] { ProcessInfo.processInfo.environment }
     /// The three overrides below exist so the tests can run against local files. They are not documented settings.
     private static var latestPage: String { env["GLEAN_UPDATE_PAGE"] ?? "https://github.com/\(repo)/releases/latest" }
@@ -192,7 +192,7 @@ enum UpdateCommands {
                 if appIsOpen(app) { Out.fail("Glean is open. Quit it first, then run this again."); return 1 }
                 Out.note("Updating Homebrew…")
                 _ = runVisible(b, ["update", "--quiet"])
-                guard runVisible(b, ["upgrade", "--cask", "chungquantin/ai-keeper/glean"]) == 0 else {
+                guard runVisible(b, ["upgrade", "--cask", "chungquantin/glean/glean"]) == 0 else {
                     Out.fail("Homebrew could not upgrade it. Try `brew upgrade --cask glean`, or run `glean update --direct`.")
                     return finish(a, current: current, latest: latest, updated: false, method: method, app: app, error: "brew upgrade failed")
                 }

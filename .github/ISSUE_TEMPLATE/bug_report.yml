@@ -9,7 +9,7 @@ body:
 
         **Sanity checks**
         > [!IMPORTANT]
-        > 1. Try the [latest release](https://github.com/chungquantin/ai-glean/releases/latest).
+        > 1. Try the [latest release](https://github.com/chungquantin/glean/releases/latest).
         > 2. Search the existing issues so we don't get duplicates.
         > 3. Give the issue a descriptive title.
         > 4. Redact anything private, such as project names or paths. Never paste tokens or keys.

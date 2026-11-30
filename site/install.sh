@@ -1,14 +1,14 @@
 #!/bin/bash
 # Installs the latest Glean release into /Applications.
 #
-#   curl -fsSL https://chungquantin.github.io/ai-keeper/install.sh | bash
+#   curl -fsSL https://getglean.io/install.sh | bash
 #
 # Why this exists: releases are not notarized yet, and a zip downloaded in a browser is quarantined, so macOS refuses
 # to open it. A file fetched by curl is not quarantined. The download is checked against the SHA-256 published with
 # the release before anything is installed. Set INSTALL_DIR to install somewhere else.
 set -euo pipefail
 
-REPO="chungquantin/ai-keeper"
+REPO="chungquantin/glean"
 DEST="${INSTALL_DIR:-/Applications}"
 
 for tool in curl ditto shasum; do
