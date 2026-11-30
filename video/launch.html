@@ -303,7 +303,7 @@ function render(t) {
       text('Glean', 960, 650, `800 130px ${F.disp}`, '#fff', 'center'); text('Free and open source for Mac. App and glean command.', 960, 725, `500 40px ${F.disp}`, '#dfe5ff', 'center');
       const b = outC(seg(t, 29.1, 29.6)); ctx.globalAlpha = b;
       notch(560, 790, 800, 90, '#090f3f', 12); text('$ brew install --cask glean', 960, 850, `500 38px ${F.mono}`, '#fff', 'center');
-      text('github.com/chungquantin/ai-keeper', 960, 960, `400 43px ${F.pix}`, AMBER, 'center'); ctx.globalAlpha = 1;
+      text('github.com/chungquantin/glean', 960, 960, `400 43px ${F.pix}`, AMBER, 'center'); ctx.globalAlpha = 1;
     }
   }
   // fade in and out
@@ -330,7 +330,7 @@ function renderBanner() {
   ctx.fillStyle = '#dfe5ff'; ctx.fillRect(1490, 96, 180, 18); ctx.fillStyle = COBALT; ctx.fillRect(1490, 96, 180 * clamp(free / 270), 18);
   text(free.toFixed(1) + ' GB', 1700, 118, `400 36px ${F.pix}`, INK, 'left');
   text('Free and open source for Mac', 1840, 210, `500 32px ${F.disp}`, '#fff', 'right');
-  text('github.com/chungquantin/ai-keeper', 1840, 252, `400 36px ${F.pix}`, AMBER, 'right');
+  text('github.com/chungquantin/glean', 1840, 252, `400 36px ${F.pix}`, AMBER, 'right');
 }
 window.renderBanner = renderBanner;
 

@@ -5,13 +5,13 @@ import Foundation
 /// downgrades keeps their settings where the old version left them.
 ///
 /// Current identifiers (update the newest row when that changes again):
-///   Bundle ID:  co.architect.ai-glean → chungquantin.ai-glean → io.getglean.glean
+///   Bundle ID:  co.architect.ai-keeper → chungquantin.ai-keeper → io.getglean.glean
 ///   Data dir:   Application Support/AIKeeper → Application Support/Glean
 enum Migration {
     /// The bundle identifier the current build ships with. Keep in sync with scripts/bundle.sh's Info.plist.
     static let newID = "io.getglean.glean"
     /// Every bundle ID an earlier release used, oldest first.
-    static let previousIDs = ["co.architect.ai-glean", "chungquantin.ai-glean"]
+    static let previousIDs = ["co.architect.ai-keeper", "chungquantin.ai-keeper"]
     /// Every Application Support folder an earlier release used. The newest is created by `Persist` on first launch.
     static let previousDataDirs = ["AIKeeper"]
     static let marker = "migratedFromOldBundleID"

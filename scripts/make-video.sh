@@ -1,10 +1,10 @@
 #!/bin/bash
 # Records the demo video from the real app in demo mode (fictional data), then composes and encodes it.
-# Needs: ffmpeg. Output: dist/ai-glean-demo.mp4. No paid tools or services, nothing leaves your Mac.
+# Needs: ffmpeg. Output: dist/glean-demo.mp4. No paid tools or services, nothing leaves your Mac.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 command -v ffmpeg >/dev/null || { echo "Install ffmpeg first: brew install ffmpeg"; exit 1; }
-OUT=dist/ai-glean-demo.mp4
+OUT=dist/glean-demo.mp4
 REC=/tmp/glean-video
 swift build
 # A throwaway bundle so macOS treats the app as a normal foreground app and keeps its window active.
