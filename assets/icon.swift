@@ -1,6 +1,6 @@
 import AppKit
 
-// AI Keeper app icon: the pixel Keeper robot on an ultramarine squircle. Run: swift icon.swift <outdir>
+// Glean app icon: the pixel Keeper robot on an ultramarine squircle. Run: swift icon.swift <outdir>
 
 func color(_ hex: UInt32, _ a: CGFloat = 1) -> CGColor {
     CGColor(red: CGFloat((hex >> 16) & 255) / 255, green: CGFloat((hex >> 8) & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: a)

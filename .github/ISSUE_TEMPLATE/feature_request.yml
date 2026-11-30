@@ -1,10 +1,10 @@
 name: Feature request
-description: An idea to improve AI Keeper, or an agent tool you would like supported.
+description: An idea to improve Glean, or an agent tool you would like supported.
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
-      value: Thanks for taking the time to help us improve AI Keeper.
+      value: Thanks for taking the time to help us improve Glean.
 
   - type: dropdown
     id: kind

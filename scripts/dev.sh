@@ -6,7 +6,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 REAL=0; [ "${1:-}" = "--real" ] && REAL=1
-BIN=.build/debug/AIKeeper
+BIN=.build/debug/Glean
 STAMP="$(mktemp)"
 PID=""
 
@@ -26,8 +26,8 @@ build() {
 # Start the new build first and close the old one once its window is up, so there is no blank gap between versions.
 launch() {
   local old="$PID"
-  if [ "$REAL" = 1 ]; then AIKEEPER_DEV=1 AIKEEPER_NOSPLASH=1 "$BIN" >/dev/null 2>&1 &
-  else AIKEEPER_DEV=1 AIKEEPER_DEMO=1 AIKEEPER_NOSPLASH=1 "$BIN" >/dev/null 2>&1 &
+  if [ "$REAL" = 1 ]; then GLEAN_DEV=1 GLEAN_NOSPLASH=1 "$BIN" >/dev/null 2>&1 &
+  else GLEAN_DEV=1 GLEAN_DEMO=1 GLEAN_NOSPLASH=1 "$BIN" >/dev/null 2>&1 &
   fi
   PID=$!
   if [ -n "$old" ]; then sleep 1.2; kill "$old" 2>/dev/null; wait "$old" 2>/dev/null; fi

@@ -1,15 +1,15 @@
 name: Bug report
-description: Something in AI Keeper does not work the way you expect.
+description: Something in Glean does not work the way you expect.
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to help us improve AI Keeper.
+        Thanks for taking the time to help us improve Glean.
 
         **Sanity checks**
         > [!IMPORTANT]
-        > 1. Try the [latest release](https://github.com/chungquantin/ai-keeper/releases/latest).
+        > 1. Try the [latest release](https://github.com/chungquantin/ai-glean/releases/latest).
         > 2. Search the existing issues so we don't get duplicates.
         > 3. Give the issue a descriptive title.
         > 4. Redact anything private, such as project names or paths. Never paste tokens or keys.
@@ -27,9 +27,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: AI Keeper version
-      description: Run `keeper version`, or open the app's About box.
-      placeholder: "keeper 0.2.2"
+      label: Glean version
+      description: Run `glean version`, or open the app's About box.
+      placeholder: "glean 0.2.2"
     validations:
       required: true
 
@@ -60,8 +60,8 @@ body:
       label: Where did it happen?
       options:
         - The Mac app
-        - The keeper command
-        - The terminal dashboard (keeper ui)
+        - The glean command
+        - The terminal dashboard (glean ui)
         - Both
     validations:
       required: true
