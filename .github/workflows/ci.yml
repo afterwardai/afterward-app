@@ -22,8 +22,11 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .build
-          key: spm-${{ runner.os }}-${{ hashFiles('Package.swift', 'Sources/**') }}
-          restore-keys: spm-${{ runner.os }}-
+          # Repo name is part of the key: the checkout path lives inside the module cache's absolute paths, so a
+          # cache restored across a repo rename makes SwiftPM fail with "precompiled file … was compiled with
+          # module cache path …". Renaming the repo then invalidates the cache by itself.
+          key: spm-${{ github.repository }}-${{ runner.os }}-${{ hashFiles('Package.swift', 'Sources/**') }}
+          restore-keys: spm-${{ github.repository }}-${{ runner.os }}-
 
       - name: Toolchain
         run: swift --version
