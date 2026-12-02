@@ -2,15 +2,20 @@ import SwiftUI
 
 /// Sessions per day for the last 60 days, stacked by agent. Hover a day to read it, click it to show only that day's sessions.
 struct ActivityChart: View {
-    /// `data[day][agent]`, oldest day first: Claude, Codex, Pi.
+    /// `data[day][agent]`, oldest day first, one column per `AgentTool.allCases` in that order.
     let data: [[Double]]
     @Binding var selectedDay: Int?
     @State private var hover: Int?
     @Environment(\.accessibilityReduceMotion) private var reduce
 
-    private static let names = ["Claude", "Codex", "Pi"]
-    private static let colors = [AgentColor.claude, AgentColor.codex, AgentColor.pi]
+    /// The same order the history model stacks its columns in, so a column index names the right agent.
+    private static let names = AgentTool.allCases.map(\.rawValue)
+    private static let colors = AgentTool.allCases.map { AgentColor.of($0.rawValue) }
     private static let height: CGFloat = 64
+
+    /// The colour and name for a stacked column, tolerant of a model that sends more columns than agents.
+    private static func color(_ i: Int) -> Color { i < colors.count ? colors[i] : AgentColor.pi }
+    private static func name(_ i: Int) -> String { i < names.count ? names[i] : "" }
 
     private func date(_ i: Int) -> Date { Calendar.current.date(byAdding: .day, value: i - (data.count - 1), to: Calendar.current.startOfDay(for: Date())) ?? Date() }
 
@@ -64,7 +69,7 @@ struct ActivityChart: View {
             } else {
                 ForEach((0..<data[i].count).reversed(), id: \.self) { s in
                     if data[i][s] > 0 {
-                        JellyFill(shape: RoundedRectangle(cornerRadius: 3, style: .continuous), tint: Self.colors[s])
+                        JellyFill(shape: RoundedRectangle(cornerRadius: 3, style: .continuous), tint: Self.color(s))
                             .frame(width: max(slot * 0.62, 2), height: max(4, Self.height * CGFloat(data[i][s] / peak)))
                     }
                 }
@@ -83,7 +88,7 @@ struct ActivityChart: View {
         return VStack(alignment: .leading, spacing: 5) {
             Text(date(i).formatted(.dateTime.weekday(.abbreviated).month().day())).font(.bCaption.weight(.semibold))
             ForEach(0..<data[i].count, id: \.self) { s in
-                HStack(spacing: 6) { Circle().fill(Self.colors[s]).frame(width: 7, height: 7); Text(Self.names[s]).foregroundStyle(.secondary); Spacer(minLength: 4); Text("\(Int(data[i][s]))").monospacedDigit() }
+                HStack(spacing: 6) { Circle().fill(Self.color(s)).frame(width: 7, height: 7); Text(Self.name(s)).foregroundStyle(.secondary); Spacer(minLength: 4); Text("\(Int(data[i][s]))").monospacedDigit() }
             }
             Text(total == 0 ? "No sessions" : selectedDay == i ? "Click to show all days" : "Click to show only this day").font(.system(size: 10)).foregroundStyle(.tertiary)
         }
