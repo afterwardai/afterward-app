@@ -27,7 +27,7 @@ import Testing
     }
 
     @Test func plannerGroupsEntriesIntoTiers() {
-        let items = ReclaimPlanner.items(Stats(sample()))
+        let items = ReclaimPlanner.items(Stats(sample()), home: "/Users/test")
         func item(_ k: ReclaimItem.Kind) -> ReclaimItem? { items.first { $0.kind == k } }
         #expect(item(.buildFolders)?.tier == .rebuildable)
         #expect(item(.buildFolders)?.bytes == 2 * Self.gb)
@@ -42,13 +42,13 @@ import Testing
     @Test func aWorkspaceBeingRemovedIsNotAlsoCountedAsBuildOutput() {
         let m = workspace("m", pr: pr(3, "MERGED", mergedAgo: 1), size: 5 * Self.gb, last: daysAgo(1),
                           artifacts: [Artifact(path: "/Users/test/work/m/target", bytes: 3 * Self.gb)])
-        let items = ReclaimPlanner.items(Stats([m]))
+        let items = ReclaimPlanner.items(Stats([m]), home: "/Users/test")
         #expect(items.first { $0.kind == .buildFolders } == nil)
         #expect(items.first { $0.kind == .merged }?.bytes == 5 * Self.gb)
     }
 
     @Test func nothingToClearGivesNoItems() {
-        #expect(ReclaimPlanner.items(Stats([])).isEmpty)
-        #expect(ReclaimPlanner.items(Stats([workspace("a", pr: pr(1, "OPEN"), last: daysAgo(1))])).isEmpty)
+        #expect(ReclaimPlanner.items(Stats([]), home: "/Users/test").isEmpty)
+        #expect(ReclaimPlanner.items(Stats([workspace("a", pr: pr(1, "OPEN"), last: daysAgo(1))]), home: "/Users/test").isEmpty)
     }
 }

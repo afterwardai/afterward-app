@@ -281,7 +281,6 @@ enum Discovery {
         ("pip cache", "\(home)/Library/Caches/pip", "Re-downloaded when needed", .dev),
         ("Cargo registry cache", "\(home)/.cargo/registry/cache", "Crates re-downloaded when needed", .dev),
         ("User logs", "\(home)/Library/Logs", "App and crash logs", .dev),
-        ("Trash", "\(home)/.Trash", "Already deleted items", .dev),
     ]
 
     static func caches() -> [Entry] {

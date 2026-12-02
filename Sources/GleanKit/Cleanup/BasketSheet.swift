@@ -146,9 +146,21 @@ struct BasketProgress: View {
                 }
             }
             if !failures.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("\(failures.count) could not be removed").font(.bHeadline)
-                    ForEach(failures.indices, id: \.self) { i in Text("\(failures[i].name): \(failures[i].error)").font(.bCaption).foregroundStyle(.secondary) }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(failures.count == 1 ? "1 item was left alone" : "\(failures.count) items were left alone")
+                        .font(.bHeadline)
+                    ForEach(failures.indices, id: \.self) { i in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Dot(tone: .amber).padding(.top, 5)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(failures[i].name).font(.bBody.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                                // Wrap the reason instead of cutting it off: the end is the part that says what to do.
+                                Text(failures[i].error).font(.bCaption).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
                 }
             }
             if deleteNow {

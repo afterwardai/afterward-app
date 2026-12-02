@@ -43,13 +43,18 @@ struct ReclaimItem: Identifiable {
 
 enum ReclaimPlanner {
     /// Everything Cleanup can clear, grouped by what it would cost to regret. Cheap: one pass over the scan.
-    static func items(_ st: Stats) -> [ReclaimItem] {
+    /// Paths the safety rule would refuse are dropped here, not at delete time: an item the user agreed to remove must
+    /// never come back as "could not be removed".
+    static func items(_ st: Stats, home h: String = home) -> [ReclaimItem] {
         func kept(_ e: Entry) -> Bool { !st.keep.isEmpty && Prefs.isKept(e.path, keep: st.keep) }
+        func clearable(_ e: Entry) -> Bool { Cleaner.refusal(path: e.path, home: h, keep: st.keep) == nil }
         func removing(_ e: Entry) -> Bool { e.kind == .workspace && e.verdict == .deprecated && e.safety != .danger && !kept(e) }
-        let holders = st.buildHolders.filter { !removing($0) && $0.verdict != .dangling && !$0.artifacts.isEmpty }
-        let merged = st.workspaces.filter { removing($0) && $0.safety == .safe }
-        let uncommitted = st.workspaces.filter { $0.verdict == .deprecated && $0.safety == .danger && !kept($0) }
-        let unpushed = st.workspaces.filter { $0.verdict == .deprecated && $0.safety == .caution && !kept($0) }
+        let holders = st.buildHolders.filter { clearable($0) && !removing($0) && $0.verdict != .dangling && !$0.artifacts.isEmpty }
+        let merged = st.workspaces.filter { clearable($0) && removing($0) && $0.safety == .safe }
+        let uncommitted = st.workspaces.filter { clearable($0) && $0.verdict == .deprecated && $0.safety == .danger && !kept($0) }
+        let unpushed = st.workspaces.filter { clearable($0) && $0.verdict == .deprecated && $0.safety == .caution && !kept($0) }
+        let caches = st.caches.filter { clearable($0) }
+        let orphans = st.orphans.filter { clearable($0) }
         func bytes(_ l: [Entry]) -> Int64 { l.reduce(0) { $0 + max($1.size ?? 0, 0) } }
         func newest(_ l: [Entry]) -> Date? { l.compactMap(\.lastActivity).max() }
         var out: [ReclaimItem] = []
@@ -59,10 +64,10 @@ enum ReclaimPlanner {
                              subtitle: "target, node_modules, .next, dist in your workspaces", regret: "Rebuilds in a few minutes",
                              bytes: build, lastUsed: newest(holders), entries: holders, symbol: "shippingbox"))
         }
-        if bytes(st.caches) > 0 {
-            out.append(.init(kind: .caches, tier: .rebuildable, title: "Tool caches · \(st.caches.count)",
-                             subtitle: st.caches.prefix(3).map(\.name).joined(separator: ", "), regret: "Downloads again when needed",
-                             bytes: bytes(st.caches), lastUsed: nil, entries: st.caches, symbol: "shippingbox"))
+        if bytes(caches) > 0 {
+            out.append(.init(kind: .caches, tier: .rebuildable, title: "Tool caches · \(caches.count)",
+                             subtitle: caches.prefix(3).map(\.name).joined(separator: ", "), regret: "Downloads again when needed",
+                             bytes: bytes(caches), lastUsed: nil, entries: caches, symbol: "shippingbox"))
         }
         if !merged.isEmpty {
             out.append(.init(kind: .merged, tier: .onRemote, title: "\(merged.count) workspace\(merged.count == 1 ? "" : "s"), pull request merged or closed",
@@ -79,10 +84,10 @@ enum ReclaimPlanner {
                              subtitle: unpushed.prefix(2).map(\.name).joined(separator: ", "), regret: "Lost, unless we save a snapshot first",
                              bytes: bytes(unpushed), lastUsed: newest(unpushed), entries: unpushed, symbol: "exclamationmark.triangle"))
         }
-        if bytes(st.orphans) > 0 {
-            out.append(.init(kind: .leftovers, tier: .onlyHere, title: "Leftover chat history · \(st.orphans.count)",
+        if bytes(orphans) > 0 {
+            out.append(.init(kind: .leftovers, tier: .onlyHere, title: "Leftover chat history · \(orphans.count)",
                              subtitle: "Left behind by agents in projects that no longer exist", regret: "Lost for good",
-                             bytes: bytes(st.orphans), lastUsed: nil, entries: st.orphans, symbol: "folder"))
+                             bytes: bytes(orphans), lastUsed: nil, entries: orphans, symbol: "folder"))
         }
         return out
     }

@@ -10,7 +10,7 @@ import Testing
             workspace("merged2", pr: pr(2, "MERGED", mergedAgo: 3), size: 2 * gb, last: daysAgo(3)),
             workspace("dirty", git: GitInfo(dirtyCount: 1), size: 4 * gb, last: daysAgo(40)),
             workspace("active", pr: pr(3, "OPEN"), size: 5 * gb, last: daysAgo(1), artifacts: [Artifact(path: "/Users/test/work/active/target", bytes: 2 * gb)]),
-        ]))
+        ]), home: "/Users/test")   // the fixtures live under /Users/test, not this Mac's home
     }
 
     @Test func safeTiersStartTickedAndOnlyHereDoesNot() {

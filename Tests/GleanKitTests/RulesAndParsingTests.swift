@@ -6,6 +6,7 @@ import Testing
     func store(_ entries: [Entry]) -> Store {
         TestEnv.ready()
         let s = Store()
+        s.safeHome = "/Users/test"   // the fixtures below live under /Users/test, not this Mac's home
         s.entries = entries
         return s
     }
