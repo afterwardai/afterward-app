@@ -94,21 +94,31 @@ enum Cleaner {
     /// Records come from other tools' databases and from a file on disk, so a bad or tampered one must never turn into
     /// "delete my home folder", "delete my Documents", or "follow a link out of home".
     static func isSafeToRemove(path: String, home h: String = home, keep: [String] = Prefs.keepFolders) -> Bool {
+        refusal(path: path, home: h, keep: keep) == nil
+    }
+
+    /// Why a path may never be removed, said in words that tell the user what to do instead. Nil when it may be removed.
+    /// The one place that decides, so what Cleanup offers and what it will actually delete cannot drift apart: a path
+    /// refused here is never listed as reclaimable, and one offered is never refused at the last moment.
+    static func refusal(path: String, home h: String = home, keep: [String] = Prefs.keepFolders) -> String? {
         // An app bundle directly inside /Applications is the one place outside home that the Apps tab may remove from.
         let direct = URL(fileURLWithPath: path).standardizedFileURL.path
-        if (direct as NSString).deletingLastPathComponent == "/Applications", direct.hasSuffix(".app") { return !Prefs.isKept(direct, keep: keep) }
+        if (direct as NSString).deletingLastPathComponent == "/Applications", direct.hasSuffix(".app") {
+            return Prefs.isKept(direct, keep: keep) ? "it is in your keep list" : nil
+        }
         let p = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
         let root = URL(fileURLWithPath: h).standardizedFileURL.resolvingSymlinksInPath().path
-        let depth = { (s: String) in s.split(separator: "/").count }
-        guard p.hasPrefix(root + "/"), depth(p) >= depth(root) + 2 else { return false }
+        guard p.hasPrefix(root + "/") else { return "it is outside your home folder" }
+        guard p.split(separator: "/").count >= root.split(separator: "/").count + 2 else { return "it sits directly under your home folder" }
         // A folder the user chose to keep is never removed, whatever asked.
-        return !Prefs.isKept(p, keep: keep.map { URL(fileURLWithPath: $0).standardizedFileURL.resolvingSymlinksInPath().path })
+        if Prefs.isKept(p, keep: keep.map { URL(fileURLWithPath: $0).standardizedFileURL.resolvingSymlinksInPath().path }) { return "it is in your keep list" }
+        return nil
     }
 
     /// Every kind of entry goes through the path check; workspaces also must not be a main checkout.
     static func checkRemovable(_ e: Entry, home h: String = home, keep: [String] = Prefs.keepFolders) throws {
-        guard isSafeToRemove(path: e.path, home: h, keep: keep) else {
-            throw Failure(message: "\(e.name) is too close to your home folder to remove safely, so nothing was removed.")
+        if let why = refusal(path: e.path, home: h, keep: keep) {
+            throw Failure(message: "\(e.name) was not removed because \(why).")
         }
         guard e.kind == .workspace else { return }
         var isDir: ObjCBool = false
@@ -144,7 +154,7 @@ enum Cleaner {
     }
 
     static func purgeArtifacts(_ e: Entry, permanent: Bool, progress: CleanProgress) throws -> Int64 {
-        guard isSafeToRemove(path: e.path) else { throw Failure(message: "\(e.name) is too close to your home folder to clean safely, so nothing was removed.") }
+        if let why = refusal(path: e.path) { throw Failure(message: "\(e.name) was not cleaned because \(why).") }
         var freed: Int64 = 0
         for a in e.artifacts where FileManager.default.fileExists(atPath: a.path) {
             if progress.isCancelled { break }

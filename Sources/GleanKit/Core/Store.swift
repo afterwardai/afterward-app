@@ -51,8 +51,15 @@ final class Store {
     var entries: [Entry] = [] { didSet { refreshStats() } }
     private(set) var stats = Stats([])
 
+    /// The home folder the cleanup safety rule measures against. A test sets its own fake home here, so fixtures under
+    /// `/Users/test` are judged the same way a real scan is.
+    @ObservationIgnored var safeHome: String = home
+
     /// Recomputed whenever the scan changes or the folders to keep do.
-    func refreshStats() { stats = Stats(entries, keep: Prefs.keepFolders); reclaimItems = ReclaimPlanner.items(stats) }
+    func refreshStats() {
+        stats = Stats(entries, keep: Prefs.keepFolders)
+        reclaimItems = ReclaimPlanner.items(stats, home: safeHome)
+    }
     /// What Cleanup can clear, grouped by trust tier. Worked out once per scan change, not on every redraw.
     private(set) var reclaimItems: [ReclaimItem] = []
     var phase: Phase = .idle

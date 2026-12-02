@@ -70,7 +70,7 @@ import Testing
         let kept = Stats([merged], keep: ["/Users/test/work/merged"])
         #expect(kept.remoteBytes == 0)
         #expect(kept.safeBytes == 0)
-        #expect(ReclaimPlanner.items(kept).isEmpty)
+        #expect(ReclaimPlanner.items(kept, home: "/Users/test").isEmpty)
     }
 
     @Test func theCleanerRefusesAKeptFolder() {
