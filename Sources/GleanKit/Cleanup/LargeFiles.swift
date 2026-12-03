@@ -232,7 +232,7 @@ struct FileRemoveSheet: View {
             if jobs.isEmpty {
                 Text("Move \(files.count == 1 ? files[0].name : "\(files.count) files") to the Trash?").font(.bTitle2.bold())
                 Text("Put it back from History for 30 days. Space comes back when the Trash is emptied.").font(.bCallout).foregroundStyle(.secondary)
-                ScrollView { VStack(spacing: 0) { ForEach(files) { f in
+                ScrollView { LazyVStack(spacing: 0) { ForEach(files) { f in
                     HStack { VStack(alignment: .leading, spacing: 1) { Text(f.name).lineLimit(1); Text(f.folder).font(.bCaption2).foregroundStyle(.secondary) }; Spacer(); Tag(text: f.regret, tone: f.tier.tone); Text(f.bytes.bytesString).monospacedDigit() }
                         .padding(.vertical, 7).overlay(alignment: .top) { Divider() } } } }.frame(maxHeight: 220)
                 HStack { Spacer(); Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)

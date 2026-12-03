@@ -218,7 +218,8 @@ struct VaultView: View {
                                            description: Text("Snapshots appear here after you remove a workspace that had unsaved work."))
                         .frame(maxWidth: .infinity).padding(.top, 40)
                 } else {
-                    VStack(spacing: 0) {
+                    // Lazy so a long vault (hundreds of snapshots) does not instantiate every row up front.
+                    LazyVStack(spacing: 0) {
                         ForEach(store.vault) { i in
                             row(i)
                             if i.id != store.vault.last?.id { Divider() }

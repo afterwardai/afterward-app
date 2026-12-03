@@ -24,6 +24,10 @@ struct CardTitle: View {
 
 /// A scrolling page with the standard margins and, optionally, the page header from the design:
 /// the page's name, one line saying what it is for, and its main action. It also tells its children how wide it is.
+///
+/// The children run inside a `LazyVStack` so sections below the fold are not built until the user
+/// scrolls near them, and off-screen sections are released as the user scrolls past. Pages with
+/// long tables (session history, prompts, big files) feel materially lighter in scroll.
 struct Page<Content: View>: View {
     var title: String?
     var subtitle: String?
@@ -33,7 +37,7 @@ struct Page<Content: View>: View {
     var body: some View {
         GeometryReader { geo in
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                LazyVStack(alignment: .leading, spacing: 18) {
                     content
                 }
                 .padding(.horizontal, geo.size.width < 760 ? 16 : 28).padding(.vertical, 16)

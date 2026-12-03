@@ -1,6 +1,15 @@
 import SwiftUI
 
 // Logs and Prompts, read from the Claude Code session logs (TraceIndex).
+//
+// Performance: these two tabs regularly handle thousands of rows (7k+ prompts, 5k log
+// events). The primitives below keep them responsive:
+//   • `List` virtualises row views (recycles off-screen), so only the visible rows are alive.
+//   • `shown` is kept in @State, not recomputed inside `body`. Filtering and sorting run on a
+//     detached task when the inputs actually change, so a keystroke in the search field does
+//     not re-scan every row on the main thread.
+//   • The search field is debounced (150 ms) so bursts of typing collapse into one filter pass.
+//   • Rows have an explicit uniform height so List can lay them out without probing each one.
 
 // MARK: Logs
 
@@ -11,7 +20,9 @@ struct LogsView: View {
     private struct Line: Identifiable { let id: String; let at: Date; let level: String; let project: String; let message: String }
     @State private var level: Level = .all
     @State private var query = ""
+    @State private var debounced = ""
     @State private var lines: [Line] = []
+    @State private var shown: [Line] = []
     @State private var perSlot: [[Double]] = []
     @State private var errors24 = 0
 
@@ -19,10 +30,6 @@ struct LogsView: View {
     private func tone(_ l: String) -> Tone { l == "error" ? .red : l == "warn" ? .amber : .gray }
 
     var body: some View {
-        let shown = lines.filter { l in
-            (level == .all || (level == .warn && l.level == "warn") || (level == .error && l.level == "error"))
-                && (query.isEmpty || l.message.localizedCaseInsensitiveContains(query) || l.project.localizedCaseInsensitiveContains(query))
-        }
         VStack(spacing: 14) {
             HStack(spacing: 10) {
                 HStack(spacing: 8) { Image(systemName: "magnifyingglass").foregroundStyle(.secondary); TextField("Search messages, commands, projects", text: $query).textFieldStyle(.plain) }
@@ -61,6 +68,7 @@ struct LogsView: View {
                             Text(l.message).font(.code(12)).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 0)
                         }
+                        .frame(height: 24)                         // uniform height lets List size rows without probing
                         .padding(.horizontal, 16).padding(.vertical, 5)
                         .listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
                         .listRowBackground(l.level == "error" ? Brand.destructiveTint : Color.clear)
@@ -88,6 +96,23 @@ struct LogsView: View {
             }.value
             lines = out.0; perSlot = out.1; errors24 = out.2
         }
+        // Debounce the search field so bursts of typing collapse into one filter pass. 150 ms is below
+        // the point where a human notices the delay but well above a single keystroke.
+        .task(id: query) {
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            if !Task.isCancelled { debounced = query }
+        }
+        // Recompute `shown` off the main thread whenever inputs change; the body stays O(1).
+        .task(id: "\(lines.count)|\(level.rawValue)|\(debounced)") {
+            let src = lines, lv = level, q = debounced
+            let out = await Task.detached(priority: .userInitiated) { () -> [Line] in
+                src.filter { l in
+                    (lv == .all || (lv == .warn && l.level == "warn") || (lv == .error && l.level == "error"))
+                        && (q.isEmpty || l.message.localizedCaseInsensitiveContains(q) || l.project.localizedCaseInsensitiveContains(q))
+                }
+            }.value
+            shown = out
+        }
     }
 }
 
@@ -99,19 +124,15 @@ struct PromptsView: View {
     private struct Row: Identifiable { let id: String; let p: TracePrompt; let project: String; let session: String }
     private struct Pattern { var fileTurns = 0.0, plainTurns = 0.0, fileN = 0, plainN = 0, medianWords = 0.0, shortTurns = 0.0, longTurns = 0.0, shortN = 0, longN = 0 }
     @State private var query = ""
+    @State private var debounced = ""
     @State private var sort = 0
     @State private var rows: [Row] = []
+    @State private var shown: [Row] = []
     @State private var pat = Pattern()
 
     private nonisolated(unsafe) static let day: RelativeDateTimeFormatter = { let f = RelativeDateTimeFormatter(); f.unitsStyle = .abbreviated; return f }()
 
     var body: some View {
-        let shown: [Row] = {
-            var l = query.isEmpty ? rows : rows.filter { $0.p.text.localizedCaseInsensitiveContains(query) || $0.project.localizedCaseInsensitiveContains(query) }
-            if sort == 1 { l.sort { $0.p.seconds > $1.p.seconds } }
-            if sort == 2 { l.sort { $0.p.turns > $1.p.turns } }
-            return l
-        }()
         VStack(spacing: 14) {
             HStack(spacing: 12) {
                 fact("Prompts that name a file", pat.fileN >= 5 && pat.plainN >= 5 ? String(format: "%.0f replies", pat.fileTurns) : "Too few yet",
@@ -151,6 +172,7 @@ struct PromptsView: View {
                             Text(r.p.seconds >= 90 ? String(format: "%.0f min", r.p.seconds / 60) : String(format: "%.0f s", r.p.seconds)).font(.bBody.weight(.medium)).monospacedDigit().frame(width: 90, alignment: .trailing)
                             Text(Self.day.localizedString(for: r.p.at, relativeTo: Date())).font(.bCaption).foregroundStyle(.secondary).frame(width: 80, alignment: .trailing)
                         }
+                        .frame(height: 38)                         // two-line uniform row so List can size without probing
                         .padding(.horizontal, 16).padding(.vertical, 8)
                         .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                     }.listStyle(.plain).scrollContentBackground(.hidden)
@@ -175,6 +197,22 @@ struct PromptsView: View {
                 return (Array(all.prefix(20_000)), pt)
             }.value
             rows = out.0; pat = out.1
+        }
+        // Debounce the search so each keystroke does not fan out to a full scan of 20k rows.
+        .task(id: query) {
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            if !Task.isCancelled { debounced = query }
+        }
+        // Filter + sort off the main thread when inputs change; body stays O(1).
+        .task(id: "\(rows.count)|\(sort)|\(debounced)") {
+            let src = rows, s = sort, q = debounced
+            let out = await Task.detached(priority: .userInitiated) { () -> [Row] in
+                var l = q.isEmpty ? src : src.filter { $0.p.text.localizedCaseInsensitiveContains(q) || $0.project.localizedCaseInsensitiveContains(q) }
+                if s == 1 { l.sort { $0.p.seconds > $1.p.seconds } }
+                if s == 2 { l.sort { $0.p.turns > $1.p.turns } }
+                return l
+            }.value
+            shown = out
         }
     }
 
