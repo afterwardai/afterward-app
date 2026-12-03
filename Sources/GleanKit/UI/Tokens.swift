@@ -14,6 +14,12 @@ enum AgentColor {
     static let grok = Color.dynamic(light: 0x111111, dark: 0xEDEDED)         // xAI black
     static let gemini = Color.dynamic(light: 0x4285F4, dark: 0x74A4FF)       // Google blue
     static let aider = Color.dynamic(light: 0x7F5BFF, dark: 0xA996FF)        // purple
+    static let copilot = Color.dynamic(light: 0x8957E5, dark: 0xB392F0)      // GitHub purple
+    static let deepseek = Color.dynamic(light: 0x4D6BFE, dark: 0x8AA3FF)     // DeepSeek blue
+    static let cline = Color.dynamic(light: 0xE8622E, dark: 0xFF9366)        // warm orange
+    static let omp = Color.dynamic(light: 0x2E7D6B, dark: 0x5CC2AC)          // teal green
+    static let factory = Color.dynamic(light: 0xC2571E, dark: 0xEE8B54)      // factory orange
+    static let crush = Color.dynamic(light: 0xEF5A8B, dark: 0xFF8FB0)        // Charm pink
     static let good = Color.dynamic(light: 0x0E8F72, dark: 0x3EE6BE)
     static func of(_ name: String) -> Color {
         switch name.lowercased() {
@@ -27,6 +33,12 @@ enum AgentColor {
         case "grok": grok
         case "gemini", "gemini cli": gemini
         case "aider": aider
+        case "copilot", "copilot cli": copilot
+        case "deepseek", "deepseek harness": deepseek
+        case "cline": cline
+        case "omp", "oh my pi": omp
+        case "factory", "factory droid": factory
+        case "crush": crush
         default: pi
         }
     }

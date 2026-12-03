@@ -146,6 +146,22 @@ enum Resume {
         case .aider:
             // Aider restores the chat automatically when launched in a folder that has .aider.chat.history.md.
             cmd = "aider"
+        case .copilot:
+            // Copilot CLI resumes by session id from the current folder's session state.
+            cmd = "copilot --resume \(shellQuote(s.sessionID))"
+        case .deepseek:
+            // DeepSeek Harness resumes a session by id; `dsh resume` reopens it in this folder.
+            cmd = "dsh resume \(shellQuote(s.sessionID))"
+        case .cline:
+            cmd = "cline --resume \(shellQuote(s.sessionID))"
+        case .omp:
+            // Oh My Pi keeps a prompt history per profile; launching it in the folder is the supported entry point.
+            cmd = "omp"
+        case .factory:
+            cmd = "droid exec --resume \(shellQuote(s.sessionID))"
+        case .crush:
+            // Crush keeps sessions inside each project's own .crush folder and resumes from there.
+            cmd = "crush --resume \(shellQuote(s.sessionID))"
         }
         let script = "#!/bin/zsh -l\ncd \(shellQuote(s.cwd)) && \(cmd)\n"
         let url = Persist.dir.appendingPathComponent("resume-\(s.sessionID.prefix(8)).command")

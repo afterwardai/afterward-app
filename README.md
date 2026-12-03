@@ -64,7 +64,7 @@ curl -fsSL https://getglean.io/install.sh | bash
 - **Cleanup.** Removes deprecated workspaces and rebuildable build folders (`target`, `node_modules`, and so on) as a background job queue.
   It saves unsaved work to a recovery vault first and never touches a folder an agent is using. Every cleanup is logged, and a contribution-style chart shows how often you cleaned up and how much you got back.
 - **Disk.** A whole-disk map that explains the biggest items in plain language, a drill-down analyzer, duplicate merging with APFS clones, and Docker or OrbStack prune.
-- **Agents and usage.** Running agents with live state ("needs you"), token and cost tracking for Claude, Codex and Pi, budgets, and a searchable session history.
+- **Agents and usage.** Running agents with live state ("needs you"), sessions and spend for Claude Code, Codex, Pi, Copilot CLI, DeepSeek Harness and Cline, sessions and activity for Oh My Pi, Factory Droid and Crush, detection for the rest, plus budgets and a searchable session history.
 - **Skills.** Every skill your agents can load, scanned for prompt injection, data exfiltration and risky scripts with [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector). Risky ones can be moved to a quarantine and restored later.
 - **System.** Health score, CPU, memory, swap, disk I/O, battery and network, sampled only while the page is open.
 - **Agent access.** A `glean` command for everything the app does, with an interactive terminal dashboard, and an MCP server so agents can check disk space and clean their own build folders.
@@ -76,6 +76,10 @@ curl -fsSL https://getglean.io/install.sh | bash
 | Claude Code, Codex | Worktrees, sessions and spend |
 | Conductor, Superset | Parallel workspaces and worktrees |
 | Pi | Sessions and spend |
+| Copilot CLI, DeepSeek Harness, Cline | Sessions and spend (cost is estimated from the model unless the agent recorded its own) |
+| Oh My Pi | Sessions and activity, plus spend where its usage ledger has rows (not every install writes one) |
+| Factory Droid, Crush | Sessions and activity, without spend (Droid records no tokens; Crush's session format is undocumented, so a session appears once one is recognised) |
+| Zed, OpenHands, Qwen Code, Kimi CLI, OpenClaw, Roo Code, Kilo Code, Continue | Disk use and running agents |
 | ZCode, Cursor, Goose, Gemini CLI, Aider, OpenCode | Disk use and running agents |
 
 Missing yours? [Request a tool](https://github.com/chungquantin/glean/issues/new?template=feature_request.yml).

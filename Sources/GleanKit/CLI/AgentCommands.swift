@@ -89,6 +89,12 @@ enum AgentCommands {
                 case .grok: cmd = "grok --resume \(q(s.sessionID))"
                 case .gemini: cmd = "gemini --resume"
                 case .aider: cmd = "aider"
+                case .copilot: cmd = "copilot --resume \(q(s.sessionID))"
+                case .deepseek: cmd = "dsh resume \(q(s.sessionID))"
+                case .cline: cmd = "cline --resume \(q(s.sessionID))"
+                case .omp: cmd = "omp"
+                case .factory: cmd = "droid exec --resume \(q(s.sessionID))"
+                case .crush: cmd = "crush --resume \(q(s.sessionID))"
                 }
                 let line = "cd \(q(s.cwd)) && \(cmd)"
                 guard a.flag("run") else { Out.line(line); return 0 }

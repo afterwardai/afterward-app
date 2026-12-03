@@ -4,14 +4,30 @@ import AppKit
 /// The real logos of the tools Glean works with. One-colour marks are tinted to match the surrounding text (light, dark and
 /// the selected sidebar row); full colour app icons are shown as they are. Anything without a logo falls back to an SF Symbol.
 enum ToolLogo {
-    private nonisolated(unsafe) static var cache: [String: (image: NSImage, template: Bool)] = [:]
+    /// A decoded mark: the image, and whether the app may tint it (a one-colour mark) rather than show it as drawn.
+    typealias Entry = (image: NSImage, template: Bool)
+    /// Every decoded logo, by id. Guarded by `lock`: `image(_:)` is called from SwiftUI view bodies, which can run on
+    /// more than one thread, and two unsynchronised writes to a Swift Dictionary corrupt its storage — that does not
+    /// fail gracefully, it raises `unrecognized selector sent to instance` from inside `Dictionary.setValue` and takes
+    /// the process down. A lock (not `@MainActor`) keeps the call site usable from wherever a view happens to render.
+    private static let lock = NSLock()
+    private nonisolated(unsafe) static var cache: [String: Entry] = [:]
 
-    static func image(_ id: String) -> (image: NSImage, template: Bool)? {
-        if let hit = cache[id] { return hit }
+    static func image(_ id: String) -> Entry? {
+        lock.lock()
+        if let hit = cache[id] { lock.unlock(); return hit }
+        lock.unlock()
+        // Decode outside the lock: base64 + image decoding is the expensive part and must not serialise other readers.
         guard let entry = ToolLogoData.all[id], let data = Data(base64Encoded: entry.png), let img = NSImage(data: data) else { return nil }
         img.isTemplate = entry.template
-        cache[id] = (img, entry.template)
-        return cache[id]
+        let value: Entry = (img, entry.template)
+        lock.lock()
+        // Re-check: a concurrent caller may have decoded the same id while this one was outside the lock. The stored
+        // image wins so every caller shares one instance (isTemplate is per-instance state the UI relies on).
+        if let existing = cache[id] { lock.unlock(); return existing }
+        cache[id] = value
+        lock.unlock()
+        return value
     }
 }
 
@@ -27,6 +43,49 @@ extension Source {
         case .pi: "pi"
         case .zcode: "zcode"
         case .dev: nil
+        }
+    }
+}
+
+extension AgentKind {
+    /// The logo id for this kind: the mark we would like to show, and `nil` when no mark is bundled.
+    ///
+    /// Several of these tools have no freely licensed logo (Charm's Crush, Factory Droid, Oh My Pi, Roo, Kilo, Continue
+    /// and OpenClaw are not in Simple Icons and their own icons are proprietary), so the row falls back to `symbol`
+    /// instead. Resolving against `ToolLogoData` here rather than at the call site keeps one rule in one place: a kind
+    /// either has a real mark or it does not, and the UI never asks for a logo that cannot be drawn.
+    var logoID: String? {
+        guard let wanted = wantedLogoID, ToolLogoData.all[wanted] != nil else { return nil }
+        return wanted
+    }
+
+    /// The id this kind's mark would have if one were bundled. Not for display: use `logoID`.
+    private var wantedLogoID: String? {
+        switch self {
+        case .claude: "claude"
+        case .codex: "codex"
+        case .gemini: "gemini"
+        case .aider: "aider"
+        case .cursor: "cursor"
+        case .opencode: "opencode"
+        case .pi: "pi"
+        case .zcode: "zcode"
+        case .goose: "goose"
+        case .copilot: "copilot"
+        case .deepseek: "deepseek"
+        case .cline: "cline"
+        case .omp: "omp"
+        case .factory: "factory"
+        case .crush: "crush"
+        case .openhands: "openhands"
+        case .zed: "zed"
+        case .qwen: "qwen"
+        case .kimi: "kimi"
+        case .openclaw: "openclaw"
+        case .roo: "roo"
+        case .kilo: "kilo"
+        case .continueAgent: "continue"
+        case .mcp: nil
         }
     }
 }
