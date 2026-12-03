@@ -5,7 +5,31 @@ enum AgentTool: String, CaseIterable, Codable {
     case claude = "Claude", codex = "Codex", pi = "Pi"
     case opencode = "OpenCode", goose = "Goose", cursor = "Cursor"
     case grok = "Grok", gemini = "Gemini", aider = "Aider"
-    var toolID: String { rawValue.lowercased() }
+    case copilot = "Copilot", deepseek = "DeepSeek", cline = "Cline"
+    case omp = "Oh My Pi", factory = "Factory Droid", crush = "Crush"
+
+    /// The `ToolCatalog` / `ToolSettings` id. Explicit rather than derived from `rawValue`: the display names are
+    /// chosen for the UI ("Oh My Pi") while the ids stay stable and match the catalog ("omp"). Deriving one from the
+    /// other is how a rename quietly disables an agent for everyone who already chose their tools.
+    var toolID: String {
+        switch self {
+        case .claude: "claude"
+        case .codex: "codex"
+        case .pi: "pi"
+        case .opencode: "opencode"
+        case .goose: "goose"
+        case .cursor: "cursor"
+        case .grok: "grok"
+        case .gemini: "gemini"
+        case .aider: "aider"
+        case .copilot: "copilot"
+        case .deepseek: "deepseek"
+        case .cline: "cline"
+        case .omp: "omp"
+        case .factory: "factory"
+        case .crush: "crush"
+        }
+    }
     static var enabled: [AgentTool] { allCases.filter { ToolSettings.enabled($0.toolID) } }
 }
 

@@ -6,22 +6,10 @@ import Foundation
 // one-file job later. They are intentionally NOT registered in `AgentAdapters.all` yet — registering an empty adapter
 // would add noise to `--tools` output and hide the fact that they're placeholders. When you implement one, move it to
 // its own `Usage<Name>.swift` file, add an `AgentTool` case + color, and register it in `AgentAdapters.all`.
-
-// Deepseek Harness — https://github.com/deepseek-ai/deepseek-harness
 //
-// Storage: `<DSH_SESSIONS_ROOT>/-<normalized-cwd>--/<encoded-session-id>/` with append-only JSONL event logs. Default
-// physical encoding is zstandard-compressed JSONL (`.jsonl.zst`) with a plain-JSONL fallback; the session subsystem
-// doc calls it "the single source of truth for an agent's whole interaction history."
-// What to read:
-//   - `session.jsonl[.zst]` → `SessionEvent` log; derive turns, token usage, and model id.
-//   - `metadata.json` → cwd, title, created-at.
-// Tokens + cost: per-event; sum per day. No provider cost field — estimate via `ModelPricing`.
-// Caveat: `.zst` decode needs libzstd (not in the stdlib). Either link zstd, or restrict to the plain JSONL case and
-// warn when a `.zst` is seen so the user knows to decode it first.
-enum DeepseekHarnessAdapter {
-    static let id = "deepseek-harness"
-    static let sessionsRoot = "\(home)/.ds-harness/sessions"      // confirm via DSH_SESSIONS_ROOT env var at parse time
-}
+// Implemented and moved out of here so far: DeepSeek Harness (`UsageDeepSeek.swift`) and Crush
+// (`UsageCrush.swift`). Their notes below were guesses about the on-disk format and were wrong in places; the
+// adapters are the record of what is actually there.
 
 // Qwen Code — https://github.com/QwenLM/qwen-code
 //
@@ -33,19 +21,6 @@ enum DeepseekHarnessAdapter {
 enum QwenCodeAdapter {
     static let id = "qwen"
     static let root = "\(home)/.qwen"
-}
-
-// Crush — https://crush.charm.land / https://github.com/charmbracelet/crush
-//
-// Storage: per-project SQLite under `<project>/.crush/`. A registry at `~/.local/share/crush/projects.json` lists
-// every project Crush knows about; iterating it is cheaper than walking the file system looking for `.crush` folders.
-// What to read:
-//   - `~/.local/share/crush/projects.json` → list of project data_dirs.
-//   - For each `<data_dir>/session.db`, run `SELECT id, title, cwd, created_at, updated_at, …` on the sessions table.
-// Tokens + cost: Crush persists LLM usage inline on message rows; sum per session.
-enum CrushAdapter {
-    static let id = "crush"
-    static let registryPath = "\(home)/.local/share/crush/projects.json"
 }
 
 // Mods — https://github.com/panjie/mods (also charm)

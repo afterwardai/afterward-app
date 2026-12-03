@@ -36,5 +36,11 @@ enum AgentAdapters {
         GrokAdapter.self,
         GeminiAdapter.self,
         AiderAdapter.self,
+        CopilotAdapter.self,
+        DeepSeekAdapter.self,
+        ClineAdapter.self,
+        OMPAdapter.self,
+        FactoryAdapter.self,
+        CrushAdapter.self,
     ]
 }

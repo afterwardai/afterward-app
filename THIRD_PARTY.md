@@ -14,10 +14,15 @@ These ship inside the app (`Contents/Resources/Fonts`) and are used on the websi
 
 ## Logos
 
-The logos of other tools (Claude, OpenAI, Gemini, Cursor, OpenCode, Pi, Git, Conductor, Superset, Goose, Aider and Z.ai) belong to their owners.
+The logos of other tools (Claude, OpenAI, Gemini, Cursor, OpenCode, Pi, Git, Conductor, Superset, Goose, Aider, Z.ai,
+GitHub Copilot, Cline, Zed, Qwen and Kimi) belong to their owners.
 They are used only to identify the tools Glean works with, and do not imply any endorsement.
-The one-colour marks come from [Simple Icons](https://simpleicons.org) (CC0 1.0); the others are the tools' own app icons.
+The one-colour marks (Claude, OpenAI, Gemini, Git, Cursor, OpenCode, Pi, Ollama, Grok, GitHub Copilot, Cline, Zed and
+Kimi) come from [Simple Icons](https://simpleicons.org) (CC0 1.0); the colour marks are Simple Icons' brand colours or
+the tools' own app icons.
 They are embedded from [`assets/tool-logos`](assets/tool-logos) by `scripts/gen-tool-logos.py`.
+Some tools Glean detects have no bundled logo and fall back to an SF Symbol: Oh My Pi, Factory Droid, Crush, OpenHands,
+OpenClaw, Roo Code, Kilo Code and Continue.
 
 ## Software it uses but does not include
 

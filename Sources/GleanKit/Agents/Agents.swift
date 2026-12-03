@@ -4,6 +4,11 @@ enum AgentKind: String, CaseIterable {
     case claude = "Claude Code", codex = "Codex", gemini = "Gemini CLI", aider = "Aider"
     case cursor = "Cursor Agent", opencode = "OpenCode", mcp = "MCP server"
     case pi = "Pi", zcode = "ZCode", goose = "Goose"
+    case copilot = "Copilot CLI", deepseek = "DeepSeek Harness", cline = "Cline"
+    case omp = "Oh My Pi", factory = "Factory Droid", crush = "Crush"
+    case openhands = "OpenHands", zed = "Zed", qwen = "Qwen Code"
+    case kimi = "Kimi CLI", openclaw = "OpenClaw", roo = "Roo Code"
+    case kilo = "Kilo Code", continueAgent = "Continue"
 
     /// Matches a ToolCatalog id; nil for MCP servers, which are never filtered out.
     var toolID: String? {
@@ -17,6 +22,20 @@ enum AgentKind: String, CaseIterable {
         case .pi: "pi"
         case .zcode: "zcode"
         case .goose: "goose"
+        case .copilot: "copilot"
+        case .deepseek: "deepseek"
+        case .cline: "cline"
+        case .omp: "omp"
+        case .factory: "factory"
+        case .crush: "crush"
+        case .openhands: "openhands"
+        case .zed: "zed"
+        case .qwen: "qwen"
+        case .kimi: "kimi"
+        case .openclaw: "openclaw"
+        case .roo: "roo"
+        case .kilo: "kilo"
+        case .continueAgent: "continue"
         case .mcp: nil
         }
     }
@@ -34,6 +53,7 @@ enum AgentKind: String, CaseIterable {
         case .pi: .indigo
         case .zcode: .cyan
         case .goose: .brown
+        case .copilot, .deepseek, .cline, .omp, .factory, .crush, .openhands, .zed, .qwen, .kimi, .openclaw, .roo, .kilo, .continueAgent: .secondary
         }
     }
 }
@@ -103,6 +123,21 @@ enum AgentScanner {
         if exe("pi") || c.contains("pi-coding-agent") { return .pi }
         if exe("goose") { return .goose }
         if exe("zcode") || c.contains("zcode-cli") || c.contains("/.zcode/runtime") { return .zcode }
+        // Newer agents. Order matters: a more specific match must come before a broader one ("cline" is not "cline-viewer").
+        if c.contains("github-copilot") || c.contains("/copilot") || c.contains("@github/copilot") { return .copilot }
+        if c.contains("deepseek-harness") || c.contains("@deepseek-ai/dsh") || c.contains("/dsh/") || exe("dsh") { return .deepseek }
+        if exe("cline") || c.contains("/.cline/") || c.contains("cline-cli") { return .cline }
+        if c.contains("factory-cli") || exe("droid") || c.contains("/.factory/") { return .factory }
+        if exe("omp") || c.contains("oh-my-pi") || c.contains("/.omp/") { return .omp }
+        if exe("crush") || c.contains("charmbracelet") { return .crush }
+        if exe("openhands") || c.contains("openhands-cli") { return .openhands }
+        if c.contains("zed-agent") || c.contains("/zed.app/contents/macos/zed") { return .zed }
+        if exe("qwen") || c.contains("qwen-code") { return .qwen }
+        if exe("kimi") || c.contains("kimi-cli") { return .kimi }
+        if exe("openclaw") || c.contains("openclaw-cli") { return .openclaw }
+        if exe("roo") || c.contains("roo-code") { return .roo }
+        if exe("kilo") || c.contains("kilo-code") { return .kilo }
+        if exe("continue") || c.contains("continue-cli") { return .continueAgent }
         if c.contains("mcp"), !c.contains(".app/") { return .mcp }
         return nil
     }
@@ -262,7 +297,7 @@ struct AgentsView: View {
     private func row(_ a: AgentProc) -> some View {
         let ws = store.workspace(for: a)
         return HStack(spacing: 12) {
-            ToolIcon(id: a.kind.toolID, fallback: a.kind.symbol, size: 18).foregroundStyle(Brand.mutedForeground)
+            ToolIcon(id: a.kind.logoID, fallback: a.kind.symbol, size: 18).foregroundStyle(Brand.mutedForeground)
                 .frame(width: 30, height: 30)
                 .background(Brand.muted, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
