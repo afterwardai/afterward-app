@@ -584,7 +584,7 @@ struct TraceDetailView: View {
     private func files(_ d: TraceDetail) -> some View {
         Page {
             Card(padding: 0) {
-                VStack(spacing: 0) {
+                LazyVStack(spacing: 0) {
                     HStack { Text("File"); Spacer(); Text("Edits").frame(width: 60, alignment: .trailing); Text("Added").frame(width: 70, alignment: .trailing); Text("Removed").frame(width: 70, alignment: .trailing) }
                         .font(.brand(11, .medium)).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.vertical, 8)
                     if d.files.isEmpty { Divider(); Text("No file was edited in this session.").font(.bCaption).foregroundStyle(.secondary).padding(20) }
@@ -607,7 +607,7 @@ struct TraceDetailView: View {
             KPIRow(items: [KPI(title: "Estimated cost", value: String(format: "$%.2f", d.cost), prior: "at list prices"), KPI(title: "Model calls", value: "\(d.modelCalls)"),
                            KPI(title: "Output tokens", value: tok(d.models.reduce(0) { $0 + $1.output })), KPI(title: "Cached input", value: tok(d.models.reduce(0) { $0 + $1.cacheRead }))])
             Card(padding: 0) {
-                VStack(spacing: 0) {
+                LazyVStack(spacing: 0) {
                     HStack(spacing: 12) { Text("Model").frame(maxWidth: .infinity, alignment: .leading); Text("Input").frame(width: 70, alignment: .trailing); Text("Output").frame(width: 70, alignment: .trailing)
                         Text("Cache read").frame(width: 84, alignment: .trailing); Text("Cache write").frame(width: 84, alignment: .trailing); Text("Cost").frame(width: 70, alignment: .trailing) }
                         .font(.brand(11, .medium)).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.vertical, 8)
@@ -621,7 +621,7 @@ struct TraceDetailView: View {
                 }
             }
             Card(padding: 0) {
-                VStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     CardTitle(title: "Cost by turn").padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
                     ForEach(d.turns) { t in
                         HStack(spacing: 12) {

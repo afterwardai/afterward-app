@@ -62,7 +62,9 @@ struct PaletteView: View {
             }.padding(16)
             Divider()
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                // Lazy so the command palette stays snappy when the index grows:
+                // only visible rows are instantiated as the user scrolls.
+                LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(list.enumerated()), id: \.element.id) { i, r in
                         if i == 0 || list[i - 1].group != r.group {
                             Text(r.group).font(.brand(11, .medium)).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 4)

@@ -278,7 +278,8 @@ struct AppRemoveSheet: View {
                 Text("Everything moves to the Trash. Put it back from History for 30 days.").font(.bCallout).foregroundStyle(.secondary)
             }
             ScrollView {
-                VStack(spacing: 0) {
+                // Lazy so a confirm with many paths or orphans stays snappy; the sheet caps at 260 px tall.
+                LazyVStack(spacing: 0) {
                     if removal.orphans.isEmpty {
                         ForEach(eff.paths.indices, id: \.self) { i in line(eff.paths[i].name, eff.paths[i].path, eff.paths[i].bytes) }
                     } else {

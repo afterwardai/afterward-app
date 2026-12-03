@@ -328,11 +328,16 @@ struct ActivityList: View {
             }.padding(14)
             Divider()
             if store.tasks.isEmpty && store.jobs.isEmpty { Text("Nothing is running.").font(.bCallout).foregroundStyle(.secondary).padding(14) }
-            BackgroundTaskList()
-            ForEach(store.jobs) { job in
-                JobRow(job: job)
-                if job.id != store.jobs.last?.id { Divider() }
-            }
+            // Scroll + lazy the list so the popover stays bounded and only visible rows are instantiated.
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    BackgroundTaskList()
+                    ForEach(store.jobs) { job in
+                        JobRow(job: job)
+                        if job.id != store.jobs.last?.id { Divider() }
+                    }
+                }
+            }.frame(maxHeight: 520)
         }.frame(width: 340)
     }
 }

@@ -40,7 +40,9 @@ extension Store {
 struct BackgroundTaskList: View {
     @Environment(Store.self) private var store
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // Lazy so a long history of background tasks does not instantiate every row at once
+        // when the popover opens.
+        LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(store.tasks) { t in TaskRow(task: t); Divider() }
         }
     }
