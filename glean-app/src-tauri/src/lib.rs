@@ -20,5 +20,5 @@ pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![today_summary, call])
         .run(tauri::generate_context!())
-        .expect("error while running Glean");
+        .expect("error while running Afterward");
 }

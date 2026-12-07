@@ -58,7 +58,7 @@ function Review({ sc, onReview, go }: { sc: Scan; onReview: (r: { entries: strin
   const count = picked.reduce((a, i) => a + entries(i).length, 0);
   const tierBytes = (t: Tier) => sc.items.filter((i) => i.tier === t).reduce((a, i) => a + i.bytes, 0);
   const basket = useMemo(() => ({ entries: picked.flatMap((i) => entries(i).map((e) => e.id)), buildOnly: [...buildOnly].filter((id) => picked.some((i) => entries(i).some((e) => e.id === id))) }), [picked, excluded, buildOnly]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!sc.items.length) return <Empty title="Nothing to clear">Glean looked in your repo folders, tool caches and agent data and found nothing worth clearing. Add more folders to look in under Settings.</Empty>;
+  if (!sc.items.length) return <Empty title="Nothing to clear">Afterward looked in your repo folders, tool caches and agent data and found nothing worth clearing. Add more folders to look in under Settings.</Empty>;
   return (
     <div className="split">
       <div className="stackcol">
@@ -217,7 +217,7 @@ function AgentData({ go, onReview, onChanged }: { go: Go; onReview: (r: { entrie
           </Card>
           <p className="faint note">Not listed on purpose: your Documents, Photos, iCloud Drive, Mail and system files. If an agent or dev tool did not make it, it is not ours to remove.</p>
           <Confirm open={!!plan} title={`Archive ${plan?.count} sessions?`} confirm={`Archive ${plan ? bytes(plan.bytes) : ""}`} onCancel={() => setPlan(null)} onConfirm={run}
-            body={plan && <>Sessions not touched for {plan.days} days, {bytes(plan.bytes)} in all, are packed into one compressed file in Glean's folder, then the originals are moved to the Trash from {plan.root}. They stop appearing in Traces until you unpack the archive from History.</>} />
+            body={plan && <>Sessions not touched for {plan.days} days, {bytes(plan.bytes)} in all, are packed into one compressed file in Afterward's folder, then the originals are moved to the Trash from {plan.root}. They stop appearing in Traces until you unpack the archive from History.</>} />
         </>;
       })(src.data)}
     </>
@@ -256,7 +256,7 @@ function HistoryPane({ h, reload }: { h: History | null; reload: () => void }) {
           <dl className="kv"><dt>Total</dt><dd>{bytes(sm.total_bytes)} in {sm.runs} cleanups</dd><dt>Longest streak</dt><dd>{sm.longest_streak} days</dd>{sm.best && <><dt>Best day</dt><dd>{bytes(sm.best.bytes)} on {sm.best.day}</dd></>}</dl></div>
       </Card>
     </div>
-    {h.archives.length > 0 && <Card><CardHead title="Archived transcripts" right="In Glean's folder" />
+    {h.archives.length > 0 && <Card><CardHead title="Archived transcripts" right="In Afterward's folder" />
       <Table rows={h.archives} rowKey={(a) => a.name} cols={[{ id: "n", label: "Archive", render: (a) => <b>{a.name}</b> }, { id: "b", label: "Size", align: "right", render: (a) => bytes(a.bytes) }, { id: "a", label: "", align: "right", render: (a) => <Btn disabled={busy !== null} onClick={() => unpack(a.name)}>{busy === "u" + a.name ? "Unpacking…" : "Unpack"}</Btn> }]} /></Card>}
     {h.recent.length > 0 && <Card><CardHead title="Recent cleanups" /><Table rows={h.recent} rowKey={(r) => r.date} cols={[{ id: "d", label: "When", render: (r) => ago(r.date) }, { id: "k", label: "What", render: (r) => <span>{r.kind}, {r.items} item{r.items === 1 ? "" : "s"}</span> }, { id: "b", label: "Freed", align: "right", render: (r) => <b>{bytes(r.bytes)}</b> }]} /></Card>}
   </>;

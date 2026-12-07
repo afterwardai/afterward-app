@@ -73,7 +73,7 @@ function GeneralTab({ p, set }: { p: Prefs; set: Set }) {
           <Select label="Menu bar text" disabled={!p.show_menu_bar} value={p.menu_bar_content} onChange={(v) => set({ menu_bar_content: v })} options={[["Safe to reclaim", "safe"], ["Today's spend", "spend"], ["Icon only", "icon"]]} />
         </Row>
         <Row title="Open at login" hint="Saved here; the app registers it with the system."><Switch on={p.launch_at_login} label="Open at login" onChange={(v) => set({ launch_at_login: v })} /></Row>
-        <Row title="Keep the Dock icon" hint={p.show_menu_bar ? "Off keeps Glean in the menu bar only." : "Needs the menu bar item, or there would be no way to open the app."}>
+        <Row title="Keep the Dock icon" hint={p.show_menu_bar ? "Off keeps Afterward in the menu bar only." : "Needs the menu bar item, or there would be no way to open the app."}>
           <Switch on={p.show_dock_icon} label="Keep the Dock icon" disabled={!p.show_menu_bar} onChange={(v) => set({ show_dock_icon: v })} /></Row>
       </Group>
       <Group footer="Reads agent logs and project folders on this Mac.">
@@ -108,7 +108,7 @@ function AgentsTab({ p, set, go }: { p: Prefs; set: Set; go: Go }) {
         <Row title="Agents tracked" hint={`${enabled}${total ? ` of ${total}` : ""} agents, and ${mine.length} project folder${mine.length === 1 ? "" : "s"}.`}><Btn onClick={() => go("agents", "tools")}>Choose…</Btn></Row>
         <Row title="Run setup again" hint="Look for agents and project folders from the start."><Btn onClick={() => { set({ onboarded: false }); window.dispatchEvent(new CustomEvent(RUN_SETUP_EVENT)); }}>Run setup</Btn></Row>
       </Group>
-      <Group footer="Glean looks in these folders for git projects, to find project skills and workspaces.">
+      <Group footer="Afterward looks in these folders for git projects, to find project skills and workspaces.">
         <Row title="Project folders" hint={mine.length ? undefined : "None yet. Add the folder where your projects live."} />
         {mine.map((r) => <Row key={r} title={r.replace(/^\/(Users|home)\/[^/]+/, "~")} hint={roots.find((x) => x.path === r) ? `${roots.find((x) => x.path === r)!.repos} repos` : undefined}><Btn onClick={() => save(mine.filter((x) => x !== r))} title={`Stop looking in ${r}`}>Remove</Btn></Row>)}
         {roots.filter((r) => !mine.includes(r.path)).map((r) => <Row key={r.path} title={r.path.replace(/^\/(Users|home)\/[^/]+/, "~")} hint={`${r.repos} repos found`}><Btn onClick={() => add(r.path)}>Add</Btn></Row>)}
@@ -198,18 +198,18 @@ function PrivacyTab() {
   const tilde = (s: string) => s.replace(/^\/(Users|home)\/[^/]+/, "~");
   return (
     <>
-      <Group footer="Glean reads logs on this Mac and never sends them anywhere.">
+      <Group footer="Afterward reads logs on this Mac and never sends them anywhere.">
         <Row title="What it reads" hint="Session logs, agent settings and skills folders, git state in your project folders, and the sizes of folders agents and dev tools make." />
         {info?.reads.map((r) => <Row key={r.path} title={r.label} hint={<span className="mono">{tilde(r.path)}</span>}>{r.exists ? <Btn onClick={() => show(r.path)}>Show</Btn> : <Tag>Not on this Mac</Tag>}</Row>)}
         <Row title="What it never touches" hint="Your Documents, Photos, iCloud Drive and Mail; uncommitted changes; unpushed commits; or a folder an agent has open." />
         <Row title="Skill scans" hint="Scans are static and run on this Mac. Nothing in a skill is sent to a language model. SkillSpector's dependency check asks api.osv.dev about the package names and versions a skill lists." />
       </Group>
       <Group>
-        <Row title="Glean's own data" hint={info ? <><span className="mono">{tilde(info.dir)}</span> · {bytes(info.bytes)}</> : "…"}>{info && <Btn onClick={() => show(info.dir)}>Show</Btn>}</Row>
+        <Row title="Afterward's own data" hint={info ? <><span className="mono">{tilde(info.dir)}</span> · {bytes(info.bytes)}</> : "…"}>{info && <Btn onClick={() => show(info.dir)}>Show</Btn>}</Row>
         <Row title="Removed skills" hint={info ? <span className="mono">{tilde(info.quarantine)}</span> : "…"} />
         <Row title="Reset preferences" hint="Puts every setting back to its default. Your agents, folders and removed skills are not touched."><Btn danger onClick={() => setReset(true)}>Reset…</Btn></Row>
       </Group>
-      <Confirm open={reset} title="Reset preferences?" confirm="Reset" body="Appearance, notifications, limits and the other settings go back to their defaults. This cannot be undone, but nothing on disk outside Glean's settings changes."
+      <Confirm open={reset} title="Reset preferences?" confirm="Reset" body="Appearance, notifications, limits and the other settings go back to their defaults. This cannot be undone, but nothing on disk outside Afterward's settings changes."
         onCancel={() => setReset(false)} onConfirm={async () => { await call("settings", "reset", undefined, () => ({})); setReset(false); window.location.reload(); }} />
     </>
   );

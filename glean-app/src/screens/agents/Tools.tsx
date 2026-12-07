@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ToolLogo } from "../../brand";
 import { Bar, Btn, Card, CardHead, Confirm, Drawer, Page, Seg, StatStrip, Table, Tag, useLoad, type Col } from "../../kit";
 import { call } from "../../api";
 import { bytes } from "../../format";
@@ -55,7 +56,7 @@ function Fleet({ rows, procs, pick, setPick, go, reload, onStop, err }: { rows: 
     reload();
   };
   const cols: Col<ToolRow>[] = [
-    { id: "name", label: "Agent", sort: (a, b) => a.name.localeCompare(b.name), render: (r) => <div className="ag-name"><b>{r.name}</b><small>{r.blurb}</small></div> },
+    { id: "name", label: "Agent", sort: (a, b) => a.name.localeCompare(b.name), render: (r) => <div className="with-logo"><ToolLogo id={r.id} name={r.name} size={24} /><div className="ag-name"><b>{r.name}</b><small>{r.blurb}</small></div></div> },
     { id: "state", label: "State", render: (r) => r.running > 0 ? <Tag tone="blue">Active</Tag> : <Tag>Idle</Tag> },
     { id: "ver", label: "Version", render: (r) => <span className="mono">{r.version ?? "—"}</span> },
     { id: "run", label: "Running", align: "right", sort: (a, b) => a.running - b.running, render: (r) => num(r.running) },
@@ -146,6 +147,7 @@ function Detect({ d, onSaved, onAgain }: { d: Detection[]; onSaved: () => void; 
   const item = (x: Detection) => (
     <label className="ag-pick" key={x.id}>
       <input type="checkbox" checked={!!on[x.id]} onChange={(e) => { setOn({ ...on, [x.id]: e.target.checked }); setSaved(false); }} />
+      <ToolLogo id={x.id} name={x.name} size={28} />
       <span className="grow"><b>{x.name}</b> {x.found ? <Tag tone="green">Detected</Tag> : <Tag>Not found</Tag>}
         <small>{x.blurb}</small>{x.found && x.evidence && <small className="faint">{x.evidence}{x.version ? ` · ${x.version}` : ""}</small>}
         <span className="ag-caps">{x.capabilities.map((c) => <Tag key={c}>{c}</Tag>)}</span>

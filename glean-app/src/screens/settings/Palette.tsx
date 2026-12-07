@@ -34,7 +34,7 @@ export default function Palette({ open, onClose, go }: { open: boolean; onClose:
       { id: "act-detect", group: "Actions", title: "Look for agents again", subtitle: "Agents", kind: "Action", run: () => { call("agents", "tools", { refresh: true }, () => ({})); go("agents", "tools"); } },
       look("light", "Use the light look"), look("dark", "Use the dark look"), look("system", "Match my Mac's look"),
       { id: "act-setup", group: "Actions", title: "Run setup again", subtitle: "Look for agents and project folders from the start", kind: "Action", run: () => window.dispatchEvent(new CustomEvent(RUN_SETUP_EVENT)) },
-      { id: "act-data", group: "Actions", title: "Show Glean's data folder", subtitle: "Settings, Privacy and data", kind: "Action", run: async () => { const r = await call<{ dir: string }>("settings", "data_info", undefined, () => ({ dir: "" })); if (r.data.dir) call("settings", "reveal", { path: r.data.dir }, () => ({})); } },
+      { id: "act-data", group: "Actions", title: "Show Afterward's data folder", subtitle: "Settings, Privacy and data", kind: "Action", run: async () => { const r = await call<{ dir: string }>("settings", "data_info", undefined, () => ({ dir: "" })); if (r.data.dir) call("settings", "reveal", { path: r.data.dir }, () => ({})); } },
     ];
   }, [go]);
 

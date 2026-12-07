@@ -84,7 +84,7 @@ export function ActionUI({ a, title, confirm, trash = true, extra }: { a: Action
   return <>
     <Confirm open={!!out && out.items.length > 0} title={out ? title(out) : ""} confirm={out ? confirm(out) : ""} onConfirm={a.run} onCancel={a.cancel}
       body={out && <>
-        <p>{!trash ? "Glean runs exactly these commands." : out.items.some((i) => i.command) ? "Files move to the Trash, so you can put them back from there. Lines that show a command run exactly that command." : "Everything moves to the Trash, so you can put it back from there. Space returns when the Trash is emptied."}</p>
+        <p>{!trash ? "Afterward runs exactly these commands." : out.items.some((i) => i.command) ? "Files move to the Trash, so you can put them back from there. Lines that show a command run exactly that command." : "Everything moves to the Trash, so you can put it back from there. Space returns when the Trash is emptied."}</p>
         {a.plan?.sample && <p className="lib-note">Sample data: confirming here removes nothing.</p>}
         {extra}
         <OutcomeList out={out} />

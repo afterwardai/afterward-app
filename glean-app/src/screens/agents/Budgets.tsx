@@ -35,7 +35,7 @@ function Body({ d, reload }: { d: BudgetsPage; reload: () => void }) {
             </div>);
         })}
       </Card>
-      <p className="dim">{d.note} Glean shows a bar turning amber at 80% and red at the limit, here, on Today and in Cost. Estimated at public API list prices, from your session logs. 0 turns a limit off.</p>
+      <p className="dim">{d.note} Afterward shows a bar turning amber at 80% and red at the limit, here, on Today and in Cost. Estimated at public API list prices, from your session logs. 0 turns a limit off.</p>
     </>
   );
 }

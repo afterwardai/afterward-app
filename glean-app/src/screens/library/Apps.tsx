@@ -54,7 +54,7 @@ function Body({ d, reload }: { d: AppsScan; reload: () => void }) {
   const cur = d.apps.find((a) => a.path === open) ?? null;
   const picked = d.apps.filter((a) => checked.has(a.path));
 
-  if (!d.supported) return <Empty title="Apps are listed on macOS only">Glean reads the Applications folders and your Library folder to find what each app leaves behind. Use Files and Models on this system.</Empty>;
+  if (!d.supported) return <Empty title="Apps are listed on macOS only">Afterward reads the Applications folders and your Library folder to find what each app leaves behind. Use Files and Models on this system.</Empty>;
 
   const removeApps = (apps: App[], bundle: boolean) => act.review({
     apps: apps.map((a) => ({ path: a.path, include_bundle: bundle, leftovers: a.leftovers.filter((l) => !skipped.has(l.path)).map((l) => l.path) })),
@@ -107,7 +107,7 @@ function OrphanList({ orphans, pick, set }: { orphans: Orphan[]; pick: Set<strin
 }
 
 function note(a: App): string {
-  if (!a.removable) return "macOS includes this app, so Glean leaves it alone.";
+  if (!a.removable) return "macOS includes this app, so Afterward leaves it alone.";
   if (a.running) return `${a.name} is open. Quit it before you remove the app itself.`;
   if (a.source === "App Store") return "Safe to remove. Download it again from the App Store whenever you like.";
   if (a.source === "Homebrew") return `Safe to remove. Reinstall it with brew install --cask ${a.cask}.`;

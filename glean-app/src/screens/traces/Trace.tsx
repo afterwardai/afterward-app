@@ -151,7 +151,7 @@ function Highlights({ d, onPick }: { d: Detail; onPick: (id: string) => void }) 
           <KV k="Cost" v={d.usual_cost > 0 ? `${(b.cost / d.usual_cost).toFixed(1)}× a typical session` : "–"} warn={d.usual_cost > 0 && b.cost > d.usual_cost * 2} />
           {f.context.length > 1 && <><b className="tr-sub">Context size over the session</b><Spark values={f.context} color="var(--ink-spark)" /></>}
           {f.loops[0] && <p className="tr-loop"><b>{f.loops[0].what}</b><small className="mono">{f.loops[0].detail}</small></p>}
-          <p className="faint tr-small">A written summary needs a language model. Glean does not send your sessions to one, so this page shows only what the log records.</p>
+          <p className="faint tr-small">A written summary needs a language model. Afterward does not send your sessions to one, so this page shows only what the log records.</p>
         </Card>
       </div>
     </div>

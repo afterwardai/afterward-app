@@ -113,7 +113,7 @@ function Dups() {
           <span className="grow"><b>{x.name}</b><small className="mono dim">{x.folder}</small></span>
           {keeper(g) === x.path ? <Tag tone="green">Keep</Tag> : <Tag>Move to Trash</Tag>}<span className="dim num">{since(x.modified, "")}</span></li>)}</ul>
       </Card>)}
-      <div className="lib-sel"><span className="dim">Glean never removes the last copy: the copy marked Keep stays, and each file is compared again before it moves.</span>
+      <div className="lib-sel"><span className="dim">Afterward never removes the last copy: the copy marked Keep stays, and each file is compared again before it moves.</span>
         <Btn primary disabled={act.busy} onClick={() => act.review({ groups: plan })}>Review {plural(d.duplicate_files, "duplicate")} · {bytes(total)}</Btn></div>
     </>}
     <ActionUI a={act} title={(o) => `Move ${plural(o.items.length, "duplicate")} to the Trash?`} confirm={(o) => `Move ${bytes(o.bytes)} to the Trash`} />

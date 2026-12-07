@@ -105,7 +105,7 @@ export const sampleHooks = (): HooksPage => ({
 export const sampleBudgets = (): BudgetsPage => ({
   limits: { daily: 20, weekly: 100 }, agents: [{ id: "claude", name: "Claude Code", limit: 25 }, { id: "codex", name: "Codex", limit: null }, { id: "pi", name: "Pi", limit: null }],
   spend: { available: false, today: null, week: null, by_agent: {} }, caps: { daily: 1000, weekly: 5000, agent: 1000 },
-  note: "Budgets are a warning, not a block: Glean never pauses or stops an agent.",
+  note: "Budgets are a warning, not a block: Afterward never pauses or stops an agent.",
 });
 
 export const loadTools = (refresh = false) => call<ToolsPage>("agents", "tools", { refresh }, sampleTools);

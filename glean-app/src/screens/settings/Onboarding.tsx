@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Btn, Tag } from "../../kit";
+import { Mark, ToolLogo } from "../../brand";
 import { call } from "../../api";
 import { sampleRoots, type Root } from "./data";
 import { sampleTools, type Detection, type ToolsPage } from "../agents/data";
@@ -46,12 +47,14 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
   const row = (t: Detection) => (
     <label className="ob-tool" key={t.id}>
       <input type="checkbox" checked={!!on[t.id]} onChange={(e) => setOn({ ...on, [t.id]: e.target.checked })} />
+      <ToolLogo id={t.id} name={t.name} size={28} />
       <span className="grow"><b>{t.name}</b><small>{t.found ? (t.evidence + (t.version ? ` · ${t.version}` : "")) : "Not found"}</small></span>
       {t.found ? <Tag tone="green">Detected</Tag> : <Tag>Not found</Tag>}
     </label>);
 
   return (
-    <div className="ob" role="dialog" aria-modal="true" aria-label="Set up Glean">
+    <div className="ob" role="dialog" aria-modal="true" aria-label="Set up Afterward">
+      <div className="sb-brand ob-brand"><Mark size={32} />Afterward</div>
       <div className="ob-card card">
         <div className="ob-dots" role="img" aria-label={`Step ${step + 1} of 3`}>{[0, 1, 2].map((i) => <i key={i} className={i === step ? "on" : ""} />)}</div>
         {step === 0 && <>
@@ -70,7 +73,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
           </div>
           {roots.length > 0 && <div className="ob-list"><b>Project folders</b>
             {roots.map((r) => <label className="ob-tool" key={r.path}><input type="checkbox" checked={!!rootOn[r.path]} onChange={(e) => setRootOn({ ...rootOn, [r.path]: e.target.checked })} />
-              <span className="grow"><b>{r.path.replace(/^\/(Users|home)\/[^/]+/, "~")}</b><small>{r.repos} repos</small></span></label>)}</div>}
+              <span className="grow"><b>{r.path.replace(/^\/(Users|home)\/[^/]+/, "~")}</b><small>{r.repos} {r.repos === 1 ? "repo" : "repos"}</small></span></label>)}</div>}
           <p className="dim ob-never"><b>We never touch</b> uncommitted changes, unpushed commits, or a folder an agent has open.</p>
           {err && <div className="sample" role="alert">{err}</div>}
           <div className="ob-act"><Btn onClick={() => setStep(0)}>Back</Btn><Btn primary disabled={busy || !tools} onClick={finish}>{busy ? "Saving…" : "Finish setup"}</Btn></div>
@@ -78,8 +81,8 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
         {step === 2 && <>
           <h1 className="lead">You're set</h1>
           <p className="dim">Tracking {chosen.length} agent{chosen.length === 1 ? "" : "s"} and {folders.length} project folder{folders.length === 1 ? "" : "s"}. Change either any time in Settings.</p>
-          <ul className="ob-points"><li><b>Nothing is removed without you</b><span className="dim">Cleanup lists what is safe to clear, and you decide.</span></li><li><b>Everything stays on this Mac</b><span className="dim">Glean reads your logs here and never sends them anywhere.</span></li></ul>
-          <div className="ob-act"><Btn primary onClick={onDone}>Open Glean</Btn></div>
+          <ul className="ob-points"><li><b>Nothing is removed without you</b><span className="dim">Cleanup lists what is safe to clear, and you decide.</span></li><li><b>Everything stays on this Mac</b><span className="dim">Afterward reads your logs here and never sends them anywhere.</span></li></ul>
+          <div className="ob-act"><Btn primary onClick={onDone}>Open Afterward</Btn></div>
         </>}
       </div>
     </div>

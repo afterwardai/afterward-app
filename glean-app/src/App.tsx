@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { call } from "./api";
+import { Mark } from "./brand";
 import Onboarding from "./screens/settings/Onboarding";
 import Palette, { usePaletteShortcut } from "./screens/settings/Palette";
 import { Today } from "./screens/Today";
@@ -31,6 +32,7 @@ export function App() {
       <Palette open={palette} onClose={() => setPalette(false)} go={(a, p) => { setPalette(false); go(a, p); }} />
       {onboard && <Onboarding onDone={() => setOnboard(false)} />}
       <aside className="sb" data-tauri-drag-region>
+        <div className="sb-brand" data-tauri-drag-region><Mark size={22} />Afterward</div>
         <div className="sb-pick"><i />All agents<span>⇅</span></div>
         <nav aria-label="Areas">
           {AREAS.map((a) => (

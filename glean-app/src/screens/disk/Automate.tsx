@@ -129,7 +129,7 @@ function Snapshots() {
   return (
     <Card>
       <CardHead title="Saved snapshots" right="Kept 30 days by default" />
-      <p className="dim pad-x">Before a workspace with unsaved work is removed, Glean saves its unpushed commits, uncommitted changes and untracked files here. Restore recreates the folder.</p>
+      <p className="dim pad-x">Before a workspace with unsaved work is removed, Afterward saves its unpushed commits, uncommitted changes and untracked files here. Restore recreates the folder.</p>
       {msg && <Notice tone="ok">{msg}</Notice>}{error && <Notice tone="warn">{error}</Notice>}
       <Table rows={v.data ?? []} rowKey={(i) => i.id} empty="Nothing saved. Snapshots appear here after you remove a workspace that had unsaved work."
         cols={[
@@ -138,7 +138,7 @@ function Snapshots() {
           { id: "b", label: "Size", align: "right", render: (i) => <span>{bytes(i.bytes)}<br /><small className="faint">{ago(i.date)}</small></span> },
           { id: "a", label: "", align: "right", render: (i) => <span className="chips"><Btn primary disabled={busy !== null} onClick={() => restore(i)}>{busy === "r" + i.id ? "Restoring…" : "Restore"}</Btn><Btn disabled={busy !== null} onClick={() => setDel(i)}>Delete</Btn></span> },
         ]} />
-      <Confirm open={!!del} title="Delete this snapshot?" confirm="Move to the Trash" onCancel={() => setDel(null)} onConfirm={() => del && remove(del)} body={`The snapshot of ${del?.name} moves to the Trash. You will not be able to recreate that workspace from Glean afterwards.`} />
+      <Confirm open={!!del} title="Delete this snapshot?" confirm="Move to the Trash" onCancel={() => setDel(null)} onConfirm={() => del && remove(del)} body={`The snapshot of ${del?.name} moves to the Trash. You will not be able to recreate that workspace from Afterward afterwards.`} />
     </Card>
   );
 }

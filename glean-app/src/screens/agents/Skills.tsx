@@ -99,7 +99,7 @@ function Body({ d, reload }: { d: SkillsPage; reload: () => void }) {
       {!d.scanner.installed && (
         <Card pad>
           <b>SkillSpector is not installed</b>
-          <p className="dim">Until it is, skills are checked with a smaller built-in quick check that looks for risky commands, secrets access and hidden text. SkillSpector is NVIDIA's open-source scanner; it runs on this Mac and sends nothing from a skill to a language model. Glean does not bundle it.</p>
+          <p className="dim">Until it is, skills are checked with a smaller built-in quick check that looks for risky commands, secrets access and hidden text. SkillSpector is NVIDIA's open-source scanner; it runs on this Mac and sends nothing from a skill to a language model. Afterward does not bundle it.</p>
           <div className="acts"><Btn primary onClick={askInstall}>Install SkillSpector…</Btn><a className="dim" href={d.scanner.project_url} target="_blank" rel="noreferrer">About SkillSpector</a></div>
         </Card>)}
       <div className="ag-controls">
