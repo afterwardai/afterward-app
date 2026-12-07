@@ -1,0 +1,127 @@
+// Realistic sample data so `pnpm dev` in a plain browser shows every Traces screen. Deterministic, no randomness.
+import type { ChartDay, Detail, History, HistoryArgs, Live, LiveAgent, LogLine, Logs, Note, PromptRow, Prompts, SessionRow, Span, Stats, Turn } from "./types";
+
+const r = (i: number, k: number) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+const TITLES = ["Add retry with backoff to the billing webhook handler", "Add a CSV export to the orders table. Reuse the existing Table component.", "Make search faster",
+  "Index orders by customer and status. The slow query is in src/api/orders.rs.", "Fix the flaky CI on Windows", "Rename the scratch workspace and update the README links",
+  "Upgrade dependencies, then run cargo test and fix any type errors", "Write release notes for 0.2.2 from the merged PRs", "Refactor billing webhooks for idempotency",
+  "Fix pagination when the cursor is empty in src/api/list.rs", "Add tests for the retry policy", "Migrate the queue to durable storage"];
+const PROJECTS = ["api-server", "web-app", "mobile-app", "docs-site"];
+const AGENTS = ["Claude", "Codex", "Pi"];
+const none: Note = { starred: false, verdict: 0, tags: [], text: "" };
+const iso = (msAgo: number) => new Date(Date.now() - msAgo).toISOString();
+
+const rowAt = (i: number): SessionRow => {
+  const agent = i % 7 === 3 ? "Codex" : i % 11 === 5 ? "Pi" : "Claude";
+  const hoursAgo = i * 7 + r(i, 1) * 4, mins = 8 + r(i, 2) * 90, cost = 0.2 + r(i, 3) * 6;
+  const claude = agent === "Claude", calls = 12 + Math.floor(r(i, 4) * 90);
+  const project = PROJECTS[i % 4];
+  return {
+    id: `/Users/you/.claude/projects/-Users-you-${project}/sample-${i}.jsonl`, session_id: `sample-${i}`, agent, title: TITLES[i % TITLES.length], cwd: `/Users/you/Developer/${project}`, project,
+    branch: `claude/task-${i}`, first: iso(hoursAgo * 3_600_000 + mins * 60_000), last: iso(hoursAgo * 3_600_000), cost, tokens: Math.floor(cost * 600_000), bytes: Math.floor(200_000 + r(i, 5) * 9_000_000),
+    folder_exists: i % 9 !== 8, resumable: i % 9 !== 8, outcome: hoursAgo < 0.25 ? { label: "Running", tone: "blue" } : { label: "Finished", tone: "gray" },
+    note: i === 1 ? { ...none, starred: true } : i === 4 ? { ...none, verdict: 1, tags: ["good prompt"] } : none,
+    trace: claude ? { prompts: 2 + (i % 5), tool_calls: calls, tool_errors: r(i, 6) > 0.7 ? 1 + (i % 4) : 0, edits: 3 + (i % 12), files: 2 + (i % 6), peak_context: 40_000 + Math.floor(r(i, 7) * 160_000), loops: i % 9 === 0 ? 1 : 0, compactions: r(i, 8) > 0.8 ? 1 : 0,
+      active_seconds: mins * 38, wait_seconds: mins * 14, last_text: "Done. The retry policy is in place with exponential backoff capped at 30 seconds, and the tests pass.", loop_note: i % 9 === 0 ? "Re-ran the same failing command 5 times: cargo test billing::retry_exhausts_after_five" : null,
+      top_files: [["src/billing/retry.rs", 3 + (i % 4)], ["tests/retry_test.rs", 2], ["src/api/orders.rs", 1]] } : null,
+  };
+};
+
+export const SAMPLE_ROWS: SessionRow[] = Array.from({ length: 40 }, (_, i) => rowAt(i));
+
+function chart(): ChartDay[] {
+  return Array.from({ length: 60 }, (_, d) => {
+    const day = new Date(Date.now() - (59 - d) * 86_400_000).toISOString();
+    const weekend = [0, 6].includes(new Date(day).getDay());
+    return { day, counts: [weekend ? Math.floor(r(d, 1) * 3) : 2 + Math.floor(r(d, 1) * 9), Math.floor(r(d, 2) * 3), r(d, 3) > 0.8 ? 1 : 0] };
+  });
+}
+
+function stats(period: number): Stats {
+  const n = period === 1 ? 24 : Math.max(period, 2);
+  const s = (k: number, scale: number) => Array.from({ length: n }, (_, i) => Math.round(scale * (0.3 + r(i, k)) * 100) / 100);
+  const sessions = s(1, 5);
+  return { period, hourly: period === 1, tokens: 31_000_000 * (period / 7), input: 80_000, output: 410_000, cache_read: 29_000_000, cache_write: 900_000, cost: 118.4 * (period / 7), sessions: Math.round(sessions.reduce((a, b) => a + b, 0)),
+    active_seconds: 41_000 * (period / 7), tool_calls: 2140, tool_errors: 38, edits: 312, loops: 3, avg_cost: 3.4, fail_rate: 0.018,
+    series: { tokens: s(2, 4_000_000), cost: s(3, 16), sessions, active: s(4, 6000), tool_calls: s(5, 300), errors: s(6, 6) } };
+}
+
+export function sampleHistory(a: HistoryArgs): History {
+  const q = a.query.toLowerCase();
+  const all = SAMPLE_ROWS.filter((x) => (!a.agent || x.agent === a.agent) && (!q || x.title.toLowerCase().includes(q) || x.project.toLowerCase().includes(q))
+    && (a.mark === "any" || !a.mark || (a.mark === "starred" ? x.note.starred : a.mark === "good" ? x.note.verdict === 1 : a.mark === "bad" ? x.note.verdict === -1 : x.note.tags.length > 0))
+    && (!a.folder_deleted || !x.folder_exists));
+  const rows = all.slice(0, a.limit);
+  return { total: SAMPLE_ROWS.length, shown: all.length, bytes: all.reduce((s, x) => s + x.bytes, 0), has_more: rows.length < all.length, agents: AGENTS, chart: chart(), rows, stats: stats(a.period), tags: ["good prompt", "slow"] };
+}
+
+const SPAN_KINDS: [string, string, string, string][] = [
+  ["Read", "Read webhook.rs", "src/billing/webhook.rs", "pub fn handle(event: Event) -> Result<()> {\n    // ...\n}"],
+  ["Grep", "Grep retry", "pattern: retry", "src/billing/retry.rs:12: fn retry_with_backoff"],
+  ["Edit", "Edit retry.rs", "src/billing/retry.rs\n\n− let delay = 100;\n\n+ let delay = base.saturating_mul(2u32.pow(attempt)).min(MAX_DELAY);", "The file src/billing/retry.rs has been updated."],
+  ["Bash", "cargo test", "cargo test --all", "running 14 tests\ntest billing::retry_backs_off ... ok\ntest billing::retry_exhausts_after_five ... FAILED\n\nfailures:\n    billing::retry_exhausts_after_five\n\nleft: 6, right: 5"],
+  ["mcp__github__get_pull_request", "github get_pull_request", "{\n  \"number\": 4499,\n  \"owner\": \"acme\"\n}", "{\n  \"state\": \"open\",\n  \"checks\": \"passing\"\n}"],
+];
+
+export function sampleDetail(file: string): Detail {
+  const row = SAMPLE_ROWS.find((x) => x.id === file) ?? SAMPLE_ROWS[0];
+  let id = 0, offset = 0;
+  const turns: Turn[] = ["Add retry with backoff to the billing webhook handler", "That failed, try the other approach", "Looks good, open a PR"].map((prompt, t) => {
+    const seconds = 90 + t * 160 + r(t, 9) * 200;
+    const spans: Span[] = Array.from({ length: 5 + t * 2 }, (_, k) => {
+      const [name, title, input, output] = SPAN_KINDS[(k + t) % SPAN_KINDS.length];
+      const failed = name === "Bash" && (k + t) % 3 === 0;
+      return { id: ++id, turn: t, name, title, input, output, at: iso(3_600_000 - (offset + k * 20) * 1000), ms: 400 + r(id, 1) * (name === "Bash" ? 38_000 : 4000), offset: offset + (k / 8) * seconds, failed, denied: false };
+    });
+    const turn: Turn = { id: t, at: iso(3_600_000 - offset * 1000), prompt, reply: t === 2 ? "Opened PR #4521. Checks are running." : "The retry policy is in place. One test failed: retry_exhausts_after_five expected 5 attempts and got 6. I will fix the counter.",
+      seconds, offset, cost: 0.4 + r(t, 3) * 1.2, replies: 4 + t * 3, out_tokens: 4000 + t * 3200, in_tokens: 400_000 + t * 300_000, peak_context: 60_000 + t * 40_000, rss_peak: t === 0 ? null : 310e6 + t * 40e6, spans };
+    offset += seconds;
+    return turn;
+  });
+  return {
+    file, agent: row.agent, readable: row.agent === "Claude", title: row.title, project: row.project, cwd: row.cwd, branch: row.branch, first: row.first, last: row.last, folder_exists: row.folder_exists, cost: row.cost, usual_cost: 1.9, tokens: row.tokens, outcome: row.outcome,
+    facts: { last_text: "Opened PR #4521. Checks are running.", wait_seconds: 640, peak_context: 168_000, compactions: 1, loops: [{ what: "Re-ran the same failing command 4 times", detail: "cargo test billing::retry_exhausts_after_five", count: 4 }], context: Array.from({ length: 30 }, (_, i) => 14_000 + i * 5200), model_switches: 0, cache_hit_rate: 0.93 },
+    detail: { turns, files: [{ path: "src/billing/retry.rs", edits: 3, added: 42, removed: 8 }, { path: "tests/retry_test.rs", edits: 2, added: 28, removed: 0 }], models: [{ model: "claude-sonnet-5-5", input: 40_000, output: 18_000, cache_read: 2_900_000, cache_write: 120_000, cost: row.cost }],
+      seconds: offset, cost: turns.reduce((s, t) => s + t.cost, 0), tool_calls: id, failed: turns.reduce((s, t) => s + t.spans.filter((x) => x.failed).length, 0), model_calls: turns.reduce((s, t) => s + t.replies, 0) },
+    note: row.note,
+  };
+}
+
+export function samplePrompts(query: string, sort: string): Prompts {
+  const rows: PromptRow[] = Array.from({ length: 60 }, (_, i) => {
+    const text = i % 4 === 0 ? TITLES[i % TITLES.length] : ["Run the tests again", "Use the existing helper in src/util.rs", "That failed, try the other approach", "Looks good, open a PR"][i % 4];
+    return { id: `p${i}`, file: SAMPLE_ROWS[i % 40].id, index: i % 4, text, project: PROJECTS[i % 4], session: TITLES[i % TITLES.length], at: iso(i * 5_400_000), words: text.split(" ").length, turns: 2 + Math.floor(r(i, 1) * 24), seconds: 30 + r(i, 2) * 1200,
+      wait_before: r(i, 3) * 600, out_tokens: Math.floor(1000 + r(i, 4) * 30_000), in_tokens: Math.floor(200_000 + r(i, 5) * 4_000_000), peak_context: Math.floor(40_000 + r(i, 6) * 150_000), cost: r(i, 7) * 4 };
+  });
+  const q = query.toLowerCase();
+  const list = rows.filter((x) => !q || x.text.toLowerCase().includes(q) || x.project.includes(q));
+  if (sort === "longest") list.sort((a, b) => b.seconds - a.seconds); else if (sort === "replies") list.sort((a, b) => b.turns - a.turns);
+  else if (sort === "tokens") list.sort((a, b) => b.out_tokens + b.in_tokens - a.out_tokens - a.in_tokens); else if (sort === "cost") list.sort((a, b) => b.cost - a.cost);
+  return { total: rows.length, shown: list.length, days: 30, total_cost: rows.reduce((s, x) => s + x.cost, 0), has_more: false, rows: list,
+    pattern: { file_turns: 6, plain_turns: 9, file_n: 24, plain_n: 36, median_words: 9, short_turns: 7, long_turns: 12, short_n: 30, long_n: 12 } };
+}
+
+export function sampleLogs(level: string, query: string): Logs {
+  const msgs: [LogLine["level"], string][] = [["error", "Bash failed: cargo test --all"], ["warn", "You declined Bash: psql -f migrations/0042_retry.sql"], ["info", "Context was compacted at 168K tokens"], ["error", "Hook failed: prettier --check src/export.ts"], ["error", "The model API returned an error"], ["error", "Edit failed: src/billing/retry.rs"]];
+  const all: LogLine[] = Array.from({ length: 80 }, (_, i) => { const [lv, m] = msgs[i % msgs.length]; return { id: `l${i}`, file: SAMPLE_ROWS[i % 40].id, at: iso(i * 1_100_000), level: lv, project: PROJECTS[i % 4], session: TITLES[i % TITLES.length], message: m }; });
+  const q = query.toLowerCase();
+  const lines = all.filter((l) => (level === "all" || !level || l.level === level) && (!q || l.message.toLowerCase().includes(q) || l.project.includes(q)));
+  const slots: [number, number][] = Array.from({ length: 48 }, (_, i) => [i > 30 && r(i, 1) > 0.5 ? Math.floor(r(i, 2) * 4) : 0, Math.floor(r(i, 3) * 3)]);
+  return { total: all.length, shown: lines.length, days: 30, errors24: slots.reduce((s, x) => s + x[0], 0), slots, has_more: false, lines };
+}
+
+export function sampleLive(): Live {
+  const a = (pid: number, project: string, state: LiveAgent["state"], cpu: number, rss: number, title: string, git: LiveAgent["git"]): LiveAgent => ({
+    pid, ppid: 1, kind: "Claude Code", is_mcp: false, elapsed: 3600 + pid, cpu, rss, cwd: `/Users/you/Developer/${project}`, project, command: "claude --resume", busy_children: cpu > 3, state, title, cost: 1.2 + pid / 1000,
+    session_file: `/Users/you/.claude/projects/-${project}/s${pid}.jsonl`, last_event: iso(state === "working" ? 4000 : 400_000), orphaned: false, git, memory: Array.from({ length: 30 }, (_, i) => [i, rss * (0.8 + r(i + pid, 1) * 0.3)] as [number, number]),
+  });
+  return {
+    agents: [a(40321, "api-server", "working", 38, 640e6, "Add retry with backoff to the billing webhook handler", { branch: "claude/retry", dirty: 4, ahead: 0, has_upstream: true, summary: "4 uncommitted", tone: "amber" }),
+      a(40377, "web-app", "needs_input", 0.2, 410e6, "Add a CSV export to the orders table", { branch: "claude/csv", dirty: 0, ahead: 2, has_upstream: true, summary: "2 unpushed", tone: "amber" }),
+      a(39980, "docs-site", "idle", 0, 280e6, "Write release notes for 0.2.2", { branch: "main", dirty: 0, ahead: 0, has_upstream: true, summary: "Clean and pushed", tone: "green" })],
+    mcp: [{ ...a(40100, "api-server", "unknown", 0.2, 52e6, "", null), kind: "MCP server", is_mcp: true, command: "mcp-server-postgres", orphaned: false, title: null, cost: null, session_file: null, memory: [] },
+      { ...a(40101, "web-app", "unknown", 0, 38e6, "", null), kind: "MCP server", is_mcp: true, command: "mcp-server-github", orphaned: true, title: null, cost: null, session_file: null, memory: [] }],
+    groups: [{ name: "rustc", processes: 4, rss: 2.2e9, cpu: 140, dev: true }, { name: "node", processes: 9, rss: 700e6, cpu: 6, dev: true }, { name: "Cursor", processes: 12, rss: 1.4e9, cpu: 9, dev: true }],
+    machine: { memory_total: 64e9, memory_used: 47e9, swap_used: 1.2e9 }, working: 1, needs_input: 1, at: new Date().toISOString(),
+  };
+}

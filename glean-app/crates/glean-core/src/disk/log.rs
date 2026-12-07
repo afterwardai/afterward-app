@@ -1,0 +1,135 @@
+//! What was cleaned, and how to put it back. Port of CleanLog.swift and RestoreLog (Trust.swift).
+use super::util::*;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CleanRecord { pub date: String, pub bytes: u64, pub items: usize, pub kind: String }
+
+pub fn records() -> Vec<CleanRecord> { load("cleanups.json").unwrap_or_default() }
+
+/// Cleanups that freed nothing are not worth a square.
+pub fn record(bytes: u64, items: usize, kind: &str) {
+    if bytes == 0 { return; }
+    let mut l = records();
+    l.push(CleanRecord { date: now_iso(), bytes, items, kind: kind.into() });
+    save("cleanups.json", &l);
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Day { pub day: String, pub bytes: u64, pub runs: usize }
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Summary { pub total_bytes: u64, pub runs: usize, pub active_days: usize, pub current_streak: usize, pub longest_streak: usize, pub first: Option<String>, pub best: Option<Day>, pub days: Vec<Day> }
+
+pub fn summarize(recs: &[CleanRecord], today: chrono::NaiveDate) -> Summary {
+    let mut days: BTreeMap<chrono::NaiveDate, Day> = BTreeMap::new();
+    for r in recs {
+        let Some(d) = parse_iso(&r.date).map(|d| d.with_timezone(&chrono::Local).date_naive()) else { continue };
+        let x = days.entry(d).or_insert(Day { day: d.to_string(), bytes: 0, runs: 0 });
+        x.bytes += r.bytes; x.runs += 1;
+    }
+    let (mut longest, mut run, mut prev) = (0, 0, None::<chrono::NaiveDate>);
+    for d in days.keys() {
+        run = if prev.map_or(false, |p| p.succ_opt() == Some(*d)) { run + 1 } else { 1 };
+        longest = longest.max(run); prev = Some(*d);
+    }
+    // The streak is alive if the last cleanup was today or yesterday.
+    let mut cur = 0; let mut cursor = today;
+    if !days.contains_key(&cursor) { if let Some(y) = cursor.pred_opt() { cursor = y; } }
+    while days.contains_key(&cursor) { cur += 1; match cursor.pred_opt() { Some(p) => cursor = p, None => break } }
+    let best = days.values().max_by_key(|d| d.bytes).cloned();
+    Summary { total_bytes: recs.iter().map(|r| r.bytes).sum(), runs: recs.len(), active_days: days.len(), current_streak: cur, longest_streak: longest,
+        first: recs.iter().filter_map(|r| parse_iso(&r.date)).min().map(|d| d.to_rfc3339()), best, days: days.into_values().collect() }
+}
+
+// ---- Restore records ----------------------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RestoreRecord {
+    pub id: String, pub date: String, pub name: String, pub bytes: u64,
+    /// Where it lived.
+    pub path: String,
+    /// Where the Trash put it, when known.
+    pub trash: Option<String>,
+    /// The main checkout, for a worktree that can be recreated from its branch.
+    pub repo: Option<String>, pub branch: Option<String>,
+    #[serde(default)] pub restored: bool,
+}
+impl RestoreRecord {
+    pub fn can_restore(&self) -> bool { !self.restored && (self.trash.as_ref().map_or(false, |t| Path::new(t).exists()) || (self.repo.is_some() && self.branch.is_some())) }
+}
+
+pub fn restores() -> Vec<RestoreRecord> { load("restores.json").unwrap_or_default() }
+pub fn add_restore(r: RestoreRecord) {
+    let mut l = restores(); l.push(r);
+    let n = l.len(); if n > 300 { l.drain(0..n - 300); }
+    save("restores.json", &l);
+}
+fn mark(id: &str) { let mut l = restores(); if let Some(r) = l.iter_mut().find(|r| r.id == id) { r.restored = true; } save("restores.json", &l); }
+
+/// Where macOS put a folder after `trash`: a same-named entry in ~/.Trash whose status changed in the last five minutes
+/// (a move changes ctime, not mtime). Best effort: a name collision ("x 2") is not guessed.
+pub fn trash_location(path: &Path, home: &Path) -> Option<PathBuf> {
+    let c = home.join(".Trash").join(path.file_name()?);
+    if path.exists() { return None; }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let m = std::fs::symlink_metadata(&c).ok()?;
+        let age = chrono::Utc::now().timestamp() - m.ctime();
+        return if (0..300).contains(&age) { Some(c) } else { None };
+    }
+    #[cfg(not(unix))]
+    { let _ = c; None }
+}
+
+/// Put one item back. Returns None on success, or what went wrong. Never recreates anything outside `home`.
+pub fn restore(r: &RestoreRecord, home: &Path, keep: &[PathBuf]) -> Option<String> {
+    let dest = Path::new(&r.path);
+    if crate::safety::is_protected_in(dest, home, keep) { return Some(format!("{} was not inside your home folder, so it was not restored.", r.name)); }
+    if let Some(t) = r.trash.as_deref().filter(|t| Path::new(t).exists()) {
+        if dest.exists() { return Some(format!("{} already exists at its old path.", r.name)); }
+        if let Some(p) = dest.parent() { let _ = std::fs::create_dir_all(p); }
+        if let Err(e) = std::fs::rename(t, dest) { return Some(e.to_string()); }
+        mark(&r.id); return None;
+    }
+    let (Some(repo), Some(branch)) = (&r.repo, &r.branch) else { return Some("It is no longer in the Trash, and there is no branch to recreate it from.".into()) };
+    if dest.exists() { return Some(format!("{} already exists at its old path.", r.name)); }
+    let repo = Path::new(repo);
+    let _ = git(repo, &["fetch", "origin", branch]);
+    let mut res = run("git", &["worktree", "add", &r.path, branch], Some(repo));
+    if res.0 != 0 { res = run("git", &["worktree", "add", "-B", branch, &r.path, &format!("origin/{branch}")], Some(repo)); }
+    if res.0 != 0 { return Some(if res.1.trim().is_empty() { "git could not recreate the worktree.".into() } else { res.1 }); }
+    mark(&r.id); None
+}
+
+/// A grid of recent days for the contribution chart: oldest first, `weeks` columns of 7, Monday first. None for days after today.
+pub fn weeks_grid(weeks: usize, today: chrono::NaiveDate) -> Vec<Vec<Option<String>>> {
+    use chrono::Datelike;
+    let back = today.weekday().num_days_from_monday() as i64;
+    let this = today - chrono::Duration::days(back);
+    (0..weeks).map(|w| { let start = this - chrono::Duration::days(7 * (weeks - 1 - w) as i64); (0..7).map(|d| { let day = start + chrono::Duration::days(d); if day > today { None } else { Some(day.to_string()) } }).collect() }).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn rec(d: &str, bytes: u64) -> CleanRecord { CleanRecord { date: format!("{d}T12:00:00Z"), bytes, items: 1, kind: "x".into() } }
+    #[test]
+    fn streaks_count_consecutive_days_up_to_today_or_yesterday() {
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 3, 10).unwrap();
+        let s = summarize(&[rec("2026-03-07", 5), rec("2026-03-08", 5), rec("2026-03-09", 7), rec("2026-02-01", 1)], today);
+        assert_eq!(s.current_streak, 3); assert_eq!(s.longest_streak, 3); assert_eq!(s.active_days, 4); assert_eq!(s.total_bytes, 18);
+        let s2 = summarize(&[rec("2026-03-01", 5)], today);
+        assert_eq!(s2.current_streak, 0);
+    }
+    #[test]
+    fn grid_is_whole_weeks_ending_this_week() {
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 3, 11).unwrap(); // Wednesday
+        let g = weeks_grid(3, today);
+        assert_eq!(g.len(), 3); assert!(g.iter().all(|w| w.len() == 7));
+        assert_eq!(g[2][2].as_deref(), Some("2026-03-11")); assert!(g[2][3].is_none());
+    }
+}
