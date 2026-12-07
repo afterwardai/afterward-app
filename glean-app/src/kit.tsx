@@ -1,0 +1,89 @@
+// Shared UI kit. Screens compose these; do not restyle them per screen.
+import { useEffect, useState, type ReactNode } from "react";
+import { Spark } from "./Spark";
+
+export const Card = ({ children, pad, className = "" }: { children: ReactNode; pad?: boolean; className?: string }) =>
+  <section className={`card ${pad ? "pad" : ""} ${className}`}>{children}</section>;
+
+export const CardHead = ({ title, right }: { title: ReactNode; right?: ReactNode }) =>
+  <div className="ch"><b>{title}</b>{right && <span className="faint">{right}</span>}</div>;
+
+export const Tag = ({ children, tone }: { children: ReactNode; tone?: "amber" | "red" | "green" | "blue" }) =>
+  <span className={`tag ${tone ?? ""}`}>{children}</span>;
+
+export const Btn = ({ children, onClick, primary, danger, disabled, title }: { children: ReactNode; onClick?: () => void; primary?: boolean; danger?: boolean; disabled?: boolean; title?: string }) =>
+  <button className={`btn ${primary ? "primary" : ""} ${danger ? "danger" : ""}`} onClick={onClick} disabled={disabled} title={title}>{children}</button>;
+
+export const Bar = ({ value, tone }: { value: number; tone?: "amber" | "red" }) =>
+  <span className={`bar ${tone ?? ""}`}><i style={{ width: `${Math.max(0, Math.min(100, value * 100))}%` }} /></span>;
+
+export function PageHead({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
+  return <header className="phead"><div><h1 className="lead">{title}</h1>{subtitle && <p className="dim">{subtitle}</p>}</div>{actions && <div className="acts">{actions}</div>}</header>;
+}
+
+export function Seg<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { id: T; label: string }[] }) {
+  return <div className="seg" role="tablist">{options.map((o) => <button key={o.id} role="tab" aria-selected={o.id === value} className={o.id === value ? "on" : ""} onClick={() => onChange(o.id)}>{o.label}</button>)}</div>;
+}
+
+export interface Stat { label: string; value: ReactNode; note?: ReactNode; series?: number[] }
+export function StatStrip({ stats }: { stats: Stat[] }) {
+  return <Card className="strip" ><>{stats.map((s) => (
+    <div className="tile" key={s.label}><span className="faint">{s.label}</span><span className="fig">{s.value}</span>{s.note && <span className="dim">{s.note}</span>}
+      {s.series ? <Spark values={s.series} color="var(--ink-spark)" /> : null}</div>))}</></Card>;
+}
+
+export interface Col<R> { id: string; label: string; render: (r: R) => ReactNode; sort?: (a: R, b: R) => number; align?: "right"; width?: string }
+export function Table<R>({ cols, rows, rowKey, onRow, selected, empty }: { cols: Col<R>[]; rows: R[]; rowKey: (r: R) => string; onRow?: (r: R) => void; selected?: string | null; empty?: ReactNode }) {
+  const [sort, setSort] = useState<{ id: string; dir: 1 | -1 } | null>(null);
+  const col = sort && cols.find((c) => c.id === sort.id);
+  const list = col?.sort ? [...rows].sort((a, b) => col.sort!(a, b) * sort!.dir) : rows;
+  if (!rows.length) return <div className="empty">{empty ?? "Nothing here yet."}</div>;
+  return (
+    <div className="tbl-wrap"><table className="tbl">
+      <thead><tr>{cols.map((c) => (
+        <th key={c.id} className={c.align} style={{ width: c.width }} aria-sort={sort?.id === c.id ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
+          {c.sort ? <button onClick={() => setSort(sort?.id === c.id ? { id: c.id, dir: sort.dir === 1 ? -1 : 1 } : { id: c.id, dir: -1 })}>{c.label}{sort?.id === c.id ? (sort.dir === 1 ? " ↑" : " ↓") : ""}</button> : c.label}
+        </th>))}</tr></thead>
+      <tbody>{list.map((r) => <tr key={rowKey(r)} className={(onRow ? "click " : "") + (selected === rowKey(r) ? "on" : "")} onClick={onRow && (() => onRow(r))}>
+        {cols.map((c) => <td key={c.id} className={c.align}>{c.render(r)}</td>)}</tr>)}</tbody>
+    </table></div>
+  );
+}
+
+export function Drawer({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode }) {
+  useEffect(() => { if (!open) return; const h = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [open, onClose]);
+  if (!open) return null;
+  return <div className="scrim" onClick={onClose}><aside className="drawer" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Details">
+    <div className="dh"><b>{title}</b><button className="btn" onClick={onClose}>Close</button></div><div className="db">{children}</div></aside></div>;
+}
+
+/** Modal for any destructive step. The caller states exactly what happens and whether it can be undone. */
+export function Confirm({ open, title, body, confirm, onConfirm, onCancel }: { open: boolean; title: string; body: ReactNode; confirm: string; onConfirm: () => void; onCancel: () => void }) {
+  if (!open) return null;
+  return <div className="scrim center" onClick={onCancel}><div className="modal card pad" onClick={(e) => e.stopPropagation()} role="alertdialog" aria-label={title}>
+    <b>{title}</b><div className="dim">{body}</div><div className="acts"><Btn onClick={onCancel}>Cancel</Btn><Btn danger onClick={onConfirm}>{confirm}</Btn></div></div></div>;
+}
+
+export const SampleBanner = () => <div className="sample">Sample data. Run the app with <code>pnpm tauri dev</code> to read this Mac.</div>;
+export const Empty = ({ title, children }: { title: string; children?: ReactNode }) => <Card pad><b>{title}</b>{children && <p className="dim">{children}</p>}</Card>;
+
+/** Load once, reload on `deps`, optional polling. Returns {data, sample, error, loading, reload}. */
+export function useLoad<T>(load: () => Promise<{ data: T; sample: boolean }>, deps: unknown[] = [], pollMs?: number) {
+  const [s, set] = useState<{ data: T | null; sample: boolean; error: string | null; loading: boolean }>({ data: null, sample: false, error: null, loading: true });
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    let live = true;
+    const run = () => load().then((r) => live && set({ data: r.data, sample: r.sample, error: null, loading: false })).catch((e) => live && set((p) => ({ ...p, error: String(e), loading: false })));
+    run(); const t = pollMs ? setInterval(run, pollMs) : undefined;
+    return () => { live = false; if (t) clearInterval(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [...deps, n]);
+  return { ...s, reload: () => setN((x) => x + 1) };
+}
+
+/** Standard wrapper: header + loading/error/sample handling around a page body. */
+export function Page<T>({ title, subtitle, actions, state, children }: { title: string; subtitle?: string; actions?: ReactNode; state: { data: T | null; sample: boolean; error: string | null; loading: boolean }; children: (d: T) => ReactNode }) {
+  return <div className="page"><PageHead title={title} subtitle={subtitle} actions={actions} />
+    {state.sample && <SampleBanner />}
+    {state.error ? <Empty title="Could not read this Mac">{state.error}</Empty> : state.loading && !state.data ? <p className="dim">Reading…</p> : state.data ? children(state.data) : null}</div>;
+}
