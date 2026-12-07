@@ -171,3 +171,76 @@ input[type="checkbox"] { accent-color: var(--primary); }
 .elink:hover { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
 .elink:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .agent-link { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; white-space: nowrap; }
+
+/* Activity: agents, background tasks and notifications, pinned to the foot of the sidebar. */
+.sb { min-height: 0; overflow-y: auto; }
+.sb > * { flex: none; }
+.dock { margin-top: auto; display: flex; flex-direction: column; gap: 2px; padding-top: 12px; border-top: 1px solid var(--line); }
+.dock-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.dock-row.elink:hover, button.dock-row:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); color: var(--fg); text-decoration: none; }
+.dock-row.sub { padding-left: 24px; padding-top: 2px; padding-bottom: 2px; }
+.dock-row > .ico, .dock-row > i { flex: none; }
+.dock-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.dock-text b, .dock-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-text b { font-weight: 500; font-size: 12px; } .dock-text small { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dock-text progress { width: 100%; height: 4px; margin-top: 4px; appearance: none; -webkit-appearance: none; border: 0; border-radius: 2px; overflow: hidden; background: var(--line); }
+.dock-text progress::-webkit-progress-bar { background: var(--line); } .dock-text progress::-webkit-progress-value { background: var(--primary); }
+.dock-dot { width: 8px; height: 8px; margin: 0 3px; border-radius: 50%; background: var(--faint); }
+.dock-dot.work { background: var(--primary); } .dock-dot.wait { background: var(--warn); }
+.dock-spin { width: 12px; height: 12px; margin: 0 1px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--primary); animation: dock-spin .8s linear infinite; }
+@keyframes dock-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .dock-spin { animation: none; } }
+.dock-task { display: flex; align-items: center; min-width: 0; } .dock-task .dock-row { flex: 1; }
+.dock-task.done .dock-row > .ico { color: var(--ok); } .dock-task.failed .dock-row > .ico, .dock-task.failed small { color: var(--bad); }
+.dock-x { flex: none; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: none; color: var(--faint); cursor: pointer; }
+.dock-x:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg); }
+.dock-x:focus-visible, .dock-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.dock-inbox em { font-style: normal; font-size: 11px; font-weight: 600; min-width: 18px; padding: 0 5px; border-radius: 999px; text-align: center; background: var(--primary); color: #fff; }
+/* Notifications stays in reach when the sidebar has to scroll */
+.dock-inbox { position: sticky; bottom: 0; background: var(--sec); box-shadow: 0 12px 0 var(--sec); } button.dock-row.dock-inbox:hover { background: color-mix(in srgb, var(--fg) 6%, var(--sec)); }
+/* Removal: one list from first item to last. Cobalt while it works, status colours only for how it ended. */
+.rm { display: flex; flex-direction: column; gap: 16px; }
+.rm-head { position: sticky; top: -16px; z-index: 1; display: flex; flex-direction: column; gap: 12px; margin-top: -16px; padding: 16px 0 12px; background: var(--card); border-bottom: 1px solid var(--line); }
+.rm-sum { display: flex; align-items: center; gap: 12px; min-height: 48px; } .rm-sum > div { min-width: 0; } .rm-sum .fig { font-variant-numeric: tabular-nums; }
+.rm-track { display: flex; gap: 2px; height: 8px; }
+.rm-track i { flex-basis: 0; min-width: 2px; border-radius: 2px; background: var(--line); transition: background-color .25s ease-out; }
+.rm-track i.going { background: var(--primary); animation: rm-pulse .9s ease-in-out infinite; }
+.rm-track i.moved { background: var(--primary); } .rm.finished .rm-track i.moved { background: var(--ok); } .rm-track i.failed { background: var(--bad); }
+.rm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.rm-list li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 8px; scroll-margin: 128px 0 16px; transition: background-color .2s, opacity .2s; }
+.rm-list li.waiting { opacity: .5; }
+.rm-list li.going { background: var(--primary-tint); }
+.rm-list li.moved { animation: rm-land .7s ease-out; }
+.rm-list li.moved .num { color: var(--muted); }
+.rm-list li.failed { background: color-mix(in srgb, var(--bad) 8%, transparent); }
+.rm-name { display: flex; flex-direction: column; min-width: 0; } .rm-name small { color: var(--muted); } .rm-list li.failed small { color: var(--bad); white-space: normal; }
+.rm-mark { display: flex; justify-content: center; } .rm-list li.failed .rm-mark { color: var(--bad); }
+.rm-mark > i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); }
+.rm-list li.going .rm-mark > i { border-top-color: var(--primary); animation: spin .7s linear infinite; }
+.rm-mark .done-check { stroke-width: 4; } .rm-mark .done-check circle { animation-duration: .25s; } .rm-mark .done-check path { animation-delay: .15s; animation-duration: .2s; }
+.rm-skipped { color: var(--muted); } .rm-skipped ul { margin: 4px 0 0; padding-left: 16px; }
+.rm-bar { position: sticky; bottom: -16px; display: flex; align-items: center; gap: 8px; margin: 0 -20px -16px; padding: 12px 20px; background: var(--card); border-top: 1px solid var(--line); }
+.rm-bar .grow { flex: 1; min-width: 0; } .rm-bar small { display: block; color: var(--muted); }
+.rm-bar.ask { background: color-mix(in srgb, var(--bad) 7%, var(--card)); animation: rm-rise .18s cubic-bezier(.2,.8,.2,1); }
+@keyframes rm-pulse { 50% { opacity: .45; } }
+@keyframes rm-land { from { background-color: color-mix(in srgb, var(--ok) 18%, transparent); } }
+@keyframes rm-rise { from { transform: translateY(8px); opacity: .4; } }
+@media (prefers-reduced-motion: reduce) { .rm-track i.going, .rm-list li.moved, .rm-list li.going .rm-mark > i, .rm-bar.ask { animation: none; } .rm-mark .done-check circle, .rm-mark .done-check path { animation: none; } }
+/* Notifications: live "waiting for you" first, then one line of history per thing */
+.drawer.narrow { width: min(420px, 92vw); }
+.ntf { display: flex; flex-direction: column; gap: 24px; }
+.ntf h3 { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); } .ntf h3 span { margin-left: 4px; font-variant-numeric: tabular-nums; }
+.ntf-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ntf ul { list-style: none; margin: 8px -8px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ntf li { position: relative; border-radius: 10px; }
+.ntf li:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); }
+.ntf-now li { background: color-mix(in srgb, var(--warn) 10%, transparent); } .ntf-now li:hover { background: color-mix(in srgb, var(--warn) 16%, transparent); }
+.ntf-row.elink { display: flex; align-items: flex-start; gap: 12px; padding: 8px 32px 8px 8px; color: var(--fg); } .ntf-row.elink:hover { color: var(--fg); text-decoration: none; }
+.ntf-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: 10px; }
+.ntf-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--muted); }
+.ntf-mark.ok { color: var(--ok); } .ntf-mark.bad { color: var(--bad); }
+.ntf-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ntf-text b { font-weight: 600; overflow-wrap: anywhere; }
+.ntf-text > span { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ntf-text small { font-size: 12px; color: var(--faint); } .ntf-text small em { font-style: normal; font-weight: 600; color: var(--primary); margin-right: 8px; }
+.ntf li > .dock-x { position: absolute; top: 8px; right: 4px; opacity: 0; } .ntf li:hover > .dock-x, .ntf li > .dock-x:focus-visible { opacity: 1; }

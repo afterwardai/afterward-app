@@ -191,7 +191,9 @@ fn skill_scan(args: &Value) -> Result<Value, String> {
     // Starting a new scan clears an earlier stop.
     scanner::clear_stop();
     let mut results = vec![];
-    for s in &targets {
+    for (i, s) in targets.iter().enumerate() {
+        if afterward_task::cancelled() { break }
+        afterward_task::progress(i as u32, targets.len() as u32, &s.name);
         let r = if use_ss { scanner::scan_with_skillspector(s, binary.as_ref().unwrap(), &h) } else { Ok(scanner::quick_scan(s)) };
         match r {
             Ok(scan) => {

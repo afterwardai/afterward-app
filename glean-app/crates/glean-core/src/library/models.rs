@@ -309,7 +309,9 @@ pub fn remove_with(args: &Value, items: &[Model], ollama_installed: bool, g: &Gu
     if out.confirm {
         for p in out.items.clone().iter().filter(|p| p.command.is_some()) {
             let tag = items.iter().find(|m| m.id == p.path).and_then(|m| m.ollama_tag.clone()).unwrap_or_default();
+            afterward_task::progress((out.moved.len() + out.failed.len()) as u32, out.items.len() as u32, &p.name);
             let (ok, msg) = exec_ollama(&tag);
+            afterward_task::step(&p.path, ok);
             if ok { out.moved.push(p.path.clone()); out.freed += p.bytes; } else { out.failed.push(Skip { path: p.path.clone(), reason: format!("Ollama would not remove {tag}. Quit Ollama and try again. {}", msg.trim().chars().take(120).collect::<String>()) }); }
         }
     }

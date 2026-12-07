@@ -39,7 +39,14 @@ static SCAN: Mutex<Option<(i64, Scan)>> = Mutex::new(None);
 const SCAN_TTL: i64 = 30 * 60;
 
 pub fn current_scan(force: bool) -> Scan {
-    if !force { if let Some((t, sc)) = SCAN.lock().unwrap().as_ref() { if now_ts() - t < SCAN_TTL { return sc.clone(); } } }
+    let fresh = || SCAN.lock().unwrap().as_ref().filter(|(t, _)| now_ts() - t < SCAN_TTL).map(|(_, sc)| sc.clone());
+    if !force { if let Some(sc) = fresh() { return sc; } }
+    // Two screens asking at once share one scan.
+    static RUNNING: std::sync::LazyLock<afterward_task::Flights<Scan>> = std::sync::LazyLock::new(Default::default);
+    RUNNING.join("scan", || crate::activity::task("disk.scan", "Scanning for things to clear", "cleanup/clean", measure, |sc| format!("{} safe to clear", fmt_bytes(sc.safe_bytes))))
+}
+
+fn measure() -> Scan {
     let sc = scan::scan(&scan::Opts::real());
     // Remember how big each build folder is, so growth can be shown tomorrow.
     let sizes = sc.items.iter().flat_map(|i| i.entries.iter()).flat_map(|e| e.artifacts.iter().map(|a| (a.path.clone(), a.bytes))).collect();
@@ -116,8 +123,8 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             json(json!({ "disk": d, "samples": storage::downsample(&pts, 240), "floor_bytes": (st.floor_gb * 1e9) as u64, "alerts": alerts, "safe_bytes": last }))
         }
         // Measuring the home folder takes minutes on a big disk, so results are kept for six hours unless `force`.
-        "categories" => cached("categories.json", flag(args, "force"), || json(storage::categories(&home))),
-        "map" => cached("map.json", flag(args, "force"), || json(storage::map(&home))),
+        "categories" => cached("categories.json", flag(args, "force"), || crate::activity::task("disk.categories", "Sorting what is on the disk", "cleanup/overview", || json(storage::categories(&home)), |_| "Storage map updated".into())),
+        "map" => cached("map.json", flag(args, "force"), || crate::activity::task("disk.map", "Mapping storage", "cleanup/overview", || json(storage::map(&home)), |_| "Storage map updated".into())),
         "guard" => { let d = storage::disk_info(); storage::sample(&d, now_ts()); json(storage::alerts(&d, &settings::get(), 0, now_ts())) }
 
         // Smart scan
@@ -244,12 +251,16 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
 
 /// Disk-backed cache for the slow measurements.
 fn cached(name: &str, force: bool, f: impl FnOnce() -> Result<Value, String>) -> Result<Value, String> {
+    // Leaving the page and coming back joins the measurement already running.
+    static RUNNING: std::sync::LazyLock<afterward_task::Flights<Result<Value, String>>> = std::sync::LazyLock::new(Default::default);
     #[derive(serde::Serialize, serde::Deserialize)]
     struct Saved { t: i64, v: Value }
     if !force { if let Some(c) = load::<Saved>(name) { if now_ts() - c.t < 6 * 3600 { return Ok(c.v); } } }
-    let v = f()?;
-    save(name, &Saved { t: now_ts(), v: v.clone() });
-    Ok(v)
+    RUNNING.join(name, || {
+        let v = f()?;
+        save(name, &Saved { t: now_ts(), v: v.clone() });
+        Ok(v)
+    })
 }
 
 fn safety_keep() -> Vec<PathBuf> { crate::safety::keep_folders() }

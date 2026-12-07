@@ -106,7 +106,11 @@ pub fn run(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, Strin
     let p = plan(scan, sel, env, extra);
     if !confirm { return Outcome { dry_run: true, plan: p, freed: 0, removed: 0, failures: vec![], snapshots: vec![] }; }
     let (mut freed, mut removed, mut failures, mut snaps) = (0u64, 0usize, vec![], vec![]);
-    for r in p.rows.iter().filter(|r| r.refused.is_none()) {
+    let total = p.rows.iter().filter(|r| r.refused.is_none()).count() as u32;
+    for (i, r) in p.rows.iter().filter(|r| r.refused.is_none()).enumerate() {
+        afterward_task::progress(i as u32, total, &r.name);
+        let failed_before = failures.len();
+        'row: {
         let fail = |why: String| Failure { id: r.id.clone(), name: r.name.clone(), why };
         match r.action.as_str() {
             "purge" => match env.remove(&r.paths) { Ok(()) => { freed += r.bytes; removed += 1 } Err(e) => failures.push(fail(e)) },
@@ -125,10 +129,10 @@ pub fn run(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, Strin
             _ => {
                 // The scan may be minutes old: if a workspace has gained unsaved work since, do not trust the old verdict.
                 if !r.snapshot && r.entry.as_ref().map_or(false, |e| e.kind == "workspace") && !git(Path::new(&r.path), &["status", "--porcelain"]).1.trim().is_empty() {
-                    failures.push(fail("it has uncommitted changes now. Scan again to review it.".into())); continue;
+                    failures.push(fail("it has uncommitted changes now. Scan again to review it.".into())); break 'row;
                 }
                 if r.snapshot {
-                    if let Some(e) = &r.entry { match vault::archive(e) { Ok(Some(i)) => snaps.push(i.id), Ok(None) => {}, Err(why) => { failures.push(fail(why)); continue } } }
+                    if let Some(e) = &r.entry { match vault::archive(e) { Ok(Some(i)) => snaps.push(i.id), Ok(None) => {}, Err(why) => { failures.push(fail(why)); break 'row } } }
                 }
                 match env.remove(&r.paths) {
                     Ok(()) => {
@@ -145,6 +149,8 @@ pub fn run(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, Strin
                 }
             }
         }
+        }
+        afterward_task::step(&r.id, failures.len() == failed_before);
     }
     let kind = if p.rows.iter().all(|r| r.action == "purge") { "build folders" } else if p.rows.iter().all(|r| r.action == "clear") { "caches" } else { "workspaces" };
     log::record(freed, removed, kind);
@@ -204,6 +210,18 @@ pub mod tests {
         assert!(moved.lock().unwrap().len() >= 2);
         // Safe selection never includes the only-here leftover.
         assert!(home.join(".claude/projects/-gone/a.jsonl").exists());
+    }
+
+    #[test]
+    fn each_row_is_reported_as_it_is_dealt_with() {
+        let Some((t, home, s)) = setup() else { return };
+        let (env, _) = test_env(&home, &t.path().join("trash"));
+        let ids: Vec<String> = s.items.iter().filter(|i| i.tier.is_safe()).flat_map(|i| i.entries.iter().map(|e| e.id.clone())).collect();
+        let tasks = afterward_task::Registry::new(0);
+        let out = tasks.run(afterward_task::Spec { keep: true, ..Default::default() }, || Ok::<_, String>(run(&s, &Selection { entries: ids, ..Default::default() }, &env, &[], true)), |_| String::new()).unwrap();
+        let told: Vec<(String, bool)> = tasks.snapshot()[0].steps.iter().map(|s| (s.id.clone(), s.ok)).collect();
+        let moved: Vec<(String, bool)> = out.plan.rows.iter().filter(|r| r.refused.is_none()).map(|r| (r.id.clone(), true)).collect();
+        assert_eq!(told, moved);
     }
 
     #[test]

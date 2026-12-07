@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Btn, Card, CardHead, Confirm, Drawer, Page, Seg, StatStrip, Table, Tag, useLoad, type Col } from "../../kit";
 import { call } from "../../api";
 import { Ico } from "../../icons";
 import { ago, bytes } from "../../format";
+import { act, refreshActivity, useTask } from "../../activity";
 import { loadSkills, num, tilde, type Issue, type Quarantined, type RemovePlan, type Skill, type SkillsPage, type Verdict } from "./data";
 import { AgentLink, Go as Link, href, ProjectLink, useParam } from "../../links";
 
@@ -26,14 +27,20 @@ function Body({ d, reload }: { d: SkillsPage; reload: () => void }) {
   const [query, setQuery] = useState("");
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [open, setOpen] = useParam("skill"); // folder path, or the name an agent logged
-  const [progress, setProgress] = useState<{ done: number; total: number; name: string } | null>(null);
+  // The scan is a background task: it carries on if you leave this page, and is still here when you come back.
+  const task = useTask("agents.skill_scan");
+  const [asked, setAsked] = useState(0); // how many skills this page just asked for, until the task reports
+  const scanning = asked > 0 || task?.status === "running";
+  const progress = scanning ? { done: task?.status === "running" ? task.done : 0, total: (task?.status === "running" && task.total) || asked, name: task?.status === "running" ? task.note : "" } : null;
+  // Pick up results when a scan ends, including one started before this visit.
+  const was = useRef(task?.status);
+  useEffect(() => { if (was.current === "running" && task?.status !== "running") reload(); was.current = task?.status; }, [task?.status, reload]);
   const [notice, setNotice] = useState<string | null>(null);
   const [plan, setPlan] = useState<{ paths: string[]; plan: RemovePlan } | null>(null);
   const [mode, setMode] = useState<"quarantine" | "trash">("quarantine");
   const [withProject, setWithProject] = useState(false);
   const [showRemoved, setShowRemoved] = useState(false);
   const [install, setInstall] = useState<{ command: string; downloads: string; needs_uv: boolean } | null>(null);
-  const stop = useRef(false);
 
   const tools = useMemo(() => ["All tools", ...Array.from(new Set(d.skills.flatMap((s) => s.tools))).sort()], [d.skills]);
   const rows = useMemo(() => d.skills.filter((s) =>
@@ -49,21 +56,16 @@ function Body({ d, reload }: { d: SkillsPage; reload: () => void }) {
   const engine = d.scanner.installed ? "skillspector" : "quick";
 
   const scan = async (targets: Skill[]) => {
-    if (!targets.length || progress) return;
-    stop.current = false; setNotice(null);
-    let failed = 0;
-    for (let i = 0; i < targets.length; i++) {
-      if (stop.current) break;
-      setProgress({ done: i, total: targets.length, name: targets[i].name });
-      try {
-        const r = await call<{ results: { ok: boolean; error?: string }[] }>("agents", "skill_scan", { paths: [targets[i].real_path], engine: "auto" }, () => ({ results: [{ ok: true }] }));
-        if (!r.data.results[0]?.ok) failed++;
-      } catch { failed++; }
-    }
-    setProgress(null); reload();
-    setNotice(`${stop.current ? "Stopped. " : ""}Scanned ${targets.length - failed} of ${targets.length} with ${engine === "quick" ? "the built-in quick check" : "SkillSpector"}${failed ? `; ${failed} could not be read` : ""}.`);
+    if (!targets.length || scanning) return;
+    setNotice(null); setAsked(targets.length); refreshActivity(700);
+    try {
+      const r = await call<{ results: { ok: boolean }[] }>("agents", "skill_scan", { paths: targets.map((t) => t.real_path), engine: "auto" }, () => ({ results: targets.map(() => ({ ok: true })) }));
+      const done = r.data.results.length, failed = r.data.results.filter((x) => !x.ok).length;
+      setNotice(`${done < targets.length ? "Stopped. " : ""}Scanned ${done - failed} of ${targets.length} with ${engine === "quick" ? "the built-in quick check" : "SkillSpector"}${failed ? `; ${failed} could not be read` : ""}.`);
+    } catch (e) { setNotice(String(e)); }
+    setAsked(0); refreshActivity(); reload();
   };
-  const stopScan = () => { stop.current = true; call("agents", "skill_scan_stop", undefined, () => ({})); };
+  const stopScan = () => { if (task?.status === "running") void act("cancel", task.id); };
 
   const askRemove = async (paths: string[]) => {
     const r = await call<RemovePlan>("agents", "skill_remove", { paths, confirm: false }, () => ({ dry_run: true, mode: "quarantine", would_remove: paths.map((p) => p.split("/").pop()!), would_trash_project: [], skipped: [], reversible: true, note: "Scanner findings are heuristics, so check the ones you are unsure about first." }));
@@ -128,7 +130,7 @@ function Body({ d, reload }: { d: SkillsPage; reload: () => void }) {
       {progress && <div className="ag-scan">
         <div className="sweep" aria-hidden="true" />
         <progress className="ag-prog" value={progress.done} max={Math.max(progress.total, 1)} aria-label="Scan progress" />
-        <span className="dim grow" role="status">Scanning {progress.done + 1} of {progress.total}: {progress.name}</span>
+        <span className="dim grow" role="status">Scanning {Math.min(progress.done + 1, progress.total)} of {progress.total}{progress.name ? `: ${progress.name}` : ""}</span>
         <Btn icon="stop" onClick={stopScan} title="Stops the scan. Finished skills keep their result.">Stop</Btn>
       </div>}
       {notice && <div className="sample" role="status">{notice}</div>}

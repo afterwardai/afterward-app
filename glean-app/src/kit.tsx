@@ -83,10 +83,10 @@ export function Table<R>({ cols, rows, rowKey, onRow, selected, empty }: { cols:
   );
 }
 
-export function Drawer({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode }) {
+export function Drawer({ open, onClose, title, children, narrow }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; narrow?: boolean }) {
   useEffect(() => { if (!open) return; const h = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [open, onClose]);
   if (!open) return null;
-  return <div className="scrim" onClick={onClose}><aside className="drawer" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Details">
+  return <div className="scrim" onClick={onClose}><aside className={narrow ? "drawer narrow" : "drawer"} onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Details">
     <div className="dh"><b>{title}</b><Btn onClick={onClose}>Close</Btn></div><div className="db">{children}</div></aside></div>;
 }
 

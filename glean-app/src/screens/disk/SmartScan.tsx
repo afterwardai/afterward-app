@@ -2,7 +2,8 @@ import { Loading } from "../../brand";
 import { useEffect, useMemo, useState } from "react";
 import { call } from "../../api";
 import { ago, bytes } from "../../format";
-import { atLeast, Btn, Card, CardHead, Confirm, DoneMark, Drawer, Moving, Empty, Page, Seg, StatStrip, Table, Tag, useCountUp, useLoad } from "../../kit";
+import { atLeast, Btn, Card, CardHead, Confirm, Drawer, Empty, Page, Seg, StatStrip, Table, Tag, useLoad } from "../../kit";
+import { Removal, type Run } from "../../removal";
 import { Contribution, Stack } from "./charts";
 import { sampleHistory, samplePlan, sampleScan, sampleSources } from "./samples";
 import { TIERS, tierTitle, type Entry, type History, type Item, type Outcome, type Scan, type Source, type Sources, type Tier } from "./types";
@@ -139,53 +140,65 @@ export function ReviewDrawer({ req, onClose, onDone }: { req: { entries: string[
   const key = req ? req.entries.join("|") + "#" + req.buildOnly.join("|") : "";
   const plan = useLoad(() => req ? call<Outcome>("disk", "clean", { entries: req.entries, build_only: req.buildOnly, confirm: false }, () => samplePlan(req.entries, false)) : Promise.resolve({ data: null as unknown as Outcome, sample: false }), [key]);
   const { error, act } = useAction();
-  const [moving, setMoving] = useState(false);
   const [ask, setAsk] = useState(false);
+  const [run, setRun] = useState<Run | null>(null);
   const [done, setDone] = useState<Outcome | null>(null);
-  const close = () => { if (moving) return; setAsk(false); if (done) onDone(); setDone(null); onClose(); };
+  const moving = !!run && !done;
+  const close = () => { if (moving) return; setAsk(false); if (done) onDone(); setRun(null); setDone(null); onClose(); };
   const p = plan.data?.plan;
-  const go = async () => {
-    setAsk(false); setMoving(true);
-    const r = await atLeast(1100, act<Outcome>("clean", "disk", "clean", { entries: req!.entries, build_only: req!.buildOnly, confirm: true }, () => samplePlan(req!.entries, true)));
-    if (r) setDone(r);
-    setMoving(false);
-  };
   const ok = p?.rows.filter((r) => !r.refused) ?? [], refused = p?.rows.filter((r) => r.refused) ?? [];
+  const go = async () => {
+    setAsk(false);
+    const started: Run = { since: Date.now(), taskKey: "disk.clean", result: null,
+      items: ok.map((r) => ({ id: r.id, name: r.name, detail: whatGoes(r), bytes: r.bytes })),
+      skipped: refused.map((r) => ({ name: r.name, why: r.refused! })) };
+    setRun(started);
+    const r = await act<Outcome>("clean", "disk", "clean", { entries: req!.entries, build_only: req!.buildOnly, confirm: true }, () => samplePlan(req!.entries, true));
+    if (!r) { setRun(null); return; }
+    // The core plans again before moving, so a row it refused this time did not move either.
+    const why: Record<string, string> = {};
+    for (const i of started.items) {
+      const row = r.plan.rows.find((x) => x.id === i.id);
+      if (!row || row.refused) why[i.id] = row?.refused ?? "It was not moved.";
+    }
+    for (const f of r.failures) why[f.id] = f.why;
+    setDone(r);
+    setRun({ ...started, result: { why, freed: r.freed } });
+  };
   return (
-    <>
-      <Drawer open={!!req} onClose={close} title={req?.title ?? ""}>
-        {done ? <Done o={done} /> : moving && p ? <Moving title={`Moving ${bytes(p.bytes)} to the Trash`} note={`${p.count} item${p.count === 1 ? "" : "s"}. This can take a moment.`} /> : plan.loading && !p ? <Loading compact label="Working out exactly what would move…" /> : plan.error ? <Notice tone="warn">{plan.error}</Notice> : p && <>
-          <p className="dim">This is a dry run. Nothing has moved. Everything below is moved to the Trash, so you can put it back from there.</p>
-          <div className="summary"><b className="fig">{bytes(p.bytes)}</b><span className="dim">{p.count} item{p.count === 1 ? "" : "s"}{p.snapshots > 0 ? ` · ${p.snapshots} saved as a snapshot first` : ""}</span></div>
-          <Table rows={ok} rowKey={(r) => r.id} cols={[
-            { id: "n", label: "What", render: (r) => <div className="cell"><b className="trunc">{r.name}</b><small className="mono faint trunc">{r.action === "purge" ? `${r.paths.length} build folder${r.paths.length === 1 ? "" : "s"} inside` : r.action === "clear" ? "contents only, the folder stays" : "the whole folder"}</small>
-              <details className="paths"><summary>Show paths</summary><ul className="plain">{(r.action === "clear" ? [r.path] : r.paths).slice(0, 50).map((p) => <li key={p} className="mono small">{p}</li>)}</ul></details></div> },
-            { id: "t", label: "Trust", render: (r) => <TierTag tier={r.tier} /> },
-            { id: "s", label: "Size", align: "right", render: (r) => <b>{bytes(r.bytes)}</b> },
-          ]} />
-          {refused.length > 0 && <Notice tone="warn"><b>{refused.length} will be skipped</b><ul className="plain">{refused.map((r) => <li key={r.id}>{r.name}: {r.refused}</li>)}</ul></Notice>}
-          {error && <Notice tone="warn">{error}</Notice>}
-          <div className="acts end"><Btn onClick={close}>Close</Btn><Btn danger icon="trash" disabled={!ok.length} onClick={() => setAsk(true)}>{`Move ${bytes(p.bytes)} to the Trash`}</Btn></div>
-        </>}
-      </Drawer>
-      <Confirm open={ask} title={`Move ${p ? bytes(p.bytes) : ""} to the Trash?`} confirm="Move to the Trash" onCancel={() => setAsk(false)} onConfirm={go}
-        body={<>{p?.count} item{p?.count === 1 ? "" : "s"} will be moved to the Trash. You can restore them from there, or from History. Space comes back when you empty the Trash.{p && p.snapshots > 0 ? ` ${p.snapshots} workspace${p.snapshots === 1 ? "" : "s"} with unsaved work get a recovery snapshot first.` : ""}</>} />
-    </>
+    <Drawer open={!!req} onClose={close} title={run ? "Cleanup" : req?.title ?? ""}>
+      {run ? <Removal run={run}>{done && <>
+        <p className="dim">Empty the Trash to get the space back. To undo, open History and press Restore, or use Put Back in the Trash.</p>
+        {done.snapshots.length > 0 && <Notice tone="ok">{done.snapshots.length} recovery snapshot{done.snapshots.length === 1 ? "" : "s"} saved. Find them under Automations, Saved snapshots.</Notice>}
+        <div className="acts end"><Btn primary onClick={close}>Done</Btn></div>
+      </>}</Removal>
+      : plan.loading && !p ? <Loading compact label="Working out exactly what would move…" /> : plan.error ? <Notice tone="warn">{plan.error}</Notice> : p && <>
+        <p className="dim">This is a dry run. Nothing has moved. Everything below is moved to the Trash, so you can put it back from there.</p>
+        <div className="summary"><b className="fig">{bytes(p.bytes)}</b><span className="dim">{p.count} item{p.count === 1 ? "" : "s"}{p.snapshots > 0 ? ` · ${p.snapshots} saved as a snapshot first` : ""}</span></div>
+        <Table rows={ok} rowKey={(r) => r.id} cols={[
+          { id: "n", label: "What", render: (r) => <div className="cell"><b className="trunc">{r.name}</b><small className="faint trunc">{whatGoes(r)}</small>
+            <details className="paths"><summary>Show paths</summary><ul className="plain">{(r.action === "clear" ? [r.path] : r.paths).slice(0, 50).map((p) => <li key={p} className="mono small">{p}</li>)}</ul></details></div> },
+          { id: "t", label: "Trust", render: (r) => <TierTag tier={r.tier} /> },
+          { id: "s", label: "Size", align: "right", render: (r) => <b>{bytes(r.bytes)}</b> },
+        ]} />
+        {refused.length > 0 && <Notice tone="warn"><b>{refused.length} will be skipped</b><ul className="plain">{refused.map((r) => <li key={r.id}>{r.name}: {r.refused}</li>)}</ul></Notice>}
+        {error && <Notice tone="warn">{error}</Notice>}
+        {/* The last step stays beside the list it is about, instead of covering it. */}
+        <div className={"rm-bar" + (ask ? " ask" : "")} role={ask ? "alertdialog" : undefined} aria-label={ask ? `Move ${bytes(p.bytes)} to the Trash?` : undefined}>
+          {ask ? <>
+            <div className="grow"><b>Move {bytes(p.bytes)} to the Trash?</b><small>{p.count} item{p.count === 1 ? "" : "s"}. Space comes back when you empty the Trash.</small></div>
+            <Btn onClick={() => setAsk(false)}>Cancel</Btn><Btn danger icon="trash" onClick={go}>Move to the Trash</Btn>
+          </> : <>
+            <span className="grow" /><Btn onClick={close}>Close</Btn><Btn danger icon="trash" disabled={!ok.length} onClick={() => setAsk(true)}>{`Move ${bytes(p.bytes)} to the Trash`}</Btn>
+          </>}
+        </div>
+      </>}
+    </Drawer>
   );
 }
 
-function Done({ o }: { o: Outcome }) {
-  const [start, setStart] = useState(0);
-  useEffect(() => setStart(o.freed), [o.freed]);
-  const freed = useCountUp(start, 800);
-  return <>
-    {o.removed > 0 && <DoneMark />}
-    <div className="summary"><b className="fig">{bytes(freed)}</b><span className="dim">moved to the Trash from {o.removed} item{o.removed === 1 ? "" : "s"}</span></div>
-    <p className="dim">Empty the Trash to get the space back. To undo, open History and press Restore, or use Put Back in the Trash.</p>
-    {o.snapshots.length > 0 && <Notice tone="ok">{o.snapshots.length} recovery snapshot{o.snapshots.length === 1 ? "" : "s"} saved. Find them under Automations, Saved snapshots.</Notice>}
-    {o.failures.length > 0 && <Notice tone="warn"><b>{o.failures.length} could not be moved</b><ul className="plain">{o.failures.map((f) => <li key={f.id}>{f.name}: {f.why}</li>)}</ul></Notice>}
-  </>;
-}
+const whatGoes = (r: Outcome["plan"]["rows"][number]) =>
+  r.action === "purge" ? `${r.paths.length} build folder${r.paths.length === 1 ? "" : "s"} inside` : r.action === "clear" ? "Contents only, the folder stays" : "The whole folder";
 
 // ---- Agent data ----------------------------------------------------------------------------------------------------------
 

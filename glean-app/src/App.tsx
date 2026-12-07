@@ -8,6 +8,7 @@ import { Today } from "./screens/Today";
 import { REGISTRY } from "./screens/registry";
 import { AREAS, area } from "./nav";
 import { href, navigate, useRoute } from "./links";
+import { ActivityDock } from "./activity";
 
 export type Screen = string;
 
@@ -47,6 +48,7 @@ export function App() {
             </div>
           ))}
         </nav>
+        <ActivityDock />
       </aside>
       <main className="pg" ref={main}>
         {route.area === "today" ? <Today go={go} /> : Page ? <Page go={go} /> : <div className="soon"><h1>{cur?.label}</h1></div>}

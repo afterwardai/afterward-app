@@ -288,11 +288,16 @@ pub fn groups(procs: &[Proc]) -> Vec<Group> {
     v
 }
 
+/// Who is running and in what state: the cheap part of the live view, for the watcher.
+pub fn agents(procs: &[Proc]) -> Vec<Agent> {
+    let mut agents = scan_agents(procs, std::process::id(), Utc::now().timestamp());
+    if let Some(root) = dirs::home_dir().map(|h| h.join(".claude/projects")) { assign(&mut agents, &root) }
+    agents
+}
+
 pub fn live(record: bool) -> Value {
     let procs = process_table();
-    let me = std::process::id();
-    let mut agents = scan_agents(&procs, me, Utc::now().timestamp());
-    if let Some(root) = dirs::home_dir().map(|h| h.join(".claude/projects")) { assign(&mut agents, &root) }
+    let mut agents = agents(&procs);
     attach_git(&mut agents);
     let now = Utc::now().timestamp();
     let mut m = System::new();

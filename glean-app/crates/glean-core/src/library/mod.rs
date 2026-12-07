@@ -220,8 +220,12 @@ impl Outcome {
     /// Move every file item to the Trash (only when `confirm`). Items with a `command` are left to the caller.
     pub fn execute(&mut self, g: &Guard) {
         if !self.confirm { return; }
+        let total = self.items.len() as u32;
         for p in self.items.iter().filter(|p| p.command.is_none()) {
-            match (g.trash)(Path::new(&p.path)) {
+            afterward_task::progress((self.moved.len() + self.failed.len()) as u32, total, &p.name);
+            let done = (g.trash)(Path::new(&p.path));
+            afterward_task::step(&p.path, done.is_ok());
+            match done {
                 Ok(()) => { self.moved.push(p.path.clone()); self.freed += p.bytes; }
                 Err(e) => self.failed.push(Skip { path: p.path.clone(), reason: e }),
             }

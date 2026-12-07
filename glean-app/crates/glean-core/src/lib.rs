@@ -1,6 +1,7 @@
 //! Glean core. The UI (Tauri today, a CLI later) only talks to this crate through `dispatch`.
 use serde_json::Value;
 
+pub mod activity;
 pub mod agents;
 pub mod disk;
 pub mod insights;
@@ -15,13 +16,19 @@ pub mod traces;
 /// One entry point for every screen: `module.method(args) -> json`.
 /// Each module owns its own `call`. Add methods there, never here.
 pub fn dispatch(module: &str, method: &str, args: Value) -> Result<Value, String> {
+    // Slow work shows in the sidebar; `activity` decides which calls count.
+    activity::track(module, method, &args, || route(module, method, &args))
+}
+
+fn route(module: &str, method: &str, args: &Value) -> Result<Value, String> {
     match module {
-        "traces" => traces::call(method, &args),
-        "insights" => insights::call(method, &args),
-        "disk" => disk::call(method, &args),
-        "library" => library::call(method, &args),
-        "agents" => agents::call(method, &args),
-        "settings" => settings::call(method, &args),
+        "activity" => activity::call(method, args),
+        "traces" => traces::call(method, args),
+        "insights" => insights::call(method, args),
+        "disk" => disk::call(method, args),
+        "library" => library::call(method, args),
+        "agents" => agents::call(method, args),
+        "settings" => settings::call(method, args),
         _ => Err(format!("unknown module {module}")),
     }
 }

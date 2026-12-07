@@ -176,7 +176,9 @@ pub fn remove_with(args: &Value, items: &[Item], exec: &dyn Fn(&[String]) -> (bo
     out.bytes = out.items.iter().map(|p| p.bytes).sum();
     if out.confirm {
         for (p, a) in out.items.clone().iter().zip(chosen) {
+            afterward_task::progress((out.moved.len() + out.failed.len()) as u32, out.items.len() as u32, &p.name);
             let (ok, msg) = exec(&a);
+            afterward_task::step(&p.path, ok);
             if ok { out.moved.push(p.path.clone()); out.freed += p.bytes; } else { out.failed.push(Skip { path: p.path.clone(), reason: msg.trim().chars().take(160).collect() }); }
         }
     }
