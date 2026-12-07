@@ -1,5 +1,15 @@
 // The sums behind the timeline: where each moment sits on the axis, and every count worth quoting.
-import type { DetailBody, Span } from "./types";
+import type { DetailBody, HelperStep, Span } from "./types";
+
+/** A tool call by anyone: the agent you spoke to (`span`), or one of its helpers. */
+export interface Call extends HelperStep { span: Span | null; helper: number | null; added: number; removed: number; turn: number }
+
+export function allCalls(b: DetailBody): Call[] {
+  return [
+    ...b.turns.flatMap((t) => t.spans.map((s): Call => ({ ...s, span: s, helper: null }))),
+    ...b.helpers.flatMap((h, i) => h.steps.map((s): Call => ({ ...s, span: null, helper: i, turn: h.turn, added: 0, removed: 0 }))),
+  ];
+}
 
 /** Quiet stretches longer than this are folded away unless real time is asked for. */
 const IDLE_MS = 30_000;
@@ -8,7 +18,7 @@ const FOLDED_MS = 8_000;
 export type Interval = [number, number];
 
 export const ms = (iso: string) => new Date(iso).getTime();
-export const spanRange = (s: Span): Interval => [ms(s.at), ms(s.at) + s.ms];
+export const spanRange = (s: { at: string; ms: number }): Interval => [ms(s.at), ms(s.at) + s.ms];
 
 /** Overlapping stretches joined, so two things at once are not counted twice. Joins across gaps up to `gap`. */
 export function merge(list: Interval[], gap = 0): Interval[] {
@@ -34,7 +44,7 @@ export interface Axis {
 function moments(b: DetailBody): Interval[] {
   return [
     ...b.requests.map((q): Interval => [ms(q.from), ms(q.at)]),
-    ...b.turns.flatMap((t) => t.spans.map((s): Interval => (s.kind === "ask" ? [ms(s.at), ms(s.at)] : spanRange(s)))),
+    ...allCalls(b).map((s): Interval => (s.kind === "ask" ? [ms(s.at), ms(s.at)] : spanRange(s))),
     ...b.turns.map((t): Interval => [ms(t.at), ms(t.at)]),
   ];
 }
@@ -70,7 +80,7 @@ export function axisOf(b: DetailBody, real: boolean, ticks: number): Axis {
 
 export const LANES: { kind: Span["kind"]; label: string }[] = [
   { kind: "shell", label: "Shell" }, { kind: "read", label: "Read" }, { kind: "search", label: "Search" }, { kind: "edit", label: "Edit" },
-  { kind: "web", label: "Web" }, { kind: "agent", label: "Helper agents" }, { kind: "mcp", label: "Connectors" },
+  { kind: "web", label: "Web" }, { kind: "agent", label: "Sent helpers" }, { kind: "mcp", label: "Connectors" },
   { kind: "plan", label: "Planning" }, { kind: "ask", label: "Asked you" }, { kind: "other", label: "Other" },
 ];
 
@@ -78,7 +88,7 @@ export interface ToolRow { name: string; calls: number; failed: number; denied: 
 
 export function toolRows(b: DetailBody): ToolRow[] {
   const rows = new Map<string, ToolRow>();
-  for (const s of b.turns.flatMap((t) => t.spans)) {
+  for (const s of allCalls(b)) {
     const name = s.name.replace(/^mcp__/, "").replace(/__/g, ": ").replace(/^[0-9a-f-]{30,}/, "connector");
     const r = rows.get(name) ?? { name, calls: 0, failed: 0, denied: 0, time: 0, slowest: 0 };
     r.calls++;
@@ -91,10 +101,11 @@ export function toolRows(b: DetailBody): ToolRow[] {
 }
 
 export function metrics(b: DetailBody) {
-  const spans = b.turns.flatMap((t) => t.spans);
+  const spans = allCalls(b);
+  const own = b.requests.filter((q) => q.helper === null);
   const sum = (pick: (q: DetailBody["requests"][number]) => number) => b.requests.reduce((s, q) => s + pick(q), 0);
   const input = sum((q) => q.input), output = sum((q) => q.output), read = sum((q) => q.cache_read), write = sum((q) => q.cache_write);
-  const sent = b.requests.map((q) => q.input + q.cache_read + q.cache_write);
+  const sent = own.map((q) => q.input + q.cache_read + q.cache_write);
   const all = moments(b);
   const wall = all.length ? Math.max(...all.map((x) => x[1])) - Math.min(...all.map((x) => x[0])) : 0;
   return {
@@ -107,7 +118,11 @@ export function metrics(b: DetailBody) {
     calls: spans.length,
     failed: spans.filter((s) => s.failed && !s.denied).length,
     denied: spans.filter((s) => s.denied).length,
-    helpers: spans.filter((s) => s.kind === "agent").length,
+    helpers: b.helpers.length,
+    helperCalls: spans.filter((s) => s.helper !== null).length,
+    helperRequests: b.requests.length - own.length,
+    helperCost: b.helpers.reduce((s, h) => s + h.cost, 0),
+    helperTokens: b.helpers.reduce((s, h) => s + h.input + h.output + h.cache_read + h.cache_write, 0),
     parallel: b.requests.filter((q) => q.tools > 1).length,
     input, output, read, write,
     tokens: input + output + read + write,
@@ -121,4 +136,17 @@ export function metrics(b: DetailBody) {
     added: b.files.reduce((s, f) => s + f.added, 0),
     removed: b.files.reduce((s, f) => s + f.removed, 0),
   };
+}
+
+/** Helpers laid on as few rows as possible without two of them overlapping. Past `most`, they share the last row. */
+export function helperRows(b: DetailBody, most = 8): number[][] {
+  const rows: { end: number; of: number[] }[] = [];
+  b.helpers.map((h, i) => ({ i, from: ms(h.from), to: ms(h.to) })).sort((a, c) => a.from - c.from).forEach((h) => {
+    let row = rows.find((r) => r.end <= h.from);
+    if (!row && rows.length < most) rows.push((row = { end: 0, of: [] }));
+    row ??= rows[rows.length - 1];
+    row.of.push(h.i);
+    row.end = Math.max(row.end, h.to);
+  });
+  return rows.map((r) => r.of);
 }

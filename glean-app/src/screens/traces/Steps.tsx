@@ -8,7 +8,7 @@ import { Markdown } from "../../Markdown";
 import { clock, copy, duration, int, money, msDuration, pct } from "./fmt";
 import { Code, JsonTree, Meter } from "./parts";
 import { allSteps, errorLine, groupLabel, repeats, rowsOf, SLOW_MS, stepId, timeByKey, timing, type Filter, type Row } from "./layout";
-import type { Detail, Span, Turn } from "./types";
+import type { Detail, Helper, Span, Turn } from "./types";
 
 const ICON: Record<Span["kind"], IconName> = { shell: "terminal", read: "doc", search: "search", edit: "edit", web: "web", agent: "agents", mcp: "server", plan: "plan", ask: "ask", other: "tools" };
 
@@ -42,6 +42,8 @@ export function Steps({ d, sel, setSel, filter, setFilter }: Props) {
     }
     setSel(id);
   };
+  // Arriving with something already picked (from the timeline), show it in the list.
+  useEffect(() => { jump(sel); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { list.current?.querySelector(`[data-id="${sel}"]`)?.scrollIntoView({ block: "nearest" }); }, [sel, rows.length]);
 
   const nextFailure = () => {
@@ -192,11 +194,11 @@ function SessionPane({ d, jump }: { d: Detail; jump: (id: string) => void }) {
   const again = repeats(b).slice(0, 4);
   const slowest = [...all].sort((a, c) => c.span.ms - a.span.ms).filter((x) => x.span.ms >= 5000).slice(0, 5);
   const last = [...b.turns].reverse().find((t) => t.reply);
-  const times = d.usual_cost > 0 ? b.cost / d.usual_cost : 0;
+  const times = d.usual_cost > 0 ? d.cost / d.usual_cost : 0; // both without helpers
   return (
     <>
       <Facts items={[["Working time", duration(b.seconds)], ["Waiting on you", duration(f.wait_seconds)], ["Cost", money(b.cost), times > 2 ? "warn" : undefined],
-        ["Against your usual", times ? `${times.toFixed(1)}×` : "–", times > 2 ? "warn" : undefined], ["Steps", int(b.tool_calls)], ["Failed", int(b.failed), b.failed ? "bad" : undefined],
+        ["Against your usual", times ? `${times.toFixed(1)}×` : "–", times > 2 ? "warn" : undefined], ["Steps", int(allSteps(b).length)], ["Failed", int(b.failed), b.failed ? "bad" : undefined],
         ["Peak context", tokens(f.peak_context), f.peak_context > 150_000 ? "warn" : undefined], ["Cache hit rate", f.cache_hit_rate === null ? "–" : pct(f.cache_hit_rate)]]} />
       {last && <section><h3>Where it ended up</h3><Fold><Markdown text={last.reply.slice(0, 2000)} /></Fold></section>}
       <Failures list={all.filter((x) => x.span.failed)} jump={jump} />
@@ -233,6 +235,7 @@ function TurnPane({ d, t, jump }: { d: Detail; t: number; jump: (id: string) => 
 function StepPane({ d, t, i, jump }: { d: Detail; t: number; i: number; jump: (id: string) => void }) {
   const turn = d.detail.turns[t], s = turn.spans[i];
   const [raw, setRaw] = useState(false);
+  const sent = d.detail.helpers.filter((h) => h.span === s.id);
   // The nearest thing the agent said before this step is why it did it.
   const why = [...turn.spans.slice(0, i + 1)].reverse().find((x) => x.say)?.say;
   const order = allSteps(d.detail).map((x) => x.id), here = order.indexOf(stepId(t, i));
@@ -253,11 +256,32 @@ function StepPane({ d, t, i, jump }: { d: Detail; t: number; i: number; jump: (i
           <Fold end={s.failed}><Code text={pretty(s.output)} bad={s.failed} /></Fold>
           {s.output.startsWith("…") && <small className="faint">Showing the end of the output.</small>}</section>
       </>}
+      {sent.map((h, i) => <HelperPane key={i} h={h} />)}
       <div className="trs-step-nav">
         <Btn disabled={here <= 0} onClick={() => jump(order[here - 1])}>Previous step</Btn>
         <Btn disabled={here >= order.length - 1} onClick={() => jump(order[here + 1])}>Next step</Btn>
       </div>
     </>
+  );
+}
+
+/** What a helper did with the job it was given: the sums, then its tool calls in order. */
+function HelperPane({ h }: { h: Helper }) {
+  return (
+    <section>
+      <h3>What the helper did: {h.label}</h3>
+      <dl className="trs-facts">
+        <div><dt>Ran for</dt><dd>{msDuration(new Date(h.to).getTime() - new Date(h.from).getTime())}</dd></div>
+        <div><dt>Model requests</dt><dd>{int(h.requests)}</dd></div>
+        <div><dt>Tokens</dt><dd>{tokens(h.input + h.output + h.cache_read + h.cache_write)}</dd></div>
+        <div><dt>Cost</dt><dd>{money(h.cost)}</dd></div>
+      </dl>
+      <Fold>
+        <ul className="trs-files">{h.steps.map((s, i) => (
+          <li key={i} className={s.failed ? "trs-failed" : ""} title={s.target}><span>{s.title}</span><i>{s.failed ? "failed, " : ""}{msDuration(s.ms)}</i></li>
+        ))}</ul>
+      </Fold>
+    </section>
   );
 }
 

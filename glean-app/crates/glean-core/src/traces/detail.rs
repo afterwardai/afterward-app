@@ -7,10 +7,10 @@ use regex::bytes::Regex;
 use serde::Serialize;
 use serde_json::Value;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::File,
     io::{BufRead, BufReader},
-    path::Path,
+    path::{Path, PathBuf},
     sync::OnceLock,
 };
 
@@ -57,6 +57,24 @@ pub struct Request {
     /// What the cached part would have cost on top at the full input price.
     pub saved: f64,
     pub tools: u32,
+    /// Which helper made it; `None` is the agent you were talking to.
+    pub helper: Option<usize>,
+}
+
+/// One tool call a helper made. The whole record stays in the helper's own log.
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct HelperStep { pub at: DateTime<Utc>, pub ms: f64, pub kind: &'static str, pub name: String, pub title: String, pub target: String, pub failed: bool, pub denied: bool }
+
+/// An agent the session sent off to do part of the work, read from its own log.
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Helper {
+    pub turn: usize,
+    /// The call that started it, when the log says which one.
+    pub span: Option<u32>,
+    pub label: String, pub role: String, pub model: String,
+    pub from: DateTime<Utc>, pub to: DateTime<Utc>,
+    pub requests: u32, pub input: u64, pub output: u64, pub cache_read: u64, pub cache_write: u64, pub cost: f64,
+    pub steps: Vec<HelperStep>,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -72,6 +90,7 @@ pub struct Detail {
     pub requests: Vec<Request>,
     /// When the conversation was summarized to make room.
     pub compactions: Vec<DateTime<Utc>>,
+    pub helpers: Vec<Helper>,
 }
 
 struct Rx { wanted: Regex, blob: Regex }
@@ -148,9 +167,21 @@ fn describe(name: &str, input: &Value, cwd: &str) -> Act {
     }
 }
 
-pub fn load(path: &Path) -> Detail {
+/// One log as it was read, before prices and totals.
+#[derive(Default)]
+struct Log {
+    d: Detail,
+    files: HashMap<String, FileEdit>,
+    /// Tool call id to the turn and span number it became.
+    calls: HashMap<String, (usize, u32)>,
+}
+
+/// Reads one log. A helper's log is all "sidechain" lines. `seen` holds the ids already counted from other logs,
+/// because a forked helper starts with a copy of the conversation it came from.
+fn read(path: &Path, helper: bool, seen: &mut HashSet<String>) -> Log {
     let mut d = Detail::default();
-    let Ok(f) = File::open(path) else { return d };
+    let mut calls: HashMap<String, (usize, u32)> = HashMap::new();
+    let Ok(f) = File::open(path) else { return Log::default() };
     let mut rd = BufReader::with_capacity(1 << 20, f);
     let mut buf = Vec::with_capacity(1 << 16);
     let r = rx();
@@ -169,7 +200,7 @@ pub fn load(path: &Path) -> Detail {
         match rd.read_until(b'\n', &mut buf) { Ok(0) | Err(_) => break, Ok(_) => {} }
         if !r.wanted.is_match(&buf) || r.blob.is_match(&buf) { continue }
         let Ok(o) = serde_json::from_slice::<Value>(&buf) else { continue };
-        if o.get("isSidechain").and_then(Value::as_bool) == Some(true) { continue }
+        if !helper && o.get("isSidechain").and_then(Value::as_bool) == Some(true) { continue }
         let Some(ts) = o.get("timestamp").and_then(Value::as_str).and_then(|t| t.parse::<DateTime<Utc>>().ok()) else { continue };
         let Some(m) = o.get("message") else { continue };
         if cwd.is_empty() { if let Some(c) = o.get("cwd").and_then(Value::as_str) { cwd = c.to_string() } }
@@ -180,7 +211,7 @@ pub fn load(path: &Path) -> Detail {
             let t = d.turns.len() - 1;
             let mut request = None;
             if let (Some(id), Some(u), Some(model)) = (m.get("id").and_then(Value::as_str), m.get("usage"), m.get("model").and_then(Value::as_str)) {
-                if model != "<synthetic>" {
+                if model != "<synthetic>" && !seen.contains(id) {
                     let g = |k: &str| u.get(k).and_then(Value::as_u64).unwrap_or(0);
                     let out = g("output_tokens");
                     let at = *by_id.entry(id.to_string()).or_insert_with(|| {
@@ -201,6 +232,7 @@ pub fn load(path: &Path) -> Detail {
                     Some("text") => { if let Some(tx) = b.get("text").and_then(Value::as_str) { if !tx.trim().is_empty() { d.turns[t].reply = clip_head(tx, 6000); say = Some(clip_head(tx.trim(), 600)) } } }
                     Some("tool_use") => {
                         let (Some(id), Some(name)) = (b.get("id").and_then(Value::as_str), b.get("name").and_then(Value::as_str)) else { continue };
+                        if seen.contains(id) { continue }
                         let empty = Value::Object(Default::default());
                         let input = b.get("input").unwrap_or(&empty);
                         let mut body = String::new();
@@ -219,6 +251,7 @@ pub fn load(path: &Path) -> Detail {
                         span_id += 1;
                         d.turns[t].spans.push(Span { id: span_id, turn: t, name: name.to_string(), title: clip_head(&a.title, 100), input: clip_head(&body, 2500), at: ts, kind: a.kind, target: clip(&a.target, 200), key: a.key, say: say.take().unwrap_or_default(), ..Default::default() });
                         pending.insert(id.to_string(), (t, d.turns[t].spans.len() - 1));
+                        calls.insert(id.to_string(), (t, span_id));
                         if let Some(q) = request { d.requests[q].tools += 1 }
                     }
                     _ => {}
@@ -261,6 +294,65 @@ pub fn load(path: &Path) -> Detail {
         }
     }
     if let Some(i) = d.turns.len().checked_sub(1) { d.turns[i].seconds = active }
+    seen.extend(by_id.into_keys());
+    seen.extend(calls.keys().cloned());
+    Log { d, files, calls }
+}
+
+/// The logs of the helpers a session started: in its own folder, or (older versions) beside it.
+fn helper_logs(session: &Path) -> Vec<PathBuf> {
+    fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().to_string();
+            if e.file_type().is_ok_and(|t| t.is_dir()) { walk(&p, out) }
+            else if name.starts_with("agent-") && name.ends_with(".jsonl") { out.push(p) }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&session.with_extension("").join("subagents"), &mut out);
+    let id = session.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let of_this = format!("\"sessionId\":\"{id}\"");
+    for e in session.parent().and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if !(name.starts_with("agent-") && name.ends_with(".jsonl")) || e.path() == session { continue }
+        let mut first = String::new();
+        if File::open(e.path()).and_then(|f| BufReader::new(f).read_line(&mut first)).is_ok() && first.contains(&of_this) { out.push(e.path()) }
+    }
+    out.sort();
+    out
+}
+
+/// Adds one helper's work to the session, under the prompt that was running when it was sent.
+fn add_helper(main: &mut Log, path: &Path, seen: &mut HashSet<String>) {
+    let log = read(path, true, seen);
+    let steps: Vec<HelperStep> = log.d.turns.iter().flat_map(|t| &t.spans)
+        .map(|s| HelperStep { at: s.at, ms: s.ms, kind: s.kind, name: s.name.clone(), title: s.title.clone(), target: s.target.clone(), failed: s.failed, denied: s.denied }).collect();
+    if log.d.requests.is_empty() && steps.is_empty() { return }
+    let from = log.d.requests.iter().map(|q| q.from).chain(steps.iter().map(|s| s.at)).min().unwrap_or_default();
+    let to = log.d.requests.iter().map(|q| q.at).chain(steps.iter().map(|s| s.at + chrono::Duration::milliseconds(s.ms as i64))).max().unwrap_or(from);
+    let meta: Value = std::fs::read(path.with_extension("meta.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+    let text = |k: &str| meta.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+    let call = meta.get("toolUseId").and_then(Value::as_str).and_then(|id| main.calls.get(id)).copied();
+    let turn = call.map(|c| c.0).unwrap_or_else(|| main.d.turns.iter().rposition(|t| t.at <= from).unwrap_or(0));
+    if main.d.turns.is_empty() { return }
+    let index = main.d.helpers.len();
+    let asked = log.d.turns.first().map(|t| t.prompt.clone()).unwrap_or_default();
+    let label = Some(text("description")).filter(|l| !l.is_empty()).unwrap_or(asked);
+    main.d.helpers.push(Helper { turn, span: call.map(|c| c.1), label: clip(&label, 120), role: text("agentType"), from, to, steps, ..Default::default() });
+    main.d.requests.extend(log.d.requests.into_iter().map(|q| Request { turn, helper: Some(index), ..q }));
+    for (path, f) in log.files {
+        let into = main.files.entry(path.clone()).or_insert_with(|| FileEdit { path, ..Default::default() });
+        into.edits += f.edits; into.added += f.added; into.removed += f.removed;
+    }
+}
+
+pub fn load(path: &Path) -> Detail {
+    let mut seen = HashSet::new();
+    let mut main = read(path, false, &mut seen);
+    for f in helper_logs(path) { add_helper(&mut main, &f, &mut seen) }
+    let Log { mut d, files, .. } = main;
+    d.requests.sort_by_key(|q| q.at);
     let mut models: HashMap<String, ModelCost> = HashMap::new();
     for q in &mut d.requests {
         let part = |i, o, r, w| pricing::cost(&q.model, i, o, r, w);
@@ -270,6 +362,10 @@ pub fn load(path: &Path) -> Detail {
         q.saved = (part(q.cache_read, 0, 0, 0) - q.cost_read).max(0.0);
         let t = &mut d.turns[q.turn];
         t.cost += q.cost; t.out_tokens += q.output; t.in_tokens += q.input + q.cache_read + q.cache_write;
+        if let Some(h) = q.helper.and_then(|i| d.helpers.get_mut(i)) {
+            h.requests += 1; h.input += q.input; h.output += q.output; h.cache_read += q.cache_read; h.cache_write += q.cache_write; h.cost += q.cost;
+            h.model = q.model.clone();
+        }
         let mc = models.entry(q.model.clone()).or_insert_with(|| ModelCost { model: q.model.clone(), ..Default::default() });
         mc.input += q.input; mc.output += q.output; mc.cache_read += q.cache_read; mc.cache_write += q.cache_write; mc.cost += q.cost;
     }
@@ -280,7 +376,7 @@ pub fn load(path: &Path) -> Detail {
 /// Puts every turn and tool call on one working-time axis (time you were away is left out), and totals the rest.
 fn finish(d: &mut Detail, mut files: Vec<FileEdit>, mut models: Vec<ModelCost>) {
     let empty_start = |t: &Turn| t.replies == 0 && t.spans.is_empty() && t.prompt == "Session start";
-    if d.turns.first().is_some_and(empty_start) { d.turns.remove(0); for q in &mut d.requests { q.turn = q.turn.saturating_sub(1) } }
+    if d.turns.first().is_some_and(empty_start) { d.turns.remove(0); for q in &mut d.requests { q.turn = q.turn.saturating_sub(1) } for h in &mut d.helpers { h.turn = h.turn.saturating_sub(1) } }
     for (i, t) in d.turns.iter_mut().enumerate() { t.id = i; for s in &mut t.spans { s.turn = i } }
     let mut offset = 0.0;
     for t in &mut d.turns {
@@ -294,9 +390,9 @@ fn finish(d: &mut Detail, mut files: Vec<FileEdit>, mut models: Vec<ModelCost>) 
     }
     d.seconds = offset.max(1.0);
     d.cost = d.turns.iter().map(|t| t.cost).sum();
-    d.tool_calls = d.turns.iter().map(|t| t.spans.len()).sum();
+    d.tool_calls = d.turns.iter().map(|t| t.spans.len()).sum::<usize>() + d.helpers.iter().map(|h| h.steps.len()).sum::<usize>();
     d.failed = d.turns.iter().map(|t| t.spans.iter().filter(|s| s.failed).count()).sum();
-    d.model_calls = d.turns.iter().map(|t| t.replies).sum();
+    d.model_calls = d.requests.len() as u32;
     files.sort_by(|a, b| (b.edits, b.added).cmp(&(a.edits, a.added)).then(a.path.cmp(&b.path)));
     models.sort_by(|a, b| b.cost.partial_cmp(&a.cost).unwrap_or(std::cmp::Ordering::Equal));
     d.files = files; d.models = models;
@@ -322,6 +418,27 @@ mod tests {
         ];
         for l in lines { writeln!(f, "{l}").unwrap() }
         p
+    }
+
+    #[test]
+    fn helpers_are_counted_under_the_prompt_that_sent_them_and_copies_only_once() {
+        let d = tempfile::tempdir().unwrap();
+        let session = fixture(d.path());
+        let dir = d.path().join("s/subagents/workflows/w1");
+        std::fs::create_dir_all(&dir).unwrap();
+        let line = |id: &str, tool: &str, sec: i64| format!(r#"{{"type":"assistant","isSidechain":true,"sessionId":"s","timestamp":"{}","message":{{"id":"{id}","model":"claude-haiku-4","usage":{{"input_tokens":100,"output_tokens":10}},"content":[{{"type":"tool_use","id":"{tool}","name":"Read","input":{{"file_path":"/w/app/b.rs"}}}}]}}}}"#, t(sec));
+        // The first line is a copy of the session's own request.
+        std::fs::write(dir.join("agent-a.jsonl"), format!("{}\n{}\n", line("m1", "u1", 10), line("h1", "hu1", 15))).unwrap();
+        std::fs::write(dir.join("agent-a.meta.json"), r#"{"agentType":"Explore","description":"Look around","toolUseId":"u2"}"#).unwrap();
+        std::fs::write(d.path().join("agent-old.jsonl"), line("h2", "hu2", 2001) + "\n").unwrap();
+        let det = load(&session);
+        assert_eq!(det.helpers.len(), 2);
+        let h = det.helpers.iter().find(|h| h.label == "Look around").unwrap();
+        assert_eq!((h.turn, h.span, h.requests, h.input, h.steps.len(), h.role.as_str()), (0, Some(2), 1, 100, 1, "Explore"));
+        assert_eq!(det.helpers.iter().find(|h| h.label != "Look around").unwrap().turn, 1);
+        assert_eq!((det.model_calls, det.tool_calls), (5, 4));
+        assert_eq!(det.turns[0].spans.len(), 2, "helper steps stay with the helper");
+        assert!(det.cost > det.requests.iter().filter(|q| q.helper.is_none()).map(|q| q.cost).sum::<f64>());
     }
 
     #[test]

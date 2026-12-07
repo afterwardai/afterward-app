@@ -1,5 +1,5 @@
 // Realistic sample data so `pnpm dev` in a plain browser shows every Traces screen. Deterministic, no randomness.
-import type { ChartDay, Detail, History, HistoryArgs, Live, LiveAgent, LogLine, Logs, Note, PromptRow, Prompts, SessionRow, Span, Stats, Request, Turn } from "./types";
+import type { ChartDay, Detail, History, HistoryArgs, Live, LiveAgent, LogLine, Logs, Note, PromptRow, Prompts, SessionRow, Span, Stats, Request, Turn, Helper, HelperStep } from "./types";
 
 const r = (i: number, k: number) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
 const TITLES = ["Add retry with backoff to the billing webhook handler", "Add a CSV export to the orders table. Reuse the existing Table component.", "Make search faster",
@@ -89,8 +89,25 @@ export function sampleDetail(file: string): Detail {
     const read = 30_000 + (t * 12 + k) * 4_100, write = k === 0 ? 18_000 : 2_000 + Math.floor(r(k, t + 2) * 5000), input = 40 + Math.floor(r(k, t + 3) * 900), output = 200 + Math.floor(r(k, t + 4) * 2400);
     const cost = { cost_input: input * 3e-6, cost_output: output * 15e-6, cost_read: read * 3e-7, cost_write: write * 3.75e-6 };
     return { turn: t, from: new Date(start).toISOString(), at: new Date(start + 2000 + r(k, t + 5) * 9000).toISOString(), model: "claude-sonnet-5-5", input, output, cache_read: read, cache_write: write,
-      ...cost, cost: cost.cost_input + cost.cost_output + cost.cost_read + cost.cost_write, saved: read * 2.7e-6, tools: k % 3 === 0 ? 2 : 1 };
+      ...cost, cost: cost.cost_input + cost.cost_output + cost.cost_read + cost.cost_write, saved: read * 2.7e-6, tools: k % 3 === 0 ? 2 : 1, helper: null };
   }));
+  // Two helpers sent side by side during the second prompt.
+  const sentAt = new Date(turns[1].at).getTime() + 20_000;
+  const helpers: Helper[] = ["Find every caller of retry", "Check how other services back off"].map((label, i) => {
+    const from = sentAt + i * 3000, to = from + 70_000 + i * 30_000;
+    const mine: Request[] = Array.from({ length: 3 + i }, (_, k) => {
+      const at = from + ((k + 1) / (4 + i)) * (to - from), read = 12_000 + k * 3000;
+      const cost = { cost_input: 3000 * 8e-7, cost_output: 600 * 4e-6, cost_read: read * 8e-8, cost_write: 1000 * 1e-6 };
+      return { turn: 1, from: new Date(at - 4000).toISOString(), at: new Date(at).toISOString(), model: "claude-haiku-5-5", input: 3000, output: 600, cache_read: read, cache_write: 1000,
+        ...cost, cost: cost.cost_input + cost.cost_output + cost.cost_read + cost.cost_write, saved: read * 7.2e-7, tools: 2, helper: i };
+    });
+    requests.push(...mine);
+    const steps: HelperStep[] = Array.from({ length: 5 + i * 3 }, (_, k) => ({ at: new Date(from + k * 8000).toISOString(), ms: 900 + r(k, i + 7) * 5000, kind: k % 2 ? "read" : "search", name: k % 2 ? "Read" : "Grep",
+      title: k % 2 ? "Read retry.rs" : "Search for “backoff”", target: "src/billing", failed: i === 1 && k === 3, denied: false }));
+    return { turn: 1, span: turns[1].spans[0].id, label, role: "Explore", model: "claude-haiku-5-5", from: new Date(from).toISOString(), to: new Date(to).toISOString(), requests: mine.length,
+      input: 3000 * mine.length, output: 600 * mine.length, cache_read: mine.reduce((a, q) => a + q.cache_read, 0), cache_write: 1000 * mine.length, cost: mine.reduce((a, q) => a + q.cost, 0), steps };
+  });
+  requests.sort((a, b) => a.at.localeCompare(b.at));
   for (const t of turns) {
     const mine = requests.filter((q) => q.turn === t.id);
     t.cost = mine.reduce((a, q) => a + q.cost, 0);
@@ -100,7 +117,7 @@ export function sampleDetail(file: string): Detail {
   return {
     file, agent: row.agent, readable: row.agent === "Claude", title: row.title, project: row.project, cwd: row.cwd, branch: row.branch, first: row.first, last: row.last, folder_exists: row.folder_exists, cost: row.cost, usual_cost: 1.9, tokens: row.tokens, outcome: row.outcome,
     facts: { last_text: "Opened PR #4521. Checks are running.", wait_seconds: 640, peak_context: 168_000, compactions: 1, loops: [{ what: "Re-ran the same failing command 4 times", detail: "cargo test billing::retry_exhausts_after_five", count: 4 }], context: Array.from({ length: 30 }, (_, i) => 14_000 + i * 5200), model_switches: 0, cache_hit_rate: 0.93 },
-    detail: { turns, requests, compactions: [requests[Math.floor(requests.length * 0.6)].at], files: [{ path: "src/billing/retry.rs", edits: 3, added: 42, removed: 8 }, { path: "tests/retry_test.rs", edits: 2, added: 28, removed: 0 }], models: [{ model: "claude-sonnet-5-5", input: 40_000, output: 18_000, cache_read: 2_900_000, cache_write: 120_000, cost: row.cost }],
+    detail: { turns, requests, helpers, compactions: [requests[Math.floor(requests.length * 0.6)].at], files: [{ path: "src/billing/retry.rs", edits: 3, added: 42, removed: 8 }, { path: "tests/retry_test.rs", edits: 2, added: 28, removed: 0 }], models: [{ model: "claude-sonnet-5-5", input: 40_000, output: 18_000, cache_read: 2_900_000, cache_write: 120_000, cost: row.cost }],
       seconds: offset, cost: turns.reduce((s, t) => s + t.cost, 0), tool_calls: id, failed: turns.reduce((s, t) => s + t.spans.filter((x) => x.failed).length, 0), model_calls: turns.reduce((s, t) => s + t.replies, 0) },
     note: row.note,
   };

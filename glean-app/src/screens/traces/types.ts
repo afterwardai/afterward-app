@@ -30,9 +30,14 @@ export interface FileEdit { path: string; edits: number; added: number; removed:
 export interface ModelCost { model: string; input: number; output: number; cache_read: number; cache_write: number; cost: number }
 export interface Request {
   turn: number; from: string; at: string; model: string; input: number; output: number; cache_read: number; cache_write: number;
-  cost: number; cost_input: number; cost_output: number; cost_read: number; cost_write: number; saved: number; tools: number;
+  cost: number; cost_input: number; cost_output: number; cost_read: number; cost_write: number; saved: number; tools: number; helper: number | null;
 }
-export interface DetailBody { requests: Request[]; compactions: string[]; turns: Turn[]; files: FileEdit[]; models: ModelCost[]; seconds: number; cost: number; tool_calls: number; failed: number; model_calls: number }
+export interface HelperStep { at: string; ms: number; kind: Span["kind"]; name: string; title: string; target: string; failed: boolean; denied: boolean }
+export interface Helper {
+  turn: number; span: number | null; label: string; role: string; model: string; from: string; to: string;
+  requests: number; input: number; output: number; cache_read: number; cache_write: number; cost: number; steps: HelperStep[];
+}
+export interface DetailBody { requests: Request[]; compactions: string[]; helpers: Helper[]; turns: Turn[]; files: FileEdit[]; models: ModelCost[]; seconds: number; cost: number; tool_calls: number; failed: number; model_calls: number }
 export interface Detail {
   file: string; agent: string; readable: boolean; title: string; project: string; cwd: string; branch: string; first: string | null; last: string | null;
   folder_exists: boolean; cost: number; usual_cost: number; tokens: number; outcome: Outcome;
