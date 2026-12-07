@@ -1,9 +1,9 @@
 use glean_core::today;
 
 #[tauri::command]
-async fn today_summary() -> today::Summary {
+async fn today_summary(days: u32) -> today::Summary {
     // Scanning logs touches the disk, so keep it off the UI thread.
-    tauri::async_runtime::spawn_blocking(today::summary).await.unwrap_or_else(|_| today::summary())
+    tauri::async_runtime::spawn_blocking(move || today::summary(days)).await.unwrap_or_else(|_| today::summary(days))
 }
 
 /// The one command every other screen uses. Work runs off the UI thread.

@@ -1,8 +1,9 @@
 import { Loading } from "../../brand";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { call } from "../../api";
 import { ago, bytes } from "../../format";
-import { Btn, Card, CardHead, Confirm, Drawer, Empty, Page, Seg, StatStrip, Table, Tag, useLoad } from "../../kit";
+import { Ico } from "../../icons";
+import { atLeast, Btn, Card, CardHead, Confirm, Drawer, Empty, Page, Seg, StatStrip, Table, Tag, useCountUp, useLoad } from "../../kit";
 import { Contribution, Stack } from "./charts";
 import { sampleHistory, samplePlan, sampleScan, sampleSources } from "./samples";
 import { TIERS, tierTitle, type Entry, type History, type Item, type Outcome, type Scan, type Source, type Sources, type Tier } from "./types";
@@ -15,7 +16,13 @@ const TIER_CLS: Record<Tier, string> = { rebuildable: "k0", on_remote: "k2", onl
 export function SmartScan({ go }: { go: Go }) {
   const [mode, setMode] = useState<Mode>("review");
   const [force, setForce] = useState(0);
-  const scan = useLoad(() => call<Scan>("disk", "scan", { force: force > 0 }, sampleScan), [force]);
+  const [scanning, setScanning] = useState(false);
+  const scan = useLoad(() => {
+    const read = call<Scan>("disk", "scan", { force: force > 0 }, sampleScan);
+    if (!force) return read;
+    setScanning(true);
+    return atLeast(900, read).finally(() => setScanning(false));
+  }, [force]);
   const hist = useLoad(() => call<History>("disk", "history", { weeks: 26 }, sampleHistory));
   const [review, setReview] = useState<{ entries: string[]; buildOnly: string[]; title: string } | null>(null);
   const rescan = () => { setForce((n) => n + 1); hist.reload(); };
@@ -23,8 +30,9 @@ export function SmartScan({ go }: { go: Go }) {
   const needsLook = s ? s.items.filter((i) => i.tier === "only_here").reduce((a, i) => a + i.bytes, 0) : 0;
   return (
     <Page title="Smart scan" subtitle="Junk, developer clutter and agent data, sorted by what losing it would cost" state={scan}
-      actions={<><Seg value={mode} onChange={setMode} options={[{ id: "review", label: "Review" }, { id: "agent", label: "Agent data" }, { id: "history", label: "History" }]} /><Btn onClick={rescan} disabled={scan.loading}>{scan.loading ? "Scanning…" : "Scan again"}</Btn></>}>
+      actions={<><Seg value={mode} onChange={setMode} options={[{ id: "review", label: "Review" }, { id: "agent", label: "Agent data" }, { id: "history", label: "History" }]} /><Btn icon="scan" busy={scan.loading || scanning} onClick={rescan}>{scan.loading || scanning ? "Scanning…" : "Scan again"}</Btn></>}>
       {(sc) => <>
+        {scanning && <div className="sweep" role="status" aria-label="Scanning" />}
         <StatStrip stats={[
           { label: "Safe to clear", value: bytes(sc.safe_bytes), note: "Rebuildable or on a remote" },
           { label: "Needs a look", value: bytes(needsLook), note: "Only here: nowhere else has it" },
@@ -97,7 +105,7 @@ function Review({ sc, onReview, go }: { sc: Scan; onReview: (r: { entries: strin
           <div className="row-flex"><b className="grow">Basket</b><span className="faint">{count} item{count === 1 ? "" : "s"} · {bytes(total)}</span></div>
           <p className="dim small">Nothing is removed until you confirm. Safe items start ticked. Everything goes to the Trash.</p>
           {picked.length === 0 ? <p className="dim">Tick a row to add it.</p> : <ul className="plain">{picked.map((i) => <li key={i.id} className="row-flex"><span className="grow trunc">{i.title}</span><span className="num">{bytes(bytesOf(i))}</span></li>)}</ul>}
-          <Btn primary disabled={!count} onClick={() => onReview({ ...basket, title: "Review the basket" })}>Review and clear {count ? bytes(total) : ""}</Btn>
+          <Btn primary icon="trash" disabled={!count} onClick={() => onReview({ ...basket, title: "Review the basket" })}>Review and clear {count ? bytes(total) : ""}</Btn>
           <button className="link small" onClick={() => { setOff(new Set()); setOn(new Set()); setExcluded(new Set()); setBuildOnly(new Set()); }}>Reset to the safe items</button>
           <button className="link small" onClick={() => go("cleanup", "overview")}>See the storage map</button>
         </Card>
@@ -128,24 +136,26 @@ function EntryList({ item, excluded, buildOnly, toggle, toggleBuild, cost }: { i
 
 // ---- Review drawer: the exact dry run, then the confirm --------------------------------------------------------------
 
-function ReviewDrawer({ req, onClose, onDone }: { req: { entries: string[]; buildOnly: string[]; title: string } | null; onClose: () => void; onDone: () => void }) {
+export function ReviewDrawer({ req, onClose, onDone }: { req: { entries: string[]; buildOnly: string[]; title: string } | null; onClose: () => void; onDone: () => void }) {
   const key = req ? req.entries.join("|") + "#" + req.buildOnly.join("|") : "";
   const plan = useLoad(() => req ? call<Outcome>("disk", "clean", { entries: req.entries, build_only: req.buildOnly, confirm: false }, () => samplePlan(req.entries, false)) : Promise.resolve({ data: null as unknown as Outcome, sample: false }), [key]);
-  const { busy, error, act } = useAction();
+  const { error, act } = useAction();
+  const [moving, setMoving] = useState(false);
   const [ask, setAsk] = useState(false);
   const [done, setDone] = useState<Outcome | null>(null);
-  const close = () => { setAsk(false); if (done) onDone(); setDone(null); onClose(); };
+  const close = () => { if (moving) return; setAsk(false); if (done) onDone(); setDone(null); onClose(); };
   const p = plan.data?.plan;
   const go = async () => {
-    setAsk(false);
-    const r = await act<Outcome>("clean", "disk", "clean", { entries: req!.entries, build_only: req!.buildOnly, confirm: true }, () => samplePlan(req!.entries, true));
+    setAsk(false); setMoving(true);
+    const r = await atLeast(1100, act<Outcome>("clean", "disk", "clean", { entries: req!.entries, build_only: req!.buildOnly, confirm: true }, () => samplePlan(req!.entries, true)));
     if (r) setDone(r);
+    setMoving(false);
   };
   const ok = p?.rows.filter((r) => !r.refused) ?? [], refused = p?.rows.filter((r) => r.refused) ?? [];
   return (
     <>
       <Drawer open={!!req} onClose={close} title={req?.title ?? ""}>
-        {done ? <Done o={done} /> : plan.loading && !p ? <Loading compact label="Working out exactly what would move…" /> : plan.error ? <Notice tone="warn">{plan.error}</Notice> : p && <>
+        {done ? <Done o={done} /> : moving && p ? <Moving bytesMoving={p.bytes} count={p.count} /> : plan.loading && !p ? <Loading compact label="Working out exactly what would move…" /> : plan.error ? <Notice tone="warn">{plan.error}</Notice> : p && <>
           <p className="dim">This is a dry run. Nothing has moved. Everything below is moved to the Trash, so you can put it back from there.</p>
           <div className="summary"><b className="fig">{bytes(p.bytes)}</b><span className="dim">{p.count} item{p.count === 1 ? "" : "s"}{p.snapshots > 0 ? ` · ${p.snapshots} saved as a snapshot first` : ""}</span></div>
           <Table rows={ok} rowKey={(r) => r.id} cols={[
@@ -156,7 +166,7 @@ function ReviewDrawer({ req, onClose, onDone }: { req: { entries: string[]; buil
           ]} />
           {refused.length > 0 && <Notice tone="warn"><b>{refused.length} will be skipped</b><ul className="plain">{refused.map((r) => <li key={r.id}>{r.name}: {r.refused}</li>)}</ul></Notice>}
           {error && <Notice tone="warn">{error}</Notice>}
-          <div className="acts end"><Btn onClick={close}>Close</Btn><Btn danger disabled={!ok.length || busy === "clean"} onClick={() => setAsk(true)}>{busy === "clean" ? "Moving…" : `Move ${bytes(p.bytes)} to the Trash`}</Btn></div>
+          <div className="acts end"><Btn onClick={close}>Close</Btn><Btn danger icon="trash" disabled={!ok.length} onClick={() => setAsk(true)}>{`Move ${bytes(p.bytes)} to the Trash`}</Btn></div>
         </>}
       </Drawer>
       <Confirm open={ask} title={`Move ${p ? bytes(p.bytes) : ""} to the Trash?`} confirm="Move to the Trash" onCancel={() => setAsk(false)} onConfirm={go}
@@ -165,9 +175,24 @@ function ReviewDrawer({ req, onClose, onDone }: { req: { entries: string[]; buil
   );
 }
 
+/** While the move runs: files drop into the Trash. No percentage, because the move does not report one. */
+function Moving({ bytesMoving, count }: { bytesMoving: number; count: number }) {
+  return (
+    <div className="moving" role="status" aria-live="polite">
+      <div className="moving-art" aria-hidden="true"><i /><i /><i /><Ico name="trash" size={44} /></div>
+      <b>Moving {bytes(bytesMoving)} to the Trash</b>
+      <span className="dim">{count} item{count === 1 ? "" : "s"}. This can take a moment.</span>
+    </div>
+  );
+}
+
 function Done({ o }: { o: Outcome }) {
+  const [start, setStart] = useState(0);
+  useEffect(() => setStart(o.freed), [o.freed]);
+  const freed = useCountUp(start, 800);
   return <>
-    <div className="summary"><b className="fig">{bytes(o.freed)}</b><span className="dim">moved to the Trash from {o.removed} item{o.removed === 1 ? "" : "s"}</span></div>
+    {o.removed > 0 && <svg className="done-check" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" pathLength="1" /><path d="M15 25l6 6 12-13" pathLength="1" /></svg>}
+    <div className="summary"><b className="fig">{bytes(freed)}</b><span className="dim">moved to the Trash from {o.removed} item{o.removed === 1 ? "" : "s"}</span></div>
     <p className="dim">Empty the Trash to get the space back. To undo, open History and press Restore, or use Put Back in the Trash.</p>
     {o.snapshots.length > 0 && <Notice tone="ok">{o.snapshots.length} recovery snapshot{o.snapshots.length === 1 ? "" : "s"} saved. Find them under Automations, Saved snapshots.</Notice>}
     {o.failures.length > 0 && <Notice tone="warn"><b>{o.failures.length} could not be moved</b><ul className="plain">{o.failures.map((f) => <li key={f.id}>{f.name}: {f.why}</li>)}</ul></Notice>}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { call } from "./api";
 import { Mark } from "./brand";
+import { Ico } from "./icons";
 import Onboarding from "./screens/settings/Onboarding";
 import Palette, { usePaletteShortcut } from "./screens/settings/Palette";
 import { Today } from "./screens/Today";
@@ -38,7 +39,7 @@ export function App() {
           {AREAS.map((a) => (
             <div key={a.id}>
               <button className={"ni" + (route.area === a.id ? " on" : "")} onClick={() => go(a.id)} aria-current={route.area === a.id ? "page" : undefined}>
-                <svg viewBox="0 0 16 16" aria-hidden="true"><path d={a.icon} /></svg>{a.label}
+                <Ico name={a.icon} size={17} />{a.label}
               </button>
               {route.area === a.id && a.pages.length > 1 && (
                 <div className="sb-sub">{a.pages.map((p) => <button key={p.id} className={route.page === p.id ? "on" : ""} onClick={() => go(a.id, p.id)}>{p.label}</button>)}</div>
@@ -48,7 +49,7 @@ export function App() {
         </nav>
       </aside>
       <main className="pg">
-        {route.area === "today" ? <Today go={(s) => go(s)} /> : Page ? <Page go={go} /> : <div className="soon"><h1>{cur?.label}</h1></div>}
+        {route.area === "today" ? <Today go={go} /> : Page ? <Page go={go} /> : <div className="soon"><h1>{cur?.label}</h1></div>}
       </main>
     </div>
   );

@@ -36,7 +36,7 @@ export function Models() {
   const [folders, setFolders] = useState<string[]>(loadFolders);
   const state = useLoad(() => call<ModelsScan>("library", "models_scan", { extra: folders }, sample), [folders.join("|")]);
   return <Page title="Models" subtitle="Local AI models and caches: what each costs, what is duplicated, what to move off this disk" state={state}
-    actions={<><Btn onClick={() => state.data && exportMd(state.data)} disabled={!state.data}>Export list</Btn><Btn onClick={state.reload} disabled={state.loading}>{state.loading ? "Scanning…" : "Scan again"}</Btn></>}>
+    actions={<><Btn onClick={() => state.data && exportMd(state.data)} disabled={!state.data}>Export list</Btn><Btn icon="scan" onClick={state.reload} busy={state.loading}>{state.loading ? "Scanning…" : "Scan again"}</Btn></>}>
     {(d) => <Body d={d} reload={state.reload} folders={folders} setFolders={(f) => { localStorage.setItem(FOLDERS_KEY, JSON.stringify(f)); setFolders(f); }} />}</Page>;
 }
 

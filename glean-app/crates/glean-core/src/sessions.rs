@@ -2,11 +2,13 @@
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use serde_json::Value;
-use std::{fs::File, io::{BufRead, BufReader}, path::{Path, PathBuf}, time::SystemTime};
+use std::{collections::HashMap, fs::File, io::{BufRead, BufReader}, path::{Path, PathBuf}, sync::{LazyLock, Mutex}, time::SystemTime};
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct SessionInfo {
     pub id: String,
+    /// The log file, so the screen can open this session's trace.
+    pub file: String,
     pub agent: String,
     pub project: String,
     pub title: String,
@@ -30,11 +32,23 @@ pub fn scan(root: &Path, days: i64) -> Vec<SessionInfo> {
             if path.extension().and_then(|e| e.to_str()) != Some("jsonl") { continue }
             let fresh = f.metadata().and_then(|m| m.modified()).map(|t| t >= cutoff).unwrap_or(false);
             if !fresh { continue }
-            if let Some(s) = parse(&path) { out.push(s) }
+            if let Some(s) = cached(&path) { out.push(s) }
         }
     }
     out.sort_by(|a, b| b.last.cmp(&a.last));
     out
+}
+
+/// `parse`, remembered until the log changes: Today refreshes often and a long range holds many logs.
+fn cached(path: &Path) -> Option<SessionInfo> {
+    type Seen = HashMap<PathBuf, (SystemTime, u64, Option<SessionInfo>)>;
+    static SEEN: LazyLock<Mutex<Seen>> = LazyLock::new(Default::default);
+    let meta = std::fs::metadata(path).ok()?;
+    let key = (meta.modified().ok()?, meta.len());
+    if let Some((t, len, s)) = SEEN.lock().ok()?.get(path) { if (*t, *len) == key { return s.clone() } }
+    let s = parse(path);
+    SEEN.lock().ok()?.insert(path.to_path_buf(), (key.0, key.1, s.clone()));
+    s
 }
 
 fn parse(path: &Path) -> Option<SessionInfo> {
@@ -65,7 +79,7 @@ fn parse(path: &Path) -> Option<SessionInfo> {
             _ => {}
         }
     }
-    Some(SessionInfo { id, agent: "Claude Code".into(), project, title, last: last?, tokens_in: tin, tokens_out: tout, cache_read: cache })
+    Some(SessionInfo { id, file: path.display().to_string(), agent: "Claude Code".into(), project, title, last: last?, tokens_in: tin, tokens_out: tout, cache_read: cache })
 }
 
 /// A readable title from a user message, or None when the message is machine text (hooks, reminders, command output) that says nothing about the task.
@@ -88,6 +102,16 @@ pub fn daily_tokens(sessions: &[SessionInfo], days: usize) -> Vec<f64> {
         let d = s.last.with_timezone(&chrono::Local).date_naive();
         let ago = (today - d).num_days();
         if ago >= 0 && (ago as usize) < days { out[days - 1 - ago as usize] += (s.tokens_in + s.tokens_out) as f64 }
+    }
+    out
+}
+
+/// Tokens per hour for the last 24 hours, oldest first.
+pub fn hourly_tokens(sessions: &[SessionInfo], now: DateTime<Utc>) -> Vec<f64> {
+    let mut out = vec![0.0; 24];
+    for s in sessions {
+        let ago = (now - s.last).num_seconds().max(0) / 3600;
+        if ago < 24 { out[23 - ago as usize] += (s.tokens_in + s.tokens_out) as f64 }
     }
     out
 }

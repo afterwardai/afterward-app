@@ -1,6 +1,7 @@
 // Shared UI kit. Screens compose these; do not restyle them per screen.
 import { Loading } from "./brand";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Ico, type IconName } from "./icons";
 import { Spark } from "./Spark";
 
 export const Card = ({ children, pad, className = "" }: { children: ReactNode; pad?: boolean; className?: string }) =>
@@ -12,8 +13,39 @@ export const CardHead = ({ title, right }: { title: ReactNode; right?: ReactNode
 export const Tag = ({ children, tone }: { children: ReactNode; tone?: "amber" | "red" | "green" | "blue" }) =>
   <span className={`tag ${tone ?? ""}`}>{children}</span>;
 
-export const Btn = ({ children, onClick, primary, danger, disabled, title }: { children: ReactNode; onClick?: () => void; primary?: boolean; danger?: boolean; disabled?: boolean; title?: string }) =>
-  <button className={`btn ${primary ? "primary" : ""} ${danger ? "danger" : ""}`} onClick={onClick} disabled={disabled} title={title}>{children}</button>;
+/** The one button. `busy` keeps full colour, moves the icon and stops a second click. */
+export const Btn = ({ children, onClick, primary, danger, disabled, title, icon, busy }: { children: ReactNode; onClick?: () => void; primary?: boolean; danger?: boolean; disabled?: boolean; title?: string; icon?: IconName; busy?: boolean }) =>
+  <button className={`btn ${primary ? "primary" : ""} ${danger ? "danger" : ""} ${busy ? `busy busy-${icon}` : ""}`} onClick={onClick} disabled={disabled || busy} aria-busy={busy || undefined} title={title}>
+    {icon && <Ico name={icon} size={15} />}{children}</button>;
+
+const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Counts from the number on screen to the new one, so a rescan or cleanup shows what changed. */
+export function useCountUp(value: number, ms = 600) {
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
+  useEffect(() => {
+    const start = from.current;
+    if (start === value) return;
+    if (still()) { from.current = value; setShown(value); return; }
+    const t0 = performance.now(); let raf = 0;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / ms);
+      from.current = start + (value - start) * (1 - (1 - k) ** 3);
+      setShown(from.current);
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    // A hidden window gets no frames, so make sure the real number lands anyway.
+    const done = setTimeout(() => { from.current = value; setShown(value); }, ms + 100);
+    return () => { cancelAnimationFrame(raf); clearTimeout(done); };
+  }, [value, ms]);
+  return shown;
+}
+
+/** Keeps a step the person asked for on screen long enough to be seen, even when it returns at once. */
+export const atLeast = async <T,>(ms: number, work: Promise<T>): Promise<T> =>
+  (await Promise.all([work, new Promise((r) => setTimeout(r, ms))]))[0];
 
 export const Bar = ({ value, tone }: { value: number; tone?: "amber" | "red" }) =>
   <span className={`bar ${tone ?? ""}`}><i style={{ width: `${Math.max(0, Math.min(100, value * 100))}%` }} /></span>;
@@ -55,7 +87,7 @@ export function Drawer({ open, onClose, title, children }: { open: boolean; onCl
   useEffect(() => { if (!open) return; const h = (e: KeyboardEvent) => e.key === "Escape" && onClose(); window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [open, onClose]);
   if (!open) return null;
   return <div className="scrim" onClick={onClose}><aside className="drawer" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Details">
-    <div className="dh"><b>{title}</b><button className="btn" onClick={onClose}>Close</button></div><div className="db">{children}</div></aside></div>;
+    <div className="dh"><b>{title}</b><Btn onClick={onClose}>Close</Btn></div><div className="db">{children}</div></aside></div>;
 }
 
 /** Modal for any destructive step. The caller states exactly what happens and whether it can be undone. */

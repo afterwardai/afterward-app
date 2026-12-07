@@ -72,7 +72,7 @@ function Large() {
       ? <div className="empty">Nothing matches this filter. <Btn onClick={() => { setFlt("100"); setQ(""); }}>Show everything over 100 MB</Btn></div>
       : <Table cols={cols} rows={rows} rowKey={(x) => x.path} onRow={(x) => setOpen(x.path)} selected={open} />}</Card>
     <div className="lib-sel"><span className="dim">{picked.length ? `${plural(picked.length, "file")} selected · ${bytes(picked.reduce((a, x) => a + x.bytes, 0))}` : `${plural(rows.length, "file")} · ${bytes(rows.reduce((a, x) => a + x.bytes, 0))}`}</span>
-      <Btn primary disabled={!picked.length || act.busy} onClick={() => act.review({ paths: picked.map((x) => x.path) })}>Review {picked.length} for the Trash</Btn></div>
+      <Btn primary icon="trash" disabled={!picked.length || act.busy} onClick={() => act.review({ paths: picked.map((x) => x.path) })}>Review {picked.length} for the Trash</Btn></div>
     <Drawer open={!!cur} onClose={() => setOpen(null)} title={cur?.name}>{cur && <>
       <div className="lib-tags"><TierTag tier={cur.tier} label={cur.regret} />{(cur.days_unused ?? 0) >= 365 && <Tag>Not opened in a year</Tag>}</div>
       <dl className="kv"><dt>Kind</dt><dd>{cur.kind}</dd><dt>Size</dt><dd>{bytes(cur.bytes)}</dd><dt>Where</dt><dd className="mono">{cur.folder}</dd><dt>Last opened</dt><dd>{since(cur.opened, "Unknown")}</dd></dl>
@@ -141,7 +141,7 @@ function Folders() {
   return <>
     {state.sample && <SampleBanner />}
     <div className="lib-bar"><span className="lib-inline"><b className="mono">{d ? tilde(d.path) : "~"}</b>{d && <span className="dim"> · {bytes(d.total_bytes)}</span>}</span>
-      <span className="acts"><Btn disabled={!d?.parent || d.shown === "~"} onClick={up}>Up one folder</Btn><Btn onClick={state.reload} disabled={state.loading}>{state.loading ? "Measuring…" : "Measure again"}</Btn></span></div>
+      <span className="acts"><Btn disabled={!d?.parent || d.shown === "~"} onClick={up}>Up one folder</Btn><Btn icon="scan" onClick={state.reload} busy={state.loading}>{state.loading ? "Measuring…" : "Measure again"}</Btn></span></div>
     {state.error && <Empty title="Could not read this folder">{state.error}</Empty>}
     {state.loading && !d && <Loading label="Measuring your folders. The Library folder can take a minute." />}
     {d && <>

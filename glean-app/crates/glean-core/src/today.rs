@@ -1,5 +1,6 @@
 //! The numbers behind the Today screen.
 use crate::{sessions::{self, SessionInfo}, system::{self, Snapshot}};
+use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize)]
@@ -10,8 +11,11 @@ pub struct Rule { pub id: String, pub name: String, pub detail: String, pub enab
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Summary {
-    pub today: Vec<SessionInfo>,
-    pub week_sessions: usize,
+    /// The newest sessions in the range, at most six.
+    pub recent: Vec<SessionInfo>,
+    /// Sessions in the picked range, and how many of those were active today.
+    pub sessions: usize,
+    pub today_sessions: usize,
     pub tokens_in: u64, pub tokens_out: u64, pub cache_read: u64,
     pub tokens_series: Vec<f64>,
     pub system: Snapshot,
@@ -44,16 +48,42 @@ pub fn attention(s: &Snapshot) -> Vec<Attention> {
     out
 }
 
-pub fn summary() -> Summary {
+/// Sessions last active inside the range. Their token counts cover the whole session.
+fn in_range(all: Vec<SessionInfo>, days: u32, now: DateTime<Utc>) -> Vec<SessionInfo> {
+    all.into_iter().filter(|s| now - s.last <= Duration::days(days.into())).collect()
+}
+
+/// `days` is the range the screen shows: 1, 7, 30 or 90. Memory, disk and attention are always "now".
+pub fn summary(days: u32) -> Summary {
+    let days = days.clamp(1, 90);
+    let now = Utc::now();
     let root = sessions::claude_root();
-    let all = root.as_deref().map(|r| sessions::scan(r, 7)).unwrap_or_default();
-    let start = chrono::Local::now().date_naive().and_hms_opt(0, 0, 0).and_then(|d| d.and_local_timezone(chrono::Local).single()).map(|d| d.with_timezone(&chrono::Utc));
-    let today: Vec<_> = all.iter().filter(|s| start.map_or(false, |t| s.last >= t)).cloned().collect();
+    let all = in_range(root.as_deref().map(|r| sessions::scan(r, days.into())).unwrap_or_default(), days, now);
+    let start = chrono::Local::now().date_naive().and_hms_opt(0, 0, 0).and_then(|d| d.and_local_timezone(chrono::Local).single()).map(|d| d.with_timezone(&Utc));
     let system = system::snapshot();
     Summary {
-        week_sessions: all.len(), has_logs: !all.is_empty(),
+        sessions: all.len(), has_logs: root.as_deref().is_some_and(|r| r.exists()),
+        today_sessions: all.iter().filter(|s| start.map_or(false, |t| s.last >= t)).count(),
         tokens_in: all.iter().map(|s| s.tokens_in).sum(), tokens_out: all.iter().map(|s| s.tokens_out).sum(), cache_read: all.iter().map(|s| s.cache_read).sum(),
-        tokens_series: sessions::daily_tokens(&all, 7),
-        attention: attention(&system), rules: rules(), today, system,
+        tokens_series: if days == 1 { sessions::hourly_tokens(&all, now) } else { sessions::daily_tokens(&all, days as usize) },
+        recent: all.into_iter().take(6).collect(),
+        attention: attention(&system), rules: rules(), system,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn range_keeps_only_sessions_inside_it() {
+        let now = Utc::now();
+        let at = |hours: i64| SessionInfo { id: hours.to_string(), file: String::new(), agent: "a".into(), project: "p".into(), title: "t".into(), last: now - Duration::hours(hours), tokens_in: 1, tokens_out: 1, cache_read: 0 };
+        let all = vec![at(2), at(30), at(24 * 20)];
+        assert_eq!(in_range(all.clone(), 1, now).len(), 1);
+        assert_eq!(in_range(all.clone(), 7, now).len(), 2);
+        assert_eq!(in_range(all.clone(), 30, now).len(), 3);
+        let h = sessions::hourly_tokens(&all, now);
+        assert_eq!((h.len(), h[21], h.iter().sum::<f64>()), (24, 2.0, 2.0));
     }
 }

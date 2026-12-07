@@ -63,7 +63,7 @@ export function HistoryPage() {
 
   return (
     <Page title="Sessions" subtitle="Every agent session on this Mac, searchable" state={state}
-      actions={<><Btn onClick={state.reload}>Reload</Btn><Btn onClick={() => tr<{ path: string; count: number }>("export_good_runs", {}, () => ({ path: "~/Downloads/good-runs.jsonl", count: 1 })).then((r) => say(`Saved ${r.data.count} good run${r.data.count === 1 ? "" : "s"} to ${r.data.path}`)).catch((e) => say(String(e)))}>Export good runs</Btn></>}>
+      actions={<><Btn icon="refresh" onClick={state.reload}>Reload</Btn><Btn onClick={() => tr<{ path: string; count: number }>("export_good_runs", {}, () => ({ path: "~/Downloads/good-runs.jsonl", count: 1 })).then((r) => say(`Saved ${r.data.count} good run${r.data.count === 1 ? "" : "s"} to ${r.data.path}`)).catch((e) => say(String(e)))}>Export good runs</Btn></>}>
       {(h) => (
         <>
           <Metrics h={h} period={period} setPeriod={setPeriod} agent={agent} />

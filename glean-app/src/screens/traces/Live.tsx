@@ -16,7 +16,7 @@ export function LivePage() {
   const state = useLoad(() => tr<Live>("live", { record: true }, sampleLive), [], 3000);
   return (
     <Page title="Live" subtitle="Agent processes on this Mac, refreshed every few seconds" state={state}
-      actions={<Btn onClick={state.reload}>Refresh</Btn>}>
+      actions={<Btn icon="refresh" onClick={state.reload}>Refresh</Btn>}>
       {(l) => (
         <>
           <div className="tr-machine">

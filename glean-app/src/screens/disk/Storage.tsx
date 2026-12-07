@@ -20,7 +20,7 @@ export function StorageMap({ go }: { go: Go }) {
   const measuring = cats.loading || map.loading;
   return (
     <Page title="Storage map" subtitle="Your disk, and what you can clear" state={now}
-      actions={<Btn onClick={() => { if (force) { cats.reload(); map.reload(); } else setForce(true); }} disabled={measuring}>{measuring ? "Measuring…" : "Measure again"}</Btn>}>
+      actions={<Btn onClick={() => { if (force) { cats.reload(); map.reload(); } else setForce(true); }} icon="scan" busy={measuring}>{measuring ? "Measuring…" : "Measure again"}</Btn>}>
       {(d) => <>
         {d.alerts.map((a) => <Card key={a.kind} pad className="alert-card"><div className="row-flex"><Tag tone="amber">{a.kind === "low" ? "Low space" : "Filling fast"}</Tag><b>{a.title}</b></div><p className="dim">{a.message}</p><div className="acts"><Btn primary onClick={() => go("cleanup", "clean")}>Review what to clear</Btn><Btn onClick={() => go("agents", "tools")}>See agents</Btn></div></Card>)}
         <Hero d={d} cats={cats.data} />

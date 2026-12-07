@@ -26,7 +26,7 @@ const sample = (): DockerReport => ({
 export function Containers() {
   const state = useLoad(() => call<DockerReport>("library", "docker_scan", {}, sample), []);
   return <Page title="Containers" subtitle="Docker and OrbStack: images, stopped containers, volumes and build cache, one by one" state={state}
-    actions={<Btn onClick={state.reload} disabled={state.loading}>{state.loading ? "Reading…" : "Refresh"}</Btn>}>{(d) => <Body d={d} reload={state.reload} />}</Page>;
+    actions={<Btn icon="refresh" onClick={state.reload} busy={state.loading}>{state.loading ? "Reading…" : "Refresh"}</Btn>}>{(d) => <Body d={d} reload={state.reload} />}</Page>;
 }
 
 function Body({ d, reload }: { d: DockerReport; reload: () => void }) {

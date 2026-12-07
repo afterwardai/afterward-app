@@ -36,7 +36,7 @@ const sample = (): AppsScan => ({
 export function Apps() {
   const state = useLoad(() => call<AppsScan>("library", "apps_scan", {}, sample), []);
   return <Page title="Apps" subtitle="Uninstall apps, and everything they left behind" state={state}
-    actions={<Btn onClick={state.reload} disabled={state.loading}>{state.loading ? "Scanning…" : "Scan again"}</Btn>}>{(d) => <Body d={d} reload={state.reload} />}</Page>;
+    actions={<Btn icon="scan" onClick={state.reload} busy={state.loading}>{state.loading ? "Scanning…" : "Scan again"}</Btn>}>{(d) => <Body d={d} reload={state.reload} />}</Page>;
 }
 
 function Body({ d, reload }: { d: AppsScan; reload: () => void }) {

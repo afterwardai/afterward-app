@@ -27,7 +27,7 @@ export default function Cost({ go }: { go: Go }) {
 
   return (
     <Page title={m.title} subtitle={m.subtitle} state={state}
-      actions={<>{daysControl}<Btn onClick={exportCsv} disabled={busy || !state.data?.has_usage} title="Download a CSV of per day, agent, model and project">Export CSV</Btn></>}>
+      actions={<>{daysControl}<Btn icon="export" onClick={exportCsv} disabled={busy || !state.data?.has_usage} title="Download a CSV of per day, agent, model and project">Export CSV</Btn></>}>
       {(d) => {
         if (!d.has_usage) return <Empty title="No usage found">Run Claude Code, Codex, OpenCode or another supported agent and its sessions show up here. Afterward reads the logs the agents already keep.</Empty>;
         const series = d.agents.filter((a) => d.daily.some((x) => (x.by_agent[a.id] ?? 0) > 0)).map((a) => ({ id: a.id, label: a.name, color: agentColor(a.id) }));
