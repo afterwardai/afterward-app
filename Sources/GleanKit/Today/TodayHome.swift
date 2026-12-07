@@ -12,15 +12,12 @@ struct TodayHome: View {
     var body: some View {
         let items = TodayData.attention(store)
         Page {
+            headline(items)
+            TriageCard(items: items)
             periodSection
-            AdaptiveRow(spacing: 16, minChild: 420) {
-                NeedsCard(items: items).frame(maxWidth: .infinity)
-                TimelineCard().frame(width: 440)
-            }
-            AdaptiveRow(spacing: 16, minChild: 270) {
-                RunningTile()
-                SpendTile()
-                ReclaimTile()
+            AdaptiveRow(spacing: 16, minChild: 380) {
+                TimelineCard().frame(maxWidth: .infinity)
+                ScheduledCard().frame(maxWidth: .infinity)
             }
         }
     }
@@ -29,7 +26,6 @@ struct TodayHome: View {
     private var periodSection: some View {
         let p = Period(rawValue: periodRaw) ?? .week
         let st = stats
-        let disk = store.footprints.values.reduce(Int64(0), +)
         let ram = store.agents.reduce(Int64(0)) { $0 + $1.rssBytes }
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -41,19 +37,16 @@ struct TodayHome: View {
             let n = max(st.series.tokens.count, 2)
             let when: (Int) -> String = { p.pointLabel($0, count: n) }
             let samples = MetricHistory.all()
+            let ink = Color.primary.opacity(0.55)   // sparklines are neutral ink; colour is kept for status
             StatStrip(items: [
                 .init(title: "Tokens used", value: MetricFmt.tokens(st.tokens), note: st.cacheRead > 0 ? "\(Int(Double(st.cacheRead) / Double(max(st.tokens, 1)) * 100))% from cache" : "all agents",
-                      series: st.series.tokens, tint: Brand.periwinkle, label: when, format: { "\(MetricFmt.tokens(Int($0))) tokens" }, go: .area(.insights, .context)),
+                      series: st.series.tokens, tint: ink, label: when, format: { "\(MetricFmt.tokens(Int($0))) tokens" }, go: .area(.insights, .context)),
                 .init(title: "Spend", value: MetricFmt.money(st.cost), note: st.sessions > 0 ? "\(MetricFmt.money(st.avgCost)) a session" : "estimated",
-                      series: st.series.cost, tint: Brand.peach, label: when, format: { MetricFmt.money($0) }, go: .area(.insights, .cost)),
+                      series: st.series.cost, tint: ink, label: when, format: { MetricFmt.money($0) }, go: .area(.insights, .cost)),
                 .init(title: "Time working", value: MetricFmt.duration(st.activeSeconds), note: "\(st.toolCalls) tool calls",
-                      series: st.series.active, tint: Brand.sky, label: when, format: { MetricFmt.duration($0) }, go: .area(.insights, .speed)),
-                .init(title: "Space reclaimed", value: st.reclaimedBytes.bytesString, note: st.cleanups > 0 ? "\(st.cleanups) cleanup\(st.cleanups == 1 ? "" : "s"), \(st.lifetimeReclaimed.bytesString) in all" : "\(st.lifetimeReclaimed.bytesString) in all",
-                      series: st.series.reclaimed, tint: Brand.mint, label: when, format: { Int64($0).bytesString }, go: .cleanHistory),
-                .init(title: "Agent data on disk", value: disk > 0 ? disk.bytesString : "Measuring", note: "sessions, caches, logs",
-                      series: MetricHistory.series({ $0.disk }, since: p.start, buckets: n, samples: samples), tint: Brand.lilac, label: when, format: { Int64($0).bytesString }, go: .agentData),
+                      series: st.series.active, tint: ink, label: when, format: { MetricFmt.duration($0) }, go: .area(.insights, .speed)),
                 .init(title: "Memory in use", value: ram.bytesString, note: "\(store.agents.count) running now",
-                      series: MetricHistory.series({ $0.ram }, since: p.start, buckets: n, samples: samples), tint: Brand.pink, label: when, format: { Int64($0).bytesString }, go: .area(.sessions, .live)),
+                      series: MetricHistory.series({ $0.ram }, since: p.start, buckets: n, samples: samples), tint: ink, label: when, format: { Int64($0).bytesString }, go: .area(.sessions, .live)),
             ])
         }
         .task {
@@ -79,154 +72,142 @@ struct TodayHome: View {
     }
 }
 
-// MARK: The three tiles
-
-/// A week of bars with the weekday under each, today in full colour.
-private struct WeekBars: View {
-    let values: [Double]
-    var tint: Color
-    var body: some View {
-        let peak = max(values.max() ?? 0, 0.01)
-        let days = (0..<values.count).map { Calendar.current.date(byAdding: .day, value: $0 - (values.count - 1), to: Date()) ?? Date() }
-        HStack(alignment: .bottom, spacing: 6) {
-            ForEach(values.indices, id: \.self) { i in
-                VStack(spacing: 4) {
-                    JellyFill(shape: RoundedRectangle(cornerRadius: 4, style: .continuous), tint: tint)
-                        .frame(height: max(4, 30 * values[i] / peak)).opacity(i == values.count - 1 ? 1 : 0.55)
-                    Text(days[i].formatted(.dateTime.weekday(.narrow))).font(.system(size: 9, weight: .medium)).foregroundStyle(.tertiary)
-                }.frame(maxWidth: .infinity)
-            }
-        }
-        .frame(height: 46, alignment: .bottom)
-        .accessibilityHidden(true)
-    }
-}
-
-private struct ReclaimTile: View {
-    @Environment(Store.self) private var store
-    var body: some View {
-        let st = store.stats
-        let parts: [(Int64, Color, String)] = [(st.rebuildBytes, Brand.mint, "Rebuildable"), (st.remoteBytes, Brand.lilac, "On a remote"), (st.onlyHereBytes, Brand.peach, "Only here")]
-        let total = max(parts.reduce(Int64(0)) { $0 + $1.0 }, 1)
-        TintCard(title: "Safe to reclaim", symbol: "trash", tint: Brand.mint, value: store.hasData ? st.safeBytes.bytesString : "—",
-                 note: st.onlyHereBytes > 0 ? "\(st.onlyHereBytes.bytesString) more needs a look" : "Nothing else needs a look") {
-            VStack(alignment: .leading, spacing: 7) {
-                GeometryReader { g in
-                    HStack(spacing: 3) {
-                        ForEach(parts.indices, id: \.self) { i in
-                            if parts[i].0 > 0 { JellyFill(shape: Capsule(), tint: parts[i].1).frame(width: max(8, (g.size.width - 6) * CGFloat(parts[i].0) / CGFloat(total))) }
-                        }
-                    }
-                }.frame(height: 12)
-                HStack(spacing: 12) {
-                    ForEach(parts.indices, id: \.self) { i in
-                        if parts[i].0 > 0 { HStack(spacing: 4) { Circle().fill(parts[i].1).frame(width: 6, height: 6); Text(parts[i].2).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1) } }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private struct SpendTile: View {
-    @Environment(Store.self) private var store
-    @State private var week: [Double] = []
-    var body: some View {
-        let today = week.last ?? 0, yesterday = week.count >= 2 ? week[week.count - 2] : 0
-        let total = "$" + Int(week.reduce(0, +).rounded()).formatted()
-        let delta = yesterday > 0 ? Int(((today - yesterday) / yesterday * 100).rounded()) : nil
-        TintCard(title: "Spent today", symbol: "dollarsign.circle", tint: Brand.peach, value: String(format: "$%.2f", store.spentToday), note: "\(total) in 7 days",
-                 chip: delta.map { ((($0 >= 0) ? "+" : "−") + "\(abs($0))% vs yesterday", $0 > 25 ? Brand.reclaimText : Color.secondary) }) {
-            WeekBars(values: week.isEmpty ? Array(repeating: 0, count: 7) : week, tint: Brand.peach)
-        }
-        .task(id: store.usage.count) {
-            let rows = store.usage
-            week = await Task.detached(priority: .utility) { Self.compute(rows) }.value
-        }
-    }
-
-    private nonisolated static func compute(_ rows: [UsageRow]) -> [Double] {
-        let cal = Calendar.current, start = cal.startOfDay(for: Date())
-        let days = (0..<7).compactMap { cal.date(byAdding: .day, value: $0 - 6, to: start) }
-        var out = [Double](repeating: 0, count: 7)
-        let index = Dictionary(uniqueKeysWithValues: days.enumerated().map { ($1, $0) })
-        for r in rows { if let i = index[cal.startOfDay(for: r.day)] { out[i] += r.cost } }
-        return out
-    }
-}
-
-private struct RunningTile: View {
-    @Environment(Store.self) private var store
-    var body: some View {
-        let live = store.agents.filter { $0.kind != .mcp }
-        let working = live.filter { $0.state == .working }.count, waiting = live.filter { $0.state == .needsInput }.count
-        TintCard(title: "Agents", symbol: "cpu", tint: Brand.indigo,
-                 value: live.isEmpty ? "None running" : working > 0 ? "\(working) working" : "\(live.count) idle",
-                 note: waiting > 0 ? "\(waiting) waiting on you" : live.isEmpty ? "Start an agent and it shows up here" : "Nothing waiting",
-                 chip: waiting > 0 ? ("Needs you", Brand.reclaimText) : nil) {
-            // One bead per agent, coloured by what it is doing.
-            HStack(spacing: 4) {
-                ForEach(live.prefix(10)) { a in
-                    let c = a.state == .needsInput ? Brand.peach : a.state == .working ? Brand.indigo : Brand.slate
-                    JellyFill(shape: Capsule(), tint: c).frame(height: 12)
-                }
-                if live.isEmpty { Capsule().fill(Color.primary.opacity(0.07)).frame(height: 12) }
-            }
-            .frame(height: 12)
-        }
-    }
-}
-
 // MARK: Needs you and Worth changing
 
-private struct NeedsCard: View {
+private struct TriageCard: View {
     @Environment(Store.self) private var store
     @Environment(NavState.self) private var nav
     let items: [AttentionItem]
+    @State private var picked = 0
+    @FocusState private var focused: Bool
 
     private func symbol(_ id: String) -> String {
         if id.hasPrefix("agent") { return "waveform.path.ecg" }
         switch id { case "ws": return "trash"; case "skills": return "exclamationmark.shield"; case "budget": return "dollarsign.circle"; case "loops": return "arrow.triangle.2.circlepath"; default: return "circle" }
     }
-    private func glyphTint(_ it: AttentionItem) -> Color {
-        if it.id.hasPrefix("agent") { return Brand.indigo }
-        switch it.id { case "ws": return Brand.mint; case "skills", "loops": return Brand.peach; case "budget": return Brand.peach; default: return Brand.slate }
+    /// One plain sentence on why the item matters, so the pane says more than the row did.
+    private func why(_ id: String) -> String {
+        if id.hasPrefix("agent") { return "The agent is paused until you approve what it asked for. Nothing else it does counts until then." }
+        switch id {
+        case "ws": return "These workspaces are merged or idle. Their work is on a remote, so removing them gives the space back without losing anything."
+        case "skills": return "These skills run scripts that read files or reach the network. Look at what they do before an agent uses them."
+        case "budget": return "Spend is close to the daily limit you set. Raise it, or let the agents finish what they are on."
+        case "loops": return "An agent repeated the same step several times. That usually means it is stuck, and it is spending tokens while it is."
+        default: return ""
+        }
     }
 
     var body: some View {
         let tips = store.advice.tips
+        let sel = items.isEmpty ? 0 : min(picked, items.count - 1)
+        Card(padding: 0) {
+          VStack(spacing: 0) {
+            if items.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Nothing needs you right now").font(.bHeadline)
+                    Text("Agents are running without waiting on you, and no workspace is ready to remove.").font(.bCaption).foregroundStyle(.secondary)
+                }.padding(20)
+            } else {
+                HStack(alignment: .top, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack { Text("Needs you").font(.bHeadline); Spacer(); Text("1–\(min(items.count, 9)) · J K").font(.bCaption2).foregroundStyle(.tertiary) }
+                            .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
+                        ForEach(Array(items.prefix(9).enumerated()), id: \.element.id) { i, it in
+                            Button { picked = i } label: {
+                                HStack(spacing: 10) {
+                                    Text("\(i + 1)").font(.brand(11, .medium)).monospacedDigit().foregroundStyle(i == sel ? Brand.primaryText : Color.secondary)
+                                        .frame(width: 20, height: 20).background(i == sel ? Brand.primaryTint : Brand.muted, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(it.title).font(.bBody.weight(.medium)).lineLimit(1)
+                                        Text(it.subtitle).font(.bCaption).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 16).padding(.vertical, 9).contentShape(Rectangle())
+                                .background(i == sel ? Brand.primaryTint.opacity(0.6) : Color.clear)
+                            }.buttonStyle(.plain)
+                        }
+                        Spacer(minLength: 0)
+                    }.frame(width: 340)
+                    Divider()
+                    let it = items[sel]
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 10) {
+                            GlyphTile(symbol: symbol(it.id), tint: it.tone.jelly, size: 34)
+                            Tag(text: it.tone == .red ? "Over budget" : it.tone == .amber ? "Needs a look" : "Ready", tone: it.tone == .blue ? .green : it.tone)
+                        }
+                        Text(it.title).font(.system(size: 17, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                        Text(it.subtitle).font(.bBody).foregroundStyle(.secondary)
+                        Text(why(it.id)).font(.bBody).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
+                        Spacer(minLength: 8)
+                        HStack { Button(it.action) { it.go(nav, store) }.buttonStyle(.brandProminent).controlSize(.regular) }
+                    }.padding(20).frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                .frame(minHeight: 210)
+            }
+            if let tip = tips.first {
+                Divider()
+                HStack(spacing: 12) {
+                    GlyphTile(symbol: "lightbulb", tint: Brand.lilac, size: 28)
+                    Text("Worth changing").font(.bCaption).foregroundStyle(.secondary)
+                    Text(tip.title).font(.bBody.weight(.medium)).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Button("See \(tips.count) suggestion\(tips.count == 1 ? "" : "s")") { nav.open(.insights, .advisor) }.controlSize(.small).fixedSize()
+                }.padding(.horizontal, 16).padding(.vertical, 10)
+            }
+          }
+        }
+        .focusable().focused($focused).focusEffectDisabled()
+        .onKeyPress(characters: CharacterSet(charactersIn: "123456789jk")) { press in
+            guard !items.isEmpty, let c = press.characters.first else { return .ignored }
+            if let n = c.wholeNumberValue, n >= 1, n <= min(items.count, 9) { picked = n - 1 }
+            else if c == "j" { picked = min(picked + 1, items.count - 1) }
+            else if c == "k" { picked = max(picked - 1, 0) }
+            return .handled
+        }
+        .onAppear { focused = true }
+    }
+}
+
+// MARK: Scheduled soon
+
+/// The automations that will run on their own, soonest first. Off rules are listed last so they can be turned on.
+private struct ScheduledCard: View {
+    @Environment(Store.self) private var store
+    @Environment(NavState.self) private var nav
+
+    private func name(_ k: CleanRule.Kind) -> String {
+        switch k { case .buildFolders: "Clear old build folders"; case .mergedWorkspaces: "Clean merged workspaces"; case .dockerCache: "Prune Docker build cache"; case .transcripts: "Archive old transcripts" }
+    }
+    private func next(_ r: CleanRule) -> Date { (r.lastRun ?? Date()).addingTimeInterval(r.interval) }
+
+    var body: some View {
+        let on = store.rules.rules.filter(\.enabled).sorted { next($0) < next($1) }
+        let off = store.rules.rules.filter { !$0.enabled }
         Card(padding: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                HStack { Text("Needs you").font(.bHeadline); Spacer(); if !items.isEmpty { Tag(text: "\(items.count) thing\(items.count == 1 ? "" : "s")", tone: .amber) } }.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 8)
-                if items.isEmpty { Text("Nothing needs you right now.").font(.bCaption).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.bottom, 14) }
-                ForEach(Array(items.prefix(4).enumerated()), id: \.element.id) { i, it in
-                    HStack(spacing: 14) {
-                        GlyphTile(symbol: symbol(it.id), tint: glyphTint(it), size: 34)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(it.title).font(.bBody.weight(.semibold)).lineLimit(1).help(it.title)
-                            Text(it.subtitle).font(.bCaption).foregroundStyle(.secondary).lineLimit(1).help(it.subtitle)
-                        }
-                        Spacer(minLength: 8)
-                        if i == 0 { Button(it.action) { it.go(nav, store) }.buttonStyle(.brandProminent).controlSize(.small).fixedSize() } else { Button(it.action) { it.go(nav, store) }.controlSize(.small).fixedSize() }
-                    }
-                    .padding(.horizontal, 20).padding(.vertical, 11).overlay(alignment: .top) { Divider() }
-                }
-                if let tip = tips.first {
-                    HStack { Text("Worth changing").font(.bHeadline); Spacer(); Tag(text: "\(tips.count) suggestion\(tips.count == 1 ? "" : "s")", tone: .violet) }
-                        .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 8).overlay(alignment: .top) { Divider() }
-                    HStack(spacing: 14) {
-                        GlyphTile(symbol: "lightbulb", tint: Brand.lilac, size: 34)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(tip.title).font(.bBody.weight(.semibold)).lineLimit(1).help(tip.title + "\n" + tip.body)
-                            Text(tip.caption.isEmpty ? tip.body : "\(tip.value) \(tip.caption)").font(.bCaption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                        Spacer(minLength: 8)
-                        Button("See all") { nav.open(.insights, .advisor) }.controlSize(.small).fixedSize()
-                    }.padding(.horizontal, 20).padding(.bottom, 12)
-                }
+                CardTitle(title: "Scheduled soon", note: on.isEmpty ? nil : "\(on.count) on").padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 6)
+                if on.isEmpty { Text("Nothing is scheduled. Turn a rule on and it runs by itself.").font(.bCaption).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.bottom, 8) }
+                ForEach(on) { r in row(r, when: next(r).formatted(.relative(presentation: .named)), isOn: true) }
+                ForEach(off) { r in row(r, when: "Off", isOn: false) }
                 Spacer(minLength: 0)
-            }.padding(.bottom, 6)
+                Button("Open automations") { nav.open(.cleanup, .automate) }.buttonStyle(.link).padding(.horizontal, 20).padding(.vertical, 12)
+            }
         }
+    }
+
+    private func row(_ r: CleanRule, when: String, isOn: Bool) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: r.symbol).font(.system(size: 13)).foregroundStyle(isOn ? Color.primary : Color.secondary)
+                .frame(width: 30, height: 30).background(Brand.muted, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name(r.kind)).font(.bBody.weight(.medium)).lineLimit(1)
+                Text(r.detail).font(.bCaption2).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            Text(when).font(.bCaption).monospacedDigit().foregroundStyle(isOn ? Color.primary : Color.secondary)
+        }
+        .padding(.horizontal, 20).padding(.vertical, 8).opacity(isOn ? 1 : 0.7)
     }
 }
 
