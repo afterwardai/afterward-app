@@ -25,7 +25,7 @@ export interface Entry {
 export interface Item { id: string; tier: Tier; title: string; subtitle: string; regret: string; bytes: number; last_used: string | null; entries: Entry[]; preselected: boolean }
 export interface Scan { items: Item[]; safe_bytes: number; total_bytes: number; scanned_at: string; roots: string[]; warnings: string[] }
 
-export interface Row { id: string; name: string; path: string; action: "purge" | "remove" | "clear"; item: string; tier: Tier; bytes: number; paths: string[]; snapshot: boolean; refused: string | null }
+export interface Row { id: string; name: string; path: string; action: "purge" | "remove" | "clear"; item: string; tier: Tier; bytes: number; paths: string[]; snapshot: boolean; permanent: boolean; refused: string | null }
 export interface Plan { rows: Row[]; bytes: number; count: number; snapshots: number; refused: number }
 export interface Outcome { dry_run: boolean; plan: Plan; freed: number; removed: number; failures: { id: string; name: string; why: string }[]; snapshots: string[] }
 

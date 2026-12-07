@@ -137,7 +137,9 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         }
         "sources" => json(json!({ "sources": sources(&home), "docker": docker::usage(), "clearable": source_entry_ids(&home) })),
         "clean" => {
-            let sel = clean::Selection { entries: strings(args, "entries"), build_only: strings(args, "build_only"), snapshot: args.get("snapshot").and_then(|v| v.as_bool()) };
+            let sel = clean::Selection { entries: strings(args, "entries"), build_only: strings(args, "build_only"), snapshot: args.get("snapshot").and_then(|v| v.as_bool()),
+                // Anything unreadable here means the Trash.
+                permanent: args.get("permanent").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default() };
             let mut env = clean::Env::real();
             env.snapshots = sel.snapshot.unwrap_or(true);
             let confirm = flag(args, "confirm");

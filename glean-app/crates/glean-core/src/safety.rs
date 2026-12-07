@@ -1,6 +1,7 @@
 //! Deletion guard shared by every module that removes files. Port of Cleaner.refusal / Prefs.isKept in the Swift app.
 //! Rules: nothing is removed unless it sits at least two levels below the home folder after symlinks are resolved,
-//! nothing in the user's keep list is removed, and "removed" only ever means "moved to the Trash".
+//! nothing in the user's keep list is removed, and "removed" means "moved to the Trash". The one exception is `erase`, which
+//! only Cleanup calls, and only for the kinds of items the user chose to delete for good in that run.
 use std::path::{Path, PathBuf};
 
 const KEEP_FILE: &str = "keep-folders.json";
@@ -75,6 +76,28 @@ pub fn trash_many(paths: &[PathBuf]) -> Result<(), String> {
     }
     #[cfg(not(target_os = "macos"))]
     { trash::delete_all(paths).map_err(|e| e.to_string()) }
+}
+
+/// A keep folder sits inside `path`. Deleting the whole of `path` for good would take it along.
+pub fn holds_kept(path: &Path, keep: &[PathBuf]) -> bool {
+    let p = resolve(path);
+    keep.iter().any(|k| { let k = resolve(k); k != p && k.starts_with(&p) })
+}
+
+/// Delete for good: no Trash, no undo. A symlink is removed itself, never what it points at. Every path is checked first.
+pub fn erase(paths: &[PathBuf]) -> Result<(), String> {
+    let keep = keep_folders();
+    for p in paths {
+        if let Some(why) = refusal_for_real(p) { return Err(format!("{} was not removed because {why}.", p.display())); }
+        if holds_kept(p, &keep) { return Err(format!("{} was not removed because it holds a folder from your keep list.", p.display())); }
+    }
+    paths.iter().try_for_each(|p| erase_unchecked(p))
+}
+
+/// The removal itself, without the guard. Only `erase` and the cleanup tests (on temp folders) reach it.
+pub(crate) fn erase_unchecked(p: &Path) -> Result<(), String> {
+    let gone = std::fs::symlink_metadata(p).and_then(|m| if m.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) });
+    gone.map_err(|e| format!("{} could not be deleted: {e}", p.display()))
 }
 
 fn refusal_for_real(path: &Path) -> Option<String> {

@@ -39,7 +39,7 @@ fn plan(module: &str, method: &str, args: &Value) -> Option<Plan> {
     let change = |title: &str, route: &str| confirmed.then(|| (title.to_string(), route.to_string(), false, true));
     let (title, route, shared, keep) = match (module, method) {
         ("disk", "sources") => read("Measuring agent data", "cleanup/clean"),
-        ("disk", "clean") => change("Moving to the Trash", "cleanup/clean"),
+        ("disk", "clean") => change(if args.get("permanent").and_then(Value::as_array).is_some_and(|a| !a.is_empty()) { "Cleaning up" } else { "Moving to the Trash" }, "cleanup/clean"),
         ("disk", "archive") => change("Archiving transcripts", "cleanup/clean"),
         ("disk", "maintenance_run") => change("Running maintenance", "cleanup/optimize"),
         ("disk", "rule_run") => change("Running a cleanup rule", "cleanup/automate"),

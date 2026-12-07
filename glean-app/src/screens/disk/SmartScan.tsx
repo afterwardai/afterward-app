@@ -80,7 +80,7 @@ function Review({ sc, onReview, go }: { sc: Scan; onReview: (r: { entries: strin
           if (!items.length) return null;
           return (
             <Card key={t.id}>
-              <div className="tier-head"><TierTag tier={t.id} /><b>{bytes(items.reduce((a, i) => a + i.bytes, 0))}</b>{t.id === "only_here" && <span className="faint">Not selected. Each one is saved as a snapshot first, and goes to the Trash.</span>}</div>
+              <div className="tier-head"><TierTag tier={t.id} /><b>{bytes(items.reduce((a, i) => a + i.bytes, 0))}</b>{t.id === "only_here" && <span className="faint">Not selected. Each one is saved as a snapshot first, and goes to the Trash unless you choose otherwise.</span>}</div>
               <ul className="items">
                 {items.map((i) => (
                   <li key={i.id} className={ticked(i) ? "picked" : ""}>
@@ -103,7 +103,7 @@ function Review({ sc, onReview, go }: { sc: Scan; onReview: (r: { entries: strin
       <aside className="basket" aria-label="Basket">
         <Card pad>
           <div className="row-flex"><b className="grow">Basket</b><span className="faint">{count} item{count === 1 ? "" : "s"} · {bytes(total)}</span></div>
-          <p className="dim small">Nothing is removed until you confirm. Safe items start ticked. Everything goes to the Trash.</p>
+          <p className="dim small">Nothing is removed until you confirm. Safe items start ticked. Everything goes to the Trash unless you choose to delete it in the review.</p>
           {picked.length === 0 ? <p className="dim">Tick a row to add it.</p> : <ul className="plain">{picked.map((i) => <li key={i.id} className="row-flex"><span className="grow trunc">{i.title}</span><span className="num">{bytes(bytesOf(i))}</span></li>)}</ul>}
           <Btn primary icon="trash" disabled={!count} onClick={() => onReview({ ...basket, title: "Review the basket" })}>Review and clear {count ? bytes(total) : ""}</Btn>
           <button className="link small" onClick={() => { setOff(new Set()); setOn(new Set()); setExcluded(new Set()); setBuildOnly(new Set()); }}>Reset to the safe items</button>
@@ -137,10 +137,16 @@ function EntryList({ item, excluded, buildOnly, toggle, toggleBuild, cost }: { i
 // ---- Review drawer: the exact dry run, then the confirm --------------------------------------------------------------
 
 export function ReviewDrawer({ req, onClose, onDone }: { req: { entries: string[]; buildOnly: string[]; title: string } | null; onClose: () => void; onDone: () => void }) {
-  const key = req ? req.entries.join("|") + "#" + req.buildOnly.join("|") : "";
-  const plan = useLoad(() => req ? call<Outcome>("disk", "clean", { entries: req.entries, build_only: req.buildOnly, confirm: false }, () => samplePlan(req.entries, false)) : Promise.resolve({ data: null as unknown as Outcome, sample: false }), [key]);
+  // The Trash is the default every time; deleting for good is chosen again for each cleanup.
+  const [erase, setErase] = useState(false);
+  const [tiers, setTiers] = useState<Tier[]>(["rebuildable"]);
+  useEffect(() => { setErase(false); setTiers(["rebuildable"]); }, [req]);
+  const permanent = erase ? tiers : [];
+  const key = req ? req.entries.join("|") + "#" + req.buildOnly.join("|") + "#" + permanent.join("|") : "";
+  const plan = useLoad(() => req ? call<Outcome>("disk", "clean", { entries: req.entries, build_only: req.buildOnly, permanent, confirm: false }, () => samplePlan(req.entries, false, permanent)) : Promise.resolve({ data: null as unknown as Outcome, sample: false }), [key]);
   const { error, act } = useAction();
   const [ask, setAsk] = useState(false);
+  useEffect(() => setAsk(false), [key]);
   const [run, setRun] = useState<Run | null>(null);
   const [done, setDone] = useState<Outcome | null>(null);
   const moving = !!run && !done;
@@ -150,13 +156,17 @@ export function ReviewDrawer({ req, onClose, onDone }: { req: { entries: string[
   const close = () => { setAsk(false); if (moving) { away.current = true; onClose(); return; } if (done) onDone(); setRun(null); setDone(null); onClose(); };
   const p = plan.data?.plan;
   const ok = p?.rows.filter((r) => !r.refused) ?? [], refused = p?.rows.filter((r) => r.refused) ?? [];
+  const gone = ok.filter((r) => r.permanent), kept = ok.filter((r) => !r.permanent);
+  const size = (rows: typeof ok) => bytes(rows.reduce((a, r) => a + r.bytes, 0));
+  const items = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
+  const verb = !gone.length ? `Move ${size(ok)} to the Trash` : !kept.length ? `Delete ${size(ok)} permanently` : `Delete ${size(gone)}, trash ${size(kept)}`;
   const go = async () => {
     setAsk(false);
     const started: Run = { since: Date.now(), taskKey: "disk.clean", result: null,
-      items: ok.map((r) => ({ id: r.id, name: r.name, detail: whatGoes(r), bytes: r.bytes })),
+      items: ok.map((r) => ({ id: r.id, name: r.name, detail: gone.length && kept.length ? `${whatGoes(r)}, ${r.permanent ? "deleted for good" : "to the Trash"}` : whatGoes(r), bytes: r.bytes })),
       skipped: refused.map((r) => ({ name: r.name, why: r.refused! })) };
     setRun(started);
-    const r = await act<Outcome>("clean", "disk", "clean", { entries: req!.entries, build_only: req!.buildOnly, confirm: true }, () => samplePlan(req!.entries, true));
+    const r = await act<Outcome>("clean", "disk", "clean", { entries: req!.entries, build_only: req!.buildOnly, permanent, confirm: true }, () => samplePlan(req!.entries, true, permanent));
     if (!r) { setRun(null); return; }
     // The core plans again before moving, so a row it refused this time did not move either.
     const why: Record<string, string> = {};
@@ -172,16 +182,34 @@ export function ReviewDrawer({ req, onClose, onDone }: { req: { entries: string[
   return (
     <Drawer open={!!req} onClose={close} title={run ? "Cleanup" : req?.title ?? ""}>
       {moving && <p className="faint">You can close this. Cleaning carries on and stays in the sidebar.</p>}
-      {run ? <Removal run={run}>{done && <>
-        <p className="dim">Empty the Trash to get the space back. To undo, open History and press Restore, or use Put Back in the Trash.</p>
+      {run ? <Removal run={run} trash={!gone.length}>{done && <>
+        <p className="dim">{!gone.length ? "Empty the Trash to get the space back. To undo, open History and press Restore, or use Put Back in the Trash."
+          : !kept.length ? "Deleted for good. The space is free now and there is nothing in the Trash to put back."
+          : `${items(gone.length)} deleted for good. ${items(kept.length)} went to the Trash: empty it to get that space back, or put them back from there.`}</p>
         {done.snapshots.length > 0 && <Notice tone="ok">{done.snapshots.length} recovery snapshot{done.snapshots.length === 1 ? "" : "s"} saved. Find them under Automations, Saved snapshots.</Notice>}
         <div className="acts end"><Btn primary onClick={close}>Done</Btn></div>
       </>}</Removal>
       : plan.loading && !p ? <Loading compact label="Working out exactly what would move…" /> : plan.error ? <Notice tone="warn">{plan.error}</Notice> : p && <>
-        <p className="dim">This is a dry run. Nothing has moved. Everything below is moved to the Trash, so you can put it back from there.</p>
+        <p className="dim">This is a dry run. Nothing has moved yet.</p>
         <div className="summary"><b className="fig">{bytes(p.bytes)}</b><span className="dim">{p.count} item{p.count === 1 ? "" : "s"}{p.snapshots > 0 ? ` · ${p.snapshots} saved as a snapshot first` : ""}</span></div>
+        <fieldset className="rm-how">
+          <legend className="sr">What happens to these</legend>
+          <label className={erase ? "" : "on"}><input type="radio" name="rm-how" checked={!erase} onChange={() => setErase(false)} /><span><b>Move to the Trash</b><small>You can put things back. Space returns when you empty the Trash.</small></span></label>
+          <label className={erase ? "on danger" : ""}><input type="radio" name="rm-how" checked={erase} onChange={() => setErase(true)} /><span><b>Delete permanently</b><small>Frees the space now. There is no undo.</small></span></label>
+          {erase && <div className="rm-which">
+            <span className="dim">Delete for good:</span>
+            {TIERS.map((t) => {
+              const of = ok.filter((r) => r.tier === t.id);
+              if (!of.length) return null;
+              return <label key={t.id}><Check on={tiers.includes(t.id)} label={`Delete ${t.title} items permanently`} onChange={(v) => setTiers(v ? [...tiers, t.id] : tiers.filter((x) => x !== t.id))} /><TierTag tier={t.id} /><span className="grow dim">{items(of.length)}, {size(of)}</span></label>;
+            })}
+            <small className="faint">Anything unticked goes to the Trash.</small>
+            {gone.some((r) => r.tier === "only_here") && <Notice tone="warn">Only here means no other copy exists. Workspaces with unsaved work get a snapshot first; anything else, such as old chat history, is lost.</Notice>}
+            {gone.some((r) => r.tier === "on_remote") && <p className="dim small">What you pushed is still on the remote. Files git ignores, such as .env, are not.</p>}
+          </div>}
+        </fieldset>
         <Table rows={ok} rowKey={(r) => r.id} cols={[
-          { id: "n", label: "What", render: (r) => <div className="cell"><b className="trunc">{r.name}</b><small className="faint trunc">{whatGoes(r)}</small>
+          { id: "n", label: "What", render: (r) => <div className="cell"><b className="trunc">{r.name}</b><small className="faint trunc">{whatGoes(r)}{r.permanent && <span className="bad">, deleted for good</span>}</small>
             <details className="paths"><summary>Show paths</summary><ul className="plain">{(r.action === "clear" ? [r.path] : r.paths).slice(0, 50).map((p) => <li key={p} className="mono small">{p}</li>)}</ul></details></div> },
           { id: "t", label: "Trust", render: (r) => <TierTag tier={r.tier} /> },
           { id: "s", label: "Size", align: "right", render: (r) => <b>{bytes(r.bytes)}</b> },
@@ -189,12 +217,14 @@ export function ReviewDrawer({ req, onClose, onDone }: { req: { entries: string[
         {refused.length > 0 && <Notice tone="warn"><b>{refused.length} will be skipped</b><ul className="plain">{refused.map((r) => <li key={r.id}>{r.name}: {r.refused}</li>)}</ul></Notice>}
         {error && <Notice tone="warn">{error}</Notice>}
         {/* The last step stays beside the list it is about, instead of covering it. */}
-        <div className={"rm-bar" + (ask ? " ask" : "")} role={ask ? "alertdialog" : undefined} aria-label={ask ? `Move ${bytes(p.bytes)} to the Trash?` : undefined}>
+        <div className={"rm-bar" + (ask ? " ask" : "")} role={ask ? "alertdialog" : undefined} aria-label={ask ? `${verb}?` : undefined}>
           {ask ? <>
-            <div className="grow"><b>Move {bytes(p.bytes)} to the Trash?</b><small>{p.count} item{p.count === 1 ? "" : "s"}. Space comes back when you empty the Trash.</small></div>
-            <Btn onClick={() => setAsk(false)}>Cancel</Btn><Btn danger icon="trash" onClick={go}>Move to the Trash</Btn>
+            <div className="grow"><b>{verb}?</b><small>{!gone.length ? `${items(ok.length)}. Space comes back when you empty the Trash.`
+              : !kept.length ? `${items(gone.length)}. This cannot be undone.`
+              : `${items(gone.length)} cannot be brought back. ${items(kept.length)} can, from the Trash.`}</small></div>
+            <Btn onClick={() => setAsk(false)}>Cancel</Btn><Btn danger icon="trash" disabled={plan.loading} onClick={go}>{!gone.length ? "Move to the Trash" : "Delete permanently"}</Btn>
           </> : <>
-            <span className="grow" /><Btn onClick={close}>Close</Btn><Btn danger icon="trash" disabled={!ok.length} onClick={() => setAsk(true)}>{`Move ${bytes(p.bytes)} to the Trash`}</Btn>
+            <span className="grow" /><Btn onClick={close}>Close</Btn><Btn danger icon="trash" disabled={!ok.length || plan.loading} onClick={() => setAsk(true)}>{verb}</Btn>
           </>}
         </div>
       </>}

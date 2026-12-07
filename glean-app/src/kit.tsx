@@ -95,7 +95,7 @@ export function Drawer({ open, onClose, title, children, narrow }: { open: boole
 export function Confirm({ open, title, body, confirm, onConfirm, onCancel, wide, aside, blocked }: { open: boolean; title: string; body: ReactNode; confirm: string; onConfirm: () => void; onCancel: () => void; wide?: boolean; aside?: ReactNode; blocked?: boolean }) {
   useEffect(() => { if (!open) return; const h = (e: KeyboardEvent) => e.key === "Escape" && onCancel(); window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [open, onCancel]);
   if (!open) return null;
-  return <div className="scrim center" onClick={onCancel}><div className={"modal card pad" + (wide ? " wide" : "")} onClick={(e) => e.stopPropagation()} role="alertdialog" aria-label={title}>
+  return <div className="scrim center" onClick={onCancel}><div className={"modal card pad" + (wide ? " roomy" : "")} onClick={(e) => e.stopPropagation()} role="alertdialog" aria-label={title}>
     <b className="mtitle">{title}</b><div className="mbody dim">{body}</div>{aside}<div className="acts"><Btn onClick={onCancel}>Cancel</Btn><Btn danger disabled={blocked} onClick={onConfirm}>{confirm}</Btn></div></div></div>;
 }
 

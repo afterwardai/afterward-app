@@ -1,5 +1,6 @@
 //! The basket: turn a selection from the catalog into a plan (a dry run that says exactly what would move), and run it.
-//! Everything removed goes to the Trash through `Env::remove` -> `safety::trash`. Port of Cleaner.swift + Basket in Trust.swift.
+//! What is removed goes to the Trash through `Env::remove` -> `safety::trash`, unless the selection names its tier under
+//! `permanent`, in which case `Env::erase` -> `safety::erase` deletes it for good. Port of Cleaner.swift + Basket in Trust.swift.
 use super::scan::{Entry, Scan, Tier};
 use super::util::*;
 use super::{log, vault};
@@ -9,12 +10,12 @@ use std::path::{Path, PathBuf};
 
 type Mover = Box<dyn Fn(&[PathBuf]) -> Result<(), String> + Send + Sync>;
 
-/// What a cleanup may touch and how it removes. The real one moves to the Trash through the guarded `safety` functions;
-/// tests build one that moves into a folder inside the tempdir.
-pub struct Env { pub home: PathBuf, pub keep: Vec<PathBuf>, pub mover: Mover, pub snapshots: bool }
+/// What a cleanup may touch and how it removes. The real one goes through the guarded `safety` functions;
+/// tests build one that works inside the tempdir.
+pub struct Env { pub home: PathBuf, pub keep: Vec<PathBuf>, pub mover: Mover, pub eraser: Mover, pub snapshots: bool }
 impl Env {
     pub fn real() -> Env {
-        Env { home: home(), keep: safety::keep_folders(), snapshots: true, mover: Box::new(|ps| if ps.len() == 1 { safety::trash(&ps[0]) } else { safety::trash_many(ps) }) }
+        Env { home: home(), keep: safety::keep_folders(), snapshots: true, mover: Box::new(|ps| if ps.len() == 1 { safety::trash(&ps[0]) } else { safety::trash_many(ps) }), eraser: Box::new(safety::erase) }
     }
     pub fn refusal(&self, p: &Path) -> Option<String> { safety::refusal(p, &self.home, &self.keep) }
     /// Check every path, then move. A refused path stops the whole batch before anything moves.
@@ -22,7 +23,17 @@ impl Env {
         for p in ps { if let Some(why) = self.refusal(p) { return Err(format!("{} was not removed because {why}.", p.display())); } }
         (self.mover)(ps)
     }
+    /// The same check, then delete for good. Also refuses a folder that holds something from the keep list.
+    pub fn erase(&self, ps: &[PathBuf]) -> Result<(), String> {
+        for p in ps {
+            if let Some(why) = self.refusal(p) { return Err(format!("{} was not removed because {why}.", p.display())); }
+            if safety::holds_kept(p, &self.keep) { return Err(format!("{} was not removed because {HOLDS_KEPT}", p.display())); }
+        }
+        (self.eraser)(ps)
+    }
 }
+
+const HOLDS_KEPT: &str = "it holds a folder from your keep list.";
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
@@ -33,6 +44,8 @@ pub struct Selection {
     pub build_only: Vec<String>,
     /// Save a recovery snapshot before removing a workspace with unsaved work (default on).
     pub snapshot: Option<bool>,
+    /// Tiers to delete for good instead of moving to the Trash. Empty, the default, means everything goes to the Trash.
+    pub permanent: Vec<Tier>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -44,6 +57,8 @@ pub struct Row {
     pub bytes: u64,
     pub paths: Vec<PathBuf>,
     pub snapshot: bool,
+    /// Deleted for good, not moved to the Trash.
+    pub permanent: bool,
     pub refused: Option<String>,
     #[serde(skip)] pub entry: Option<Entry>,
 }
@@ -64,12 +79,12 @@ pub fn plan(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, Stri
     for (e, t, i) in extra { all.push((e, *t, i.as_str())); }
     for id in &sel.entries {
         let Some((e, tier, item)) = all.iter().find(|(e, _, _)| &e.id == id) else {
-            rows.push(Row { id: id.clone(), name: id.clone(), path: String::new(), action: "remove".into(), item: String::new(), tier: Tier::OnlyHere, bytes: 0, paths: vec![], snapshot: false, refused: Some("it is no longer in the scan. Scan again.".into()), entry: None });
+            rows.push(Row { id: id.clone(), name: id.clone(), path: String::new(), action: "remove".into(), item: String::new(), tier: Tier::OnlyHere, bytes: 0, paths: vec![], snapshot: false, permanent: false, refused: Some("it is no longer in the scan. Scan again.".into()), entry: None });
             continue;
         };
         let path = Path::new(&e.path);
         let build_only = *item == "build_folders" || sel.build_only.contains(id);
-        let mut row = Row { id: e.id.clone(), name: e.name.clone(), path: e.path.clone(), action: String::new(), item: item.to_string(), tier: *tier, bytes: 0, paths: vec![], snapshot: false, refused: None, entry: Some((*e).clone()) };
+        let mut row = Row { id: e.id.clone(), name: e.name.clone(), path: e.path.clone(), action: String::new(), item: item.to_string(), tier: *tier, bytes: 0, paths: vec![], snapshot: false, permanent: sel.permanent.contains(tier), refused: None, entry: Some((*e).clone()) };
         if let Some(why) = env.refusal(path) { row.refused = Some(why); }
         if build_only {
             row.action = "purge".into();
@@ -93,6 +108,7 @@ pub fn plan(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, Stri
                 row.snapshot = env.snapshots && vault::needs_snapshot(e);
             }
         }
+        if row.permanent && row.refused.is_none() && row.paths.iter().any(|p| safety::holds_kept(p, &env.keep)) { row.refused = Some(HOLDS_KEPT.into()); }
         rows.push(row);
     }
     let ok = rows.iter().filter(|r| r.refused.is_none());
@@ -112,35 +128,37 @@ pub fn run(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, Strin
         let failed_before = failures.len();
         'row: {
         let fail = |why: String| Failure { id: r.id.clone(), name: r.name.clone(), why };
+        let remove = |ps: &[PathBuf]| if r.permanent { env.erase(ps) } else { env.remove(ps) };
         match r.action.as_str() {
-            "purge" => match env.remove(&r.paths) { Ok(()) => { freed += r.bytes; removed += 1 } Err(e) => failures.push(fail(e)) },
+            "purge" => match remove(&r.paths) { Ok(()) => { freed += r.bytes; removed += 1 } Err(e) => failures.push(fail(e)) },
             "clear" => {
                 // Keep the folder itself (apps expect it); clear what is inside. One batch first (fast); if that fails,
                 // child by child so one stuck file does not stop the rest.
-                match env.remove(&r.paths) {
-                    Ok(()) => { freed += r.bytes; removed += 1; }
-                    Err(_) => {
-                        let mut ok = true;
-                        for c in &r.paths { let sz = du(c); match env.remove(std::slice::from_ref(c)) { Ok(()) => freed += sz, Err(e) => { ok = false; failures.push(fail(e)); } } }
-                        if ok { removed += 1 }
-                    }
+                // Deleting cannot be retried as a batch (part of it is already gone), so it is child by child from the start.
+                if !r.permanent && env.remove(&r.paths).is_ok() { freed += r.bytes; removed += 1; } else {
+                    let mut ok = true;
+                    for c in &r.paths { let sz = du(c); match remove(std::slice::from_ref(c)) { Ok(()) => freed += sz, Err(e) => { ok = false; failures.push(fail(e)); } } }
+                    if ok { removed += 1 }
                 }
             }
             _ => {
                 // The scan may be minutes old: if a workspace has gained unsaved work since, do not trust the old verdict.
-                if !r.snapshot && r.entry.as_ref().map_or(false, |e| e.kind == "workspace") && !git(Path::new(&r.path), &["status", "--porcelain"]).1.trim().is_empty() {
-                    failures.push(fail("it has uncommitted changes now. Scan again to review it.".into())); break 'row;
+                if !r.snapshot && r.entry.as_ref().map_or(false, |e| e.kind == "workspace") {
+                    let (code, changes) = git(Path::new(&r.path), &["status", "--porcelain"]);
+                    if !changes.trim().is_empty() { failures.push(fail("it has uncommitted changes now. Scan again to review it.".into())); break 'row; }
+                    // No answer is not the same as "clean" when there is no undo.
+                    if r.permanent && code != 0 { failures.push(fail("git could not check it for unsaved work. Move it to the Trash instead.".into())); break 'row; }
                 }
                 if r.snapshot {
                     if let Some(e) = &r.entry { match vault::archive(e) { Ok(Some(i)) => snaps.push(i.id), Ok(None) => {}, Err(why) => { failures.push(fail(why)); break 'row } } }
                 }
-                match env.remove(&r.paths) {
+                match remove(&r.paths) {
                     Ok(()) => {
                         freed += r.bytes; removed += 1;
                         if let Some(e) = &r.entry {
                             if e.kind != "source" {
                                 log::add_restore(log::RestoreRecord { id: format!("{}-{}", chrono::Utc::now().timestamp_millis(), removed), date: now_iso(), name: e.name.clone(), bytes: r.bytes, path: e.path.clone(),
-                                    trash: log::trash_location(Path::new(&e.path), &env.home).map(|p| p.to_string_lossy().into_owned()), repo: e.repo.clone(), branch: e.branch.clone(), restored: false });
+                                    trash: log::trash_location(Path::new(&e.path), &env.home).filter(|_| !r.permanent).map(|p| p.to_string_lossy().into_owned()), repo: e.repo.clone(), branch: e.branch.clone(), restored: false });
                             }
                             if e.kind == "workspace" { if let Some(repo) = &e.repo { let _ = git(Path::new(repo), &["worktree", "prune"]); } }
                         }
@@ -169,7 +187,8 @@ pub mod tests {
         let (t, m) = (trash.to_path_buf(), moved.clone());
         std::fs::create_dir_all(&t).unwrap();
         let mover: Mover = Box::new(move |ps| { for p in ps { let to = t.join(format!("{}-{}", m.lock().unwrap().len(), p.file_name().unwrap().to_string_lossy())); std::fs::rename(p, to).map_err(|e| e.to_string())?; m.lock().unwrap().push(p.clone()); } Ok(()) });
-        (Env { home: home.to_path_buf(), keep: vec![], mover, snapshots: true }, moved)
+        let eraser: Mover = Box::new(|ps| ps.iter().try_for_each(|p| safety::erase_unchecked(p)));
+        (Env { home: home.to_path_buf(), keep: vec![], mover, eraser, snapshots: true }, moved)
     }
 
     fn setup() -> Option<(tempfile::TempDir, PathBuf, Scan)> {
@@ -245,6 +264,49 @@ pub mod tests {
         let out = run(&s, &Selection { entries: vec![id], ..Default::default() }, &env, &[], true);
         assert_eq!(out.removed, 1);
         assert!(!home.join(".claude/projects/-gone").exists());
+    }
+
+    #[test]
+    fn only_the_chosen_tiers_are_deleted_for_good_and_the_rest_go_to_the_trash() {
+        let Some((t, home, s)) = setup() else { return };
+        let (env, moved) = test_env(&home, &t.path().join("trash"));
+        let ids: Vec<String> = s.items.iter().flat_map(|i| i.entries.iter().map(|e| e.id.clone())).collect();
+        let sel = Selection { entries: ids, permanent: vec![Tier::Rebuildable], ..Default::default() };
+        let dry = run(&s, &sel, &env, &[], false);
+        assert!(home.join("Developer/app/node_modules").exists(), "a dry run deletes nothing, permanent or not");
+        assert!(dry.plan.rows.iter().all(|r| r.permanent == (r.tier == Tier::Rebuildable)));
+        let out = run(&s, &sel, &env, &[], true);
+        assert!(out.failures.is_empty(), "{:?}", out.failures);
+        assert!(!home.join("Developer/app/node_modules").exists() && !home.join(".claude/projects/-gone").exists());
+        assert!(home.join(".npm/_cacache").is_dir() && home.join("Developer/app/src/main.rs").exists());
+        let moved = moved.lock().unwrap();
+        assert!(!moved.iter().any(|p| p.ends_with("node_modules")), "deleted, so it never went to the Trash: {moved:?}");
+        assert!(moved.iter().any(|p| p.ends_with("-gone")), "an unchosen tier still goes to the Trash: {moved:?}");
+    }
+
+    #[test]
+    fn deleting_for_good_spares_a_folder_that_holds_something_kept() {
+        let Some((t, home, s)) = setup() else { return };
+        let (mut env, _) = test_env(&home, &t.path().join("trash"));
+        env.keep = vec![home.join(".npm/_cacache/x")];
+        let id = s.items.iter().find(|i| i.id == "caches").unwrap().entries[0].id.clone();
+        let out = run(&s, &Selection { entries: vec![id], permanent: vec![Tier::Rebuildable], ..Default::default() }, &env, &[], true);
+        assert_eq!(out.removed, 0);
+        assert!(home.join(".npm/_cacache/x/blob").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn deleting_a_link_leaves_what_it_points_at() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(t.path().join("real")).unwrap();
+        std::fs::write(t.path().join("real/keep.txt"), "x").unwrap();
+        std::fs::create_dir_all(t.path().join("doomed")).unwrap();
+        std::os::unix::fs::symlink(t.path().join("real"), t.path().join("doomed/inside")).unwrap();
+        std::os::unix::fs::symlink(t.path().join("real"), t.path().join("link")).unwrap();
+        safety::erase_unchecked(&t.path().join("link")).unwrap();
+        safety::erase_unchecked(&t.path().join("doomed")).unwrap();
+        assert!(!t.path().join("doomed").exists() && t.path().join("real/keep.txt").exists());
     }
 
     fn worktree_entry(home: &Path, dirty: usize) -> Option<(Entry, Tier, String)> {

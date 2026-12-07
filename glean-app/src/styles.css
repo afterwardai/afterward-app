@@ -52,7 +52,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tbl td { padding: 9px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; font-variant-numeric: tabular-nums; } .tbl tr:last-child td { border-bottom: 0; } .tbl .right { text-align: right; } .tbl tr.click { cursor: pointer; } .tbl tr.click:hover td { background: color-mix(in srgb, var(--fg) 4%, transparent); } .tbl tr.on td { background: color-mix(in srgb, var(--primary) 9%, transparent); }
 .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.28); display: flex; justify-content: flex-end; z-index: 20; } .scrim.center { justify-content: center; align-items: center; }
 .drawer { width: min(720px, 92vw); height: 100%; background: var(--card); border-left: 1px solid var(--line); display: flex; flex-direction: column; } .dh { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--line); } .db { flex: 1; min-height: 0; padding: 16px 20px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
-.modal { width: min(440px, 90vw); max-height: min(720px, 86vh); display: flex; flex-direction: column; gap: 12px; } .modal.wide { width: min(560px, 92vw); } .modal > * { flex: none; }
+.modal { width: min(440px, 90vw); max-height: min(720px, 86vh); display: flex; flex-direction: column; gap: 12px; } .modal.roomy { width: min(560px, 92vw); } .modal > * { flex: none; }
 .modal > .mbody { flex: 0 1 auto; min-height: 0; padding-right: 10px; margin-right: -6px; overflow-y: auto; overflow-x: hidden; overflow-wrap: anywhere; scrollbar-width: thin; } .mtitle { font-size: 15px; } .modal .acts { justify-content: flex-end; margin-top: 6px; }
 .strip.card { display: grid; }
 .sb-sub { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 6px 26px; border-left: 1px solid var(--line); } .sb-sub button { border: 0; background: none; text-align: left; padding: 5px 10px; color: var(--muted); border-radius: 6px; } .sb-sub button.on { color: var(--primary); font-weight: 500; } .sb-sub button:hover { color: var(--fg); }
@@ -220,6 +220,11 @@ input[type="checkbox"] { accent-color: var(--primary); }
 .rm-list li.going .rm-mark > i { border-top-color: var(--primary); animation: spin .7s linear infinite; }
 .rm-mark .done-check { stroke-width: 4; } .rm-mark .done-check circle { animation-duration: .25s; } .rm-mark .done-check path { animation-delay: .15s; animation-duration: .2s; }
 .rm-skipped { color: var(--muted); } .rm-skipped ul { margin: 4px 0 0; padding-left: 16px; }
+.rm-how { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.rm-how > label { display: flex; gap: 8px; align-items: flex-start; padding: 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.rm-how > label.on { border-color: var(--primary); background: var(--primary-tint); } .rm-how > label.on.danger { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 7%, var(--card)); }
+.rm-how b, .rm-how > label small { display: block; } .rm-how > label small { color: var(--muted); }
+.rm-which { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; } .rm-which label { display: flex; align-items: center; gap: 8px; } .rm-which p { margin: 0; }
 .rm-bar { position: sticky; bottom: -16px; display: flex; align-items: center; gap: 8px; margin: 0 -20px -16px; padding: 12px 20px; background: var(--card); border-top: 1px solid var(--line); }
 .rm-bar .grow { flex: 1; min-width: 0; } .rm-bar small { display: block; color: var(--muted); }
 .rm-bar.ask { background: color-mix(in srgb, var(--bad) 7%, var(--card)); animation: rm-rise .18s cubic-bezier(.2,.8,.2,1); }

@@ -49,9 +49,9 @@ export const sampleScan = (): T.Scan => ({
     { id: "leftovers", tier: "only_here", title: "Leftover chat history · 383", subtitle: "Left behind by agents in projects that no longer exist", regret: "Lost for good", bytes: 3.5 * GB, last_used: null, preselected: false, entries: [ent("ss:a", "session", "scratch/old-demo", 0.02, { note: "Chat history for a folder that no longer exists" })] },
   ],
 });
-export const samplePlan = (ids: string[], confirm: boolean): T.Outcome => {
+export const samplePlan = (ids: string[], confirm: boolean, forGood: T.Tier[] = []): T.Outcome => {
   const sc = sampleScan(); const rows: T.Row[] = [];
-  for (const it of sc.items) for (const e of it.entries) if (ids.includes(e.id)) rows.push({ id: e.id, name: e.name, path: e.path, action: it.id === "build_folders" ? "purge" : e.kind === "cache" ? "clear" : "remove", item: it.id, tier: it.tier, bytes: it.id === "build_folders" ? e.artifact_bytes : e.bytes, paths: it.id === "build_folders" ? e.artifacts.map((a) => a.path) : [e.path], snapshot: it.tier === "only_here" && e.kind === "workspace", refused: null });
+  for (const it of sc.items) for (const e of it.entries) if (ids.includes(e.id)) rows.push({ id: e.id, name: e.name, path: e.path, action: it.id === "build_folders" ? "purge" : e.kind === "cache" ? "clear" : "remove", item: it.id, tier: it.tier, bytes: it.id === "build_folders" ? e.artifact_bytes : e.bytes, paths: it.id === "build_folders" ? e.artifacts.map((a) => a.path) : [e.path], snapshot: it.tier === "only_here" && e.kind === "workspace", permanent: forGood.includes(it.tier), refused: null });
   const bytes = rows.reduce((a, r) => a + r.bytes, 0);
   return { dry_run: !confirm, plan: { rows, bytes, count: rows.length, snapshots: rows.filter((r) => r.snapshot).length, refused: 0 }, freed: confirm ? bytes : 0, removed: confirm ? rows.length : 0, failures: [], snapshots: [] };
 };
