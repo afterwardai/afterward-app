@@ -38,7 +38,6 @@ function Body({ d, reload }: { d: DockerReport; reload: () => void }) {
   const chosen = d.items.filter((i) => pick.has(i.key));
   const [item, setItem] = useParam("item");
   const cur = d.items.find((i) => i.key === item) ?? null;
-  const vols = chosen.filter((i) => i.kind === "volumes");
 
   if (!d.installed) return <Empty title="Docker is not installed">Install Docker Desktop or OrbStack, and this page lists what they hold. Nothing else on this Mac is affected.</Empty>;
   if (!d.running) return <Empty title="Docker is not running">{d.error ?? "Start Docker Desktop or OrbStack, then refresh."}</Empty>;
@@ -79,7 +78,6 @@ function Body({ d, reload }: { d: DockerReport; reload: () => void }) {
       <p className="lib-note">{KINDS.find((k) => k.id === cur.kind)?.why}</p>
       <dl className="kv"><dt>Kind</dt><dd>{KINDS.find((k) => k.id === cur.kind)?.title}</dd><dt>Details</dt><dd>{cur.detail}</dd><dt>Size</dt><dd>{cur.bytes ? bytes(cur.bytes) : "Not reported"}</dd><dt>Command</dt><dd className="mono">{cur.command}</dd></dl>
       <Btn onClick={() => pick.toggle(cur.key)}>{pick.has(cur.key) ? "Take out of the selection" : "Add to the selection"}</Btn></>}</Drawer>
-    <ActionUI a={act} trash={false} title={(o) => `Run ${plural(o.items.length, "docker command")}?`} confirm={(o) => `Remove ${bytes(o.bytes)}`}
-      extra={vols.length ? <p className="lib-note"><b>Includes {plural(vols.length, "volume")}: {vols.slice(0, 3).map((v) => v.name).join(", ")}.</b> Data stored in a volume is deleted for good and cannot be restored.</p> : null} />
+    <ActionUI a={act} trash={false} title={(o) => `Run ${plural(o.items.length, "docker command")}?`} confirm={(o) => `Remove ${bytes(o.bytes)}`} />
   </>;
 }

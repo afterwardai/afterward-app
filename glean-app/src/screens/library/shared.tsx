@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Btn, Confirm, Drawer, Tag } from "../../kit";
 import { Removal, type Run } from "../../removal";
 import { call } from "../../api";
@@ -14,6 +14,8 @@ export function since(iso: string | null | undefined, never = "Not recorded"): s
   const y = Math.round(d / 365); return `${y} year${y === 1 ? "" : "s"} ago`;
 }
 
+/** Docker names unnamed things with 64 hex digits; the first twelve are what Docker itself shows. */
+export const shortName = (n: string) => n.replace(/(?:sha256:)?\b([0-9a-f]{12})[0-9a-f]{20,}\b/g, "$1…");
 export const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 export const tilde = (p: string) => p.replace(/^\/Users\/[^/]+/, "~");
 
@@ -53,6 +55,10 @@ export function useAction(method: string, sample: () => Outcome, onDone: () => v
   const [progress, setProgress] = useState<(Run & { sample: boolean }) | null>(null); // what is being removed, and how it went
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Closing the drawer does not stop the removal; it carries on, listed in the sidebar.
+  const [hidden, setHidden] = useState(false);
+  const away = useRef(false);
+  const hide = (v: boolean) => { away.current = v; setHidden(v); };
   const review = async (args: Record<string, unknown>) => {
     setBusy(true); setError(null); setProgress(null);
     try { const r = await call<Outcome>(module, method, { ...args, confirm: false }, sample); setPlan({ args, out: r.data, sample: r.sample }); }
@@ -61,8 +67,9 @@ export function useAction(method: string, sample: () => Outcome, onDone: () => v
   const run = async () => {
     if (!plan || busy) return;
     const p = plan;
+    hide(false);
     const started = { since: Date.now(), taskKey: `${module}.${method}`, sample: p.sample, result: null,
-      items: p.out.items.map((i) => ({ id: i.path, name: i.name, detail: i.command ?? tilde(i.path), bytes: i.bytes })),
+      items: p.out.items.map((i) => ({ id: i.path, name: shortName(i.name), detail: shortName(i.command ?? tilde(i.path)), bytes: i.bytes })),
       skipped: p.out.skipped.map((s) => ({ name: tilde(s.path), why: s.reason })) };
     setPlan(null); setBusy(true); setProgress(started);
     try {
@@ -73,40 +80,65 @@ export function useAction(method: string, sample: () => Outcome, onDone: () => v
         for (const i of started.items) if (!r.moved.includes(i.id)) why[i.id] = failed.get(i.id) ?? "It was not moved.";
         freed = r.freed;
       }
-      setProgress({ ...started, result: { why, freed } }); onDone();
+      setProgress(away.current ? null : { ...started, result: { why, freed } }); onDone();
     } catch (e) { setError(String(e)); setProgress(null); } finally { setBusy(false); }
   };
-  return { plan, progress, error, busy, review, run, cancel: () => setPlan(null), clear: () => { setProgress(null); setError(null); } };
+  return { plan, progress, error, busy, hidden, hide, review, run, cancel: () => setPlan(null), clear: () => { setProgress(null); setError(null); } };
 }
 export type Action = ReturnType<typeof useAction>;
 
-export function OutcomeList({ out, limit = 40 }: { out: Outcome; limit?: number }) {
-  return <div className="lib-plan">
-    <ul>{out.items.slice(0, limit).map((i) => <li key={i.path}><span className="grow"><b>{i.name}</b><small className="mono">{i.command ?? tilde(i.path)}</small></span><span className="num">{i.bytes ? bytes(i.bytes) : ""}</span></li>)}</ul>
-    {out.items.length > limit && <p className="dim">and {out.items.length - limit} more</p>}
-    {out.skipped.length > 0 && <div className="lib-skipped"><b>Left alone ({out.skipped.length})</b>{out.skipped.slice(0, 6).map((s) => <small key={s.path}>{tilde(s.path)}: {s.reason}</small>)}</div>}
+const GROUPS: Record<string, string> = { volumes: "Volumes", containers: "Stopped containers", images: "Images", builder: "Build cache" };
+
+/** What would go, by kind, biggest first; things that cannot be rebuilt (volumes) lead. */
+export function OutcomeList({ out, commands }: { out: Outcome; commands?: boolean }) {
+  const [show, setShow] = useState(false);
+  const groups = [...out.items.reduce((m, i) => m.set(i.kind, [...(m.get(i.kind) ?? []), i]), new Map<string, Outcome["items"]>())]
+    .map(([kind, items]) => ({ kind, items: [...items].sort((a, b) => b.bytes - a.bytes), bytes: items.reduce((a, i) => a + i.bytes, 0) }))
+    .sort((a, b) => Number(b.kind === "volumes") - Number(a.kind === "volumes") || b.bytes - a.bytes);
+  return <div className={"lib-plan" + (show ? " full" : "")}>
+    {commands && out.items.length > 0 && <button className="lib-toggle" aria-pressed={show} onClick={() => setShow(!show)}>{show ? "Hide commands" : "Show commands"}</button>}
+    {groups.map((g) => (
+      <section key={g.kind} className={g.kind === "volumes" ? "gone" : ""}>
+        <h4><span>{GROUPS[g.kind] ?? g.kind} <small>{g.items.length}</small></span>{g.kind === "volumes" && <em>Deleted for good</em>}<span className="num">{g.bytes ? bytes(g.bytes) : ""}</span></h4>
+        <ul>{g.items.map((i) => {
+          const line = commands ? (show ? i.command : null) : i.command ?? tilde(i.path);
+          return <li key={i.path}><span className="grow"><b title={i.name}>{shortName(i.name)}</b>{line && <small className="mono" title={line}>{line}</small>}</span><span className="num">{i.bytes ? bytes(i.bytes) : "–"}</span></li>;
+        })}</ul>
+      </section>
+    ))}
+    {out.skipped.length > 0 && <div className="lib-skipped"><b>Left alone ({out.skipped.length})</b>{out.skipped.slice(0, 6).map((s) => <small key={s.path}>{shortName(tilde(s.path))}: {s.reason}</small>)}</div>}
   </div>;
 }
 
-/** Confirm dialog + result notice for an `Action`. `trash` says the items go to the Trash; otherwise commands are shown as they are. */
+/** Confirm dialog + result notice for an `Action`. `trash` says the items go to the Trash; otherwise the commands can be shown as they are. */
 export function ActionUI({ a, title, confirm, trash = true, extra }: { a: Action; title: (o: Outcome) => string; confirm: (o: Outcome) => string; trash?: boolean; extra?: ReactNode }) {
   const out = a.plan?.out;
+  const volumes = out?.items.filter((i) => i.kind === "volumes").length ?? 0;
+  // Agreeing is about this plan: another plan asks again.
+  const [agreed, setAgreed] = useState<Outcome | null>(null);
   return <>
-    <Confirm open={!!out && out.items.length > 0} title={out ? title(out) : ""} confirm={out ? confirm(out) : ""} onConfirm={a.run} onCancel={a.cancel}
+    <Confirm open={!!out && out.items.length > 0} wide title={out ? title(out) : ""} confirm={out ? confirm(out) : ""} onConfirm={a.run} onCancel={a.cancel}
+      blocked={volumes > 0 && agreed !== out}
+      aside={volumes > 0 && <label className="lib-agree"><input type="checkbox" className="lib-check" checked={agreed === out} onChange={(e) => setAgreed(e.target.checked ? out! : null)} />
+        <span>Delete the data in {plural(volumes, "volume")} for good. It cannot be restored.</span></label>}
       body={out && <>
-        <p>{!trash ? "Afterward runs exactly these commands." : out.items.some((i) => i.command) ? "Files move to the Trash, so you can put them back from there. Lines that show a command run exactly that command." : "Everything moves to the Trash, so you can put it back from there. Space returns when the Trash is emptied."}</p>
+        <p>{!trash ? "Afterward runs one docker command for each item below." : out.items.some((i) => i.command) ? "Files move to the Trash, so you can put them back from there. Lines that show a command run exactly that command." : "Everything moves to the Trash, so you can put it back from there. Space returns when the Trash is emptied."}</p>
         {a.plan?.sample && <p className="lib-note">Sample data: confirming here removes nothing.</p>}
         {extra}
-        <OutcomeList out={out} />
+        <OutcomeList out={out} commands={!trash} />
       </>} />
     <Confirm open={!!out && out.items.length === 0} title="Nothing to remove" confirm="OK" onConfirm={a.cancel} onCancel={a.cancel}
       body={out && <><p>Every item you chose is protected, open, or already gone.</p><OutcomeList out={out} /></>} />
-    <Drawer open={!!a.progress} onClose={() => a.progress?.result && a.clear()} title="Cleanup">
-      {a.progress && <Removal run={a.progress} trash={trash}>
-        <p className="dim">{a.progress.sample ? "Sample data: nothing was removed." : trash ? "Space comes back when the Trash is emptied. Put Back in the Trash undoes it." : "These cannot be put back from the Trash."}</p>
-        <div className="acts end"><Btn primary onClick={a.clear}>Done</Btn></div>
-      </Removal>}
+    <Drawer open={!!a.progress && !a.hidden} onClose={() => (a.progress?.result ? a.clear() : a.hide(true))} title="Cleanup">
+      {a.progress && <>
+        {!a.progress.result && <p className="faint">You can close this. Removing carries on and stays in the sidebar.</p>}
+        <Removal run={a.progress} trash={trash}>
+          <p className="dim">{a.progress.sample ? "Sample data: nothing was removed." : trash ? "Space comes back when the Trash is emptied. Put Back in the Trash undoes it." : "These cannot be put back from the Trash."}</p>
+          <div className="acts end"><Btn primary onClick={a.clear}>Done</Btn></div>
+        </Removal>
+      </>}
     </Drawer>
+    {a.progress && a.hidden && !a.progress.result && <div className="lib-running" role="status"><span>Removing {plural(a.progress.items.length, "item")}…</span><Btn onClick={() => a.hide(false)}>Show</Btn></div>}
     {a.error && <div className="sample" role="alert">{a.error}</div>}
   </>;
 }

@@ -1,5 +1,5 @@
 import { Loading } from "../../brand";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { call } from "../../api";
 import { ago, bytes } from "../../format";
 import { atLeast, Btn, Card, CardHead, Confirm, Drawer, Empty, Page, Seg, StatStrip, Table, Tag, useLoad } from "../../kit";
@@ -144,7 +144,10 @@ export function ReviewDrawer({ req, onClose, onDone }: { req: { entries: string[
   const [run, setRun] = useState<Run | null>(null);
   const [done, setDone] = useState<Outcome | null>(null);
   const moving = !!run && !done;
-  const close = () => { if (moving) return; setAsk(false); if (done) onDone(); setRun(null); setDone(null); onClose(); };
+  // Closing while things move only hides the drawer; the work carries on, listed in the sidebar.
+  const away = useRef(false);
+  useEffect(() => { if (req) away.current = false; }, [req]);
+  const close = () => { setAsk(false); if (moving) { away.current = true; onClose(); return; } if (done) onDone(); setRun(null); setDone(null); onClose(); };
   const p = plan.data?.plan;
   const ok = p?.rows.filter((r) => !r.refused) ?? [], refused = p?.rows.filter((r) => r.refused) ?? [];
   const go = async () => {
@@ -162,11 +165,13 @@ export function ReviewDrawer({ req, onClose, onDone }: { req: { entries: string[
       if (!row || row.refused) why[i.id] = row?.refused ?? "It was not moved.";
     }
     for (const f of r.failures) why[f.id] = f.why;
+    if (away.current) { setRun(null); onDone(); return; }
     setDone(r);
     setRun({ ...started, result: { why, freed: r.freed } });
   };
   return (
     <Drawer open={!!req} onClose={close} title={run ? "Cleanup" : req?.title ?? ""}>
+      {moving && <p className="faint">You can close this. Cleaning carries on and stays in the sidebar.</p>}
       {run ? <Removal run={run}>{done && <>
         <p className="dim">Empty the Trash to get the space back. To undo, open History and press Restore, or use Put Back in the Trash.</p>
         {done.snapshots.length > 0 && <Notice tone="ok">{done.snapshots.length} recovery snapshot{done.snapshots.length === 1 ? "" : "s"} saved. Find them under Automations, Saved snapshots.</Notice>}

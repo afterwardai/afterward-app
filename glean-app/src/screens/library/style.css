@@ -20,8 +20,15 @@
 .lib-list li b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; } .lib-list small { display: block; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lib-list.pad-x { padding: 4px 20px 12px; } .lib-list .grow { min-width: 0; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.lib-plan { max-height: 280px; overflow: auto; } .lib-plan ul { list-style: none; margin: 0; padding: 0; } .lib-plan li { display: flex; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); align-items: baseline; }
-.lib-plan li .grow { min-width: 0; } .lib-plan b { display: block; font-weight: 500; } .lib-plan small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-plan { display: flex; flex-direction: column; gap: 12px; color: var(--fg); } .lib-plan ul { list-style: none; margin: 0; padding: 0; } .lib-plan li { display: flex; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); align-items: baseline; }
+.lib-plan li .grow { flex: 1; min-width: 0; } .lib-plan li .num, .lib-plan h4 .num { flex: none; font-variant-numeric: tabular-nums; }
+.lib-plan li b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-plan h4 { position: sticky; top: 0; display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 6px 0; background: var(--card); font-size: 12px; font-weight: 600; color: var(--muted); } .lib-plan h4 small { display: inline; font-weight: 400; color: var(--faint); } .lib-plan h4 em { font-style: normal; color: var(--bad); } .lib-plan h4 .num { margin-left: auto; }
+.lib-plan section.gone { border-left: 2px solid var(--bad); padding-left: 10px; }
+.lib-toggle { align-self: flex-end; margin-bottom: -8px; padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.lib-agree { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--bad) 10%, transparent); color: var(--bad); cursor: pointer; }
+.lib-running { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 8px; background: var(--primary-tint); } .lib-plan b { display: block; font-weight: 500; } .lib-plan small { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-plan.full small.mono { white-space: normal; overflow-wrap: anywhere; }
 .lib-skipped { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; color: var(--muted); font-size: 12px; }
 .lib-kinds { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px; } .lib-kinds > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .lib-kinds > div > span { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; } .lib-kinds b { font-weight: 600; }
