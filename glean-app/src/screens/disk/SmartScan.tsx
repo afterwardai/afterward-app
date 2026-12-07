@@ -1,0 +1,264 @@
+import { useMemo, useState } from "react";
+import { call } from "../../api";
+import { ago, bytes } from "../../format";
+import { Btn, Card, CardHead, Confirm, Drawer, Empty, Page, Seg, StatStrip, Table, Tag, useLoad } from "../../kit";
+import { Contribution, Stack } from "./charts";
+import { sampleHistory, samplePlan, sampleScan, sampleSources } from "./samples";
+import { TIERS, tierTitle, type Entry, type History, type Item, type Outcome, type Scan, type Source, type Sources, type Tier } from "./types";
+import { Check, Notice, Pick, TierTag, useAction } from "./ui";
+
+type Go = (area: string, page?: string) => void;
+type Mode = "review" | "agent" | "history";
+const TIER_CLS: Record<Tier, string> = { rebuildable: "k0", on_remote: "k2", only_here: "k3" };
+
+export function SmartScan({ go }: { go: Go }) {
+  const [mode, setMode] = useState<Mode>("review");
+  const [force, setForce] = useState(0);
+  const scan = useLoad(() => call<Scan>("disk", "scan", { force: force > 0 }, sampleScan), [force]);
+  const hist = useLoad(() => call<History>("disk", "history", { weeks: 26 }, sampleHistory));
+  const [review, setReview] = useState<{ entries: string[]; buildOnly: string[]; title: string } | null>(null);
+  const rescan = () => { setForce((n) => n + 1); hist.reload(); };
+  const s = scan.data;
+  const needsLook = s ? s.items.filter((i) => i.tier === "only_here").reduce((a, i) => a + i.bytes, 0) : 0;
+  return (
+    <Page title="Smart scan" subtitle="Junk, developer clutter and agent data, sorted by what losing it would cost" state={scan}
+      actions={<><Seg value={mode} onChange={setMode} options={[{ id: "review", label: "Review" }, { id: "agent", label: "Agent data" }, { id: "history", label: "History" }]} /><Btn onClick={rescan} disabled={scan.loading}>{scan.loading ? "Scanning…" : "Scan again"}</Btn></>}>
+      {(sc) => <>
+        <StatStrip stats={[
+          { label: "Safe to clear", value: bytes(sc.safe_bytes), note: "Rebuildable or on a remote" },
+          { label: "Needs a look", value: bytes(needsLook), note: "Only here: nowhere else has it" },
+          { label: "Reclaimed so far", value: hist.data ? bytes(hist.data.summary.total_bytes) : "…", note: hist.data ? `${hist.data.summary.runs} cleanups` : undefined },
+          { label: "Scanned", value: ago(sc.scanned_at), note: sc.roots.slice(0, 2).join(", ") },
+        ]} />
+        {sc.warnings.map((w) => <Notice key={w} tone="warn">{w}</Notice>)}
+        {mode === "review" && <Review sc={sc} onReview={setReview} go={go} />}
+        {mode === "agent" && <AgentData go={go} onReview={setReview} onChanged={rescan} />}
+        {mode === "history" && <HistoryPane h={hist.data} reload={() => { hist.reload(); scan.reload(); }} />}
+        <ReviewDrawer req={review} onClose={() => setReview(null)} onDone={rescan} />
+      </>}
+    </Page>
+  );
+}
+
+// ---- Review and basket --------------------------------------------------------------------------------------------------
+
+function Review({ sc, onReview, go }: { sc: Scan; onReview: (r: { entries: string[]; buildOnly: string[]; title: string }) => void; go: Go }) {
+  const [off, setOff] = useState<Set<string>>(new Set());          // safe items the person unticked
+  const [on, setOn] = useState<Set<string>>(new Set());            // "Only here" items chosen on purpose
+  const [excluded, setExcluded] = useState<Set<string>>(new Set()); // entries unticked inside a ticked item
+  const [buildOnly, setBuildOnly] = useState<Set<string>>(new Set());
+  const [open, setOpen] = useState<string | null>(null);
+  const flip = (set: Set<string>, id: string, put: (s: Set<string>) => void) => { const n = new Set(set); n.has(id) ? n.delete(id) : n.add(id); put(n); };
+  const ticked = (i: Item) => (i.tier === "only_here" ? on.has(i.id) : !off.has(i.id));
+  const entries = (i: Item) => i.entries.filter((e) => !excluded.has(e.id));
+  const cost = (e: Entry, i: Item) => (i.id === "build_folders" || buildOnly.has(e.id) ? e.artifact_bytes : e.bytes);
+  const bytesOf = (i: Item) => (ticked(i) ? entries(i).reduce((a, e) => a + cost(e, i), 0) : 0);
+  const picked = sc.items.filter((i) => ticked(i) && entries(i).length > 0);
+  const total = picked.reduce((a, i) => a + bytesOf(i), 0);
+  const count = picked.reduce((a, i) => a + entries(i).length, 0);
+  const tierBytes = (t: Tier) => sc.items.filter((i) => i.tier === t).reduce((a, i) => a + i.bytes, 0);
+  const basket = useMemo(() => ({ entries: picked.flatMap((i) => entries(i).map((e) => e.id)), buildOnly: [...buildOnly].filter((id) => picked.some((i) => entries(i).some((e) => e.id === id))) }), [picked, excluded, buildOnly]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!sc.items.length) return <Empty title="Nothing to clear">Glean looked in your repo folders, tool caches and agent data and found nothing worth clearing. Add more folders to look in under Settings.</Empty>;
+  return (
+    <div className="split">
+      <div className="stackcol">
+        <Card pad>
+          <Stack parts={TIERS.map((t) => ({ id: t.id, bytes: tierBytes(t.id), cls: `s ${TIER_CLS[t.id]}` }))} total={sc.total_bytes} label="What you could clear, by what losing it would cost" />
+          <ul className="legend">{TIERS.map((t) => <li key={t.id}><i className={`sw-cat ${TIER_CLS[t.id]}`} /><b>{t.title}</b> <span className="faint">{bytes(tierBytes(t.id))} · {t.meaning}</span></li>)}</ul>
+        </Card>
+        {TIERS.map((t) => {
+          const items = sc.items.filter((i) => i.tier === t.id);
+          if (!items.length) return null;
+          return (
+            <Card key={t.id}>
+              <div className="tier-head"><TierTag tier={t.id} /><b>{bytes(items.reduce((a, i) => a + i.bytes, 0))}</b>{t.id === "only_here" && <span className="faint">Not selected. Each one is saved as a snapshot first, and goes to the Trash.</span>}</div>
+              <ul className="items">
+                {items.map((i) => (
+                  <li key={i.id} className={ticked(i) ? "picked" : ""}>
+                    <div className="item-row">
+                      <Check on={ticked(i)} label={`Add ${i.title} to the basket`} onChange={() => (i.tier === "only_here" ? flip(on, i.id, setOn) : flip(off, i.id, setOff))} />
+                      <button className="item-main" aria-expanded={open === i.id} onClick={() => setOpen(open === i.id ? null : i.id)}>
+                        <span className="grow"><b>{i.title}</b><small>{i.subtitle}</small></span>
+                        <span className="regret dim">{i.regret}</span>
+                        <span className="num">{bytes(ticked(i) ? bytesOf(i) : i.bytes)}</span>
+                        <span className="faint last">{i.last_used ? ago(i.last_used) : ""}</span>
+                        <span className="faint" aria-hidden>{open === i.id ? "⌄" : "›"}</span>
+                      </button>
+                    </div>
+                    {open === i.id && <EntryList item={i} excluded={excluded} buildOnly={buildOnly} toggle={(id) => flip(excluded, id, setExcluded)} toggleBuild={(id) => flip(buildOnly, id, setBuildOnly)} cost={cost} />}
+                  </li>))}
+              </ul>
+            </Card>);
+        })}
+      </div>
+      <aside className="basket" aria-label="Basket">
+        <Card pad>
+          <div className="row-flex"><b className="grow">Basket</b><span className="faint">{count} item{count === 1 ? "" : "s"} · {bytes(total)}</span></div>
+          <p className="dim small">Nothing is removed until you confirm. Safe items start ticked. Everything goes to the Trash.</p>
+          {picked.length === 0 ? <p className="dim">Tick a row to add it.</p> : <ul className="plain">{picked.map((i) => <li key={i.id} className="row-flex"><span className="grow trunc">{i.title}</span><span className="num">{bytes(bytesOf(i))}</span></li>)}</ul>}
+          <Btn primary disabled={!count} onClick={() => onReview({ ...basket, title: "Review the basket" })}>Review and clear {count ? bytes(total) : ""}</Btn>
+          <button className="link small" onClick={() => { setOff(new Set()); setOn(new Set()); setExcluded(new Set()); setBuildOnly(new Set()); }}>Reset to the safe items</button>
+          <button className="link small" onClick={() => go("cleanup", "overview")}>See the storage map</button>
+        </Card>
+      </aside>
+    </div>
+  );
+}
+
+function EntryList({ item, excluded, buildOnly, toggle, toggleBuild, cost }: { item: Item; excluded: Set<string>; buildOnly: Set<string>; toggle: (id: string) => void; toggleBuild: (id: string) => void; cost: (e: Entry, i: Item) => number }) {
+  const sorted = [...item.entries].sort((a, b) => cost(b, item) - cost(a, item));
+  return (
+    <ul className="entries">
+      {sorted.map((e) => (
+        <li key={e.id}>
+          <Check on={!excluded.has(e.id)} label={`Include ${e.name}`} onChange={() => toggle(e.id)} />
+          <div className="grow">
+            <div className="row-flex"><b className="trunc">{e.name}</b>{e.branch && <span className="faint mono">{e.branch}</span>}{e.agent_running && <Tag tone="amber">Agent running</Tag>}</div>
+            <small className="mono faint trunc" title={e.path}>{e.path}</small>
+            {item.id === "build_folders" ? <small className="dim">{e.artifacts.map((a) => `${a.path.split("/").pop()} ${bytes(a.bytes)}`).join(" · ")}</small> : e.note && <small className="dim">{e.note}</small>}
+            {e.proofs.length > 0 && <ul className="proofs">{e.proofs.map((p) => <li key={p.text} className={p.ok ? "ok" : "no"}><span aria-hidden>{p.ok ? "✓" : "!"}</span> <span className="sr">{p.ok ? "Good: " : "Check: "}</span>{p.text}</li>)}</ul>}
+            {item.id !== "build_folders" && e.kind === "workspace" && e.artifact_bytes > 0 && <label className="small"><input type="checkbox" checked={buildOnly.has(e.id)} onChange={() => toggleBuild(e.id)} /> Only clear its build folders ({bytes(e.artifact_bytes)}), keep the workspace</label>}
+          </div>
+          <span className="num">{bytes(cost(e, item))}</span>
+        </li>))}
+    </ul>
+  );
+}
+
+// ---- Review drawer: the exact dry run, then the confirm --------------------------------------------------------------
+
+function ReviewDrawer({ req, onClose, onDone }: { req: { entries: string[]; buildOnly: string[]; title: string } | null; onClose: () => void; onDone: () => void }) {
+  const key = req ? req.entries.join("|") + "#" + req.buildOnly.join("|") : "";
+  const plan = useLoad(() => req ? call<Outcome>("disk", "clean", { entries: req.entries, build_only: req.buildOnly, confirm: false }, () => samplePlan(req.entries, false)) : Promise.resolve({ data: null as unknown as Outcome, sample: false }), [key]);
+  const { busy, error, act } = useAction();
+  const [ask, setAsk] = useState(false);
+  const [done, setDone] = useState<Outcome | null>(null);
+  const close = () => { setAsk(false); if (done) onDone(); setDone(null); onClose(); };
+  const p = plan.data?.plan;
+  const go = async () => {
+    setAsk(false);
+    const r = await act<Outcome>("clean", "disk", "clean", { entries: req!.entries, build_only: req!.buildOnly, confirm: true }, () => samplePlan(req!.entries, true));
+    if (r) setDone(r);
+  };
+  const ok = p?.rows.filter((r) => !r.refused) ?? [], refused = p?.rows.filter((r) => r.refused) ?? [];
+  return (
+    <>
+      <Drawer open={!!req} onClose={close} title={req?.title ?? ""}>
+        {done ? <Done o={done} /> : plan.loading && !p ? <p className="dim">Working out exactly what would move…</p> : plan.error ? <Notice tone="warn">{plan.error}</Notice> : p && <>
+          <p className="dim">This is a dry run. Nothing has moved. Everything below is moved to the Trash, so you can put it back from there.</p>
+          <div className="summary"><b className="fig">{bytes(p.bytes)}</b><span className="dim">{p.count} item{p.count === 1 ? "" : "s"}{p.snapshots > 0 ? ` · ${p.snapshots} saved as a snapshot first` : ""}</span></div>
+          <Table rows={ok} rowKey={(r) => r.id} cols={[
+            { id: "n", label: "What", render: (r) => <div className="cell"><b className="trunc">{r.name}</b><small className="mono faint trunc">{r.action === "purge" ? `${r.paths.length} build folder${r.paths.length === 1 ? "" : "s"} inside` : r.action === "clear" ? "contents only, the folder stays" : "the whole folder"}</small>
+              <details className="paths"><summary>Show paths</summary><ul className="plain">{(r.action === "clear" ? [r.path] : r.paths).slice(0, 50).map((p) => <li key={p} className="mono small">{p}</li>)}</ul></details></div> },
+            { id: "t", label: "Trust", render: (r) => <TierTag tier={r.tier} /> },
+            { id: "s", label: "Size", align: "right", render: (r) => <b>{bytes(r.bytes)}</b> },
+          ]} />
+          {refused.length > 0 && <Notice tone="warn"><b>{refused.length} will be skipped</b><ul className="plain">{refused.map((r) => <li key={r.id}>{r.name}: {r.refused}</li>)}</ul></Notice>}
+          {error && <Notice tone="warn">{error}</Notice>}
+          <div className="acts end"><Btn onClick={close}>Close</Btn><Btn danger disabled={!ok.length || busy === "clean"} onClick={() => setAsk(true)}>{busy === "clean" ? "Moving…" : `Move ${bytes(p.bytes)} to the Trash`}</Btn></div>
+        </>}
+      </Drawer>
+      <Confirm open={ask} title={`Move ${p ? bytes(p.bytes) : ""} to the Trash?`} confirm="Move to the Trash" onCancel={() => setAsk(false)} onConfirm={go}
+        body={<>{p?.count} item{p?.count === 1 ? "" : "s"} will be moved to the Trash. You can restore them from there, or from History. Space comes back when you empty the Trash.{p && p.snapshots > 0 ? ` ${p.snapshots} workspace${p.snapshots === 1 ? "" : "s"} with unsaved work get a recovery snapshot first.` : ""}</>} />
+    </>
+  );
+}
+
+function Done({ o }: { o: Outcome }) {
+  return <>
+    <div className="summary"><b className="fig">{bytes(o.freed)}</b><span className="dim">moved to the Trash from {o.removed} item{o.removed === 1 ? "" : "s"}</span></div>
+    <p className="dim">Empty the Trash to get the space back. To undo, open History and press Restore, or use Put Back in the Trash.</p>
+    {o.snapshots.length > 0 && <Notice tone="ok">{o.snapshots.length} recovery snapshot{o.snapshots.length === 1 ? "" : "s"} saved. Find them under Automations, Saved snapshots.</Notice>}
+    {o.failures.length > 0 && <Notice tone="warn"><b>{o.failures.length} could not be moved</b><ul className="plain">{o.failures.map((f) => <li key={f.id}>{f.name}: {f.why}</li>)}</ul></Notice>}
+  </>;
+}
+
+// ---- Agent data ----------------------------------------------------------------------------------------------------------
+
+function AgentData({ go, onReview, onChanged }: { go: Go; onReview: (r: { entries: string[]; buildOnly: string[]; title: string }) => void; onChanged: () => void }) {
+  const src = useLoad(() => call<Sources>("disk", "sources", null, sampleSources));
+  const { busy, error, act } = useAction();
+  const [plan, setPlan] = useState<{ s: Source; days: number; count: number; bytes: number; root: string } | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const ask = async (s: Source, days: number) => {
+    const r = await act<{ count: number; bytes: number; root: string }>("plan-" + s.id, "disk", "archive", { id: s.id, days, confirm: false }, () => ({ count: 412, bytes: 3.1e9, root: `~/.${s.id}` }));
+    if (!r) return;
+    if (r.count === 0) setMsg(`No ${s.name.toLowerCase()} are older than ${days} days.`); else setPlan({ s, days, ...r });
+  };
+  const run = async () => {
+    if (!plan) return; const p = plan; setPlan(null);
+    const r = await act<{ count: number }>("archive", "disk", "archive", { id: p.s.id, days: p.days, confirm: true }, () => ({ count: p.count }));
+    if (r) { setMsg(`Archived ${r.count} sessions. Unpack them from History.`); src.reload(); onChanged(); }
+  };
+  if (src.error) return <Empty title="Could not read agent data">{src.error}</Empty>;
+  if (!src.data) return <p className="dim">Measuring agent data…</p>;
+  return (
+    <>
+      {((d) => {
+        const known = d.sources.reduce((a, s) => a + s.bytes, 0) + (d.docker.total ?? 0);
+        const tierBytes = (t: Tier) => d.sources.filter((s) => s.tier === t).reduce((a, s) => a + s.bytes, 0) + (t === "rebuildable" ? d.docker.total ?? 0 : 0);
+        return <>
+          <Card pad>
+            <div className="hero-top"><div><span className="fig big">{bytes(known)}</span> <span className="dim">across {d.sources.length + 1} places. {bytes(tierBytes("rebuildable"))} of it is rebuildable.</span></div></div>
+            <Stack parts={TIERS.map((t) => ({ id: t.id, bytes: tierBytes(t.id), cls: `s ${TIER_CLS[t.id]}` }))} total={known} label="Agent data by what losing it would cost" />
+          </Card>
+          {msg && <Notice tone="ok">{msg}</Notice>}{error && <Notice tone="warn">{error}</Notice>}
+          <Card>
+            <Table rows={d.sources} rowKey={(s) => s.id} cols={[
+              { id: "n", label: "Source", render: (s) => <div className="cell"><b>{s.name}</b><small className="dim">{s.detail}</small></div> },
+              { id: "t", label: "Trust", render: (s) => <TierTag tier={s.tier} /> },
+              { id: "k", label: "Keep for", render: (s) => s.archivable ? <ArchiveDays s={s} /> : <span className="dim">Rebuilt when needed</span> },
+              { id: "b", label: "Size", align: "right", sort: (a, b) => a.bytes - b.bytes, render: (s) => <b>{bytes(s.bytes)}</b> },
+              { id: "a", label: "", align: "right", render: (s) => s.archivable
+                ? <Btn disabled={!s.bytes || busy !== null} onClick={() => ask(s, daysFor(s))}>{busy === "plan-" + s.id ? "Looking…" : "Archive"}</Btn>
+                : <Btn disabled={!s.bytes} onClick={() => onReview({ entries: d.clearable.filter((c) => c.source === s.id).map((c) => c.id), buildOnly: [], title: `Clear ${s.name}` })}>Clear</Btn> },
+            ]} />
+            <div className="docker-row"><div className="grow"><b>Docker and OrbStack</b><small className="dim">{d.docker.reclaimable != null ? `${bytes(d.docker.reclaimable)} reclaimable. The disk image shrinks after Docker compacts it.` : d.docker.state}</small></div><TierTag tier="rebuildable" /><b className="num">{d.docker.total != null ? bytes(d.docker.total) : "—"}</b><Btn disabled={d.docker.total == null} onClick={() => go("cleanup", "containers")}>Open</Btn></div>
+          </Card>
+          <p className="faint note">Not listed on purpose: your Documents, Photos, iCloud Drive, Mail and system files. If an agent or dev tool did not make it, it is not ours to remove.</p>
+          <Confirm open={!!plan} title={`Archive ${plan?.count} sessions?`} confirm={`Archive ${plan ? bytes(plan.bytes) : ""}`} onCancel={() => setPlan(null)} onConfirm={run}
+            body={plan && <>Sessions not touched for {plan.days} days, {bytes(plan.bytes)} in all, are packed into one compressed file in Glean's folder, then the originals are moved to the Trash from {plan.root}. They stop appearing in Traces until you unpack the archive from History.</>} />
+        </>;
+      })(src.data)}
+    </>
+  );
+}
+const daysFor = (s: Source) => s.keep_days ?? 60;
+function ArchiveDays({ s }: { s: Source }) {
+  const [d, setD] = useState(daysFor(s));
+  return <Pick label={`Archive ${s.name} after`} value={d} options={[14, 30, 60, 90, 180]} fmt={(v) => `Archive after ${v} days`} onChange={(v) => { setD(v); s.keep_days = v; }} />;
+}
+
+// ---- History --------------------------------------------------------------------------------------------------------------
+
+function HistoryPane({ h, reload }: { h: History | null; reload: () => void }) {
+  const { busy, error, act } = useAction();
+  const [msg, setMsg] = useState<string | null>(null);
+  if (!h) return <p className="dim">Reading…</p>;
+  const restore = async (id: string, name: string) => { const r = await act("r" + id, "disk", "restore", { id, confirm: true }, () => ({ ok: true })); if (r) { setMsg(`Restored ${name}.`); reload(); } };
+  const unpack = async (name: string) => { const r = await act("u" + name, "disk", "archive_restore", { name, confirm: true }, () => ({ ok: true })); if (r) setMsg(`Unpacked ${name} back to where it came from.`); };
+  const sm = h.summary;
+  return <>
+    {msg && <Notice tone="ok">{msg}</Notice>}{error && <Notice tone="warn">{error}</Notice>}
+    <div className="two wide">
+      <Card>
+        <CardHead title="Recently removed" right={h.restores.length ? String(h.restores.length) : undefined} />
+        <Table rows={h.restores} rowKey={(r) => r.id} empty="Nothing yet. When you remove a workspace, it appears here with a way to bring it back."
+          cols={[
+            { id: "n", label: "Name", render: (r) => <div className="cell"><b className="trunc">{r.name}</b><small className="faint trunc">{ago(r.date)} · {r.trash ? "in the Trash" : r.repo && r.branch ? `recreate from ${r.branch}` : "cannot be restored"}</small></div> },
+            { id: "b", label: "Size", align: "right", render: (r) => bytes(r.bytes) },
+            { id: "a", label: "", align: "right", render: (r) => r.restored ? <Tag tone="green">Restored</Tag> : r.can_restore ? <Btn disabled={busy !== null} onClick={() => restore(r.id, r.name)}>{busy === "r" + r.id ? "Restoring…" : "Restore"}</Btn> : <Tag>Gone</Tag> },
+          ]} />
+      </Card>
+      <Card>
+        <CardHead title="Reclaimed, by day" right={`${sm.active_days} days · streak ${sm.current_streak}`} />
+        <div className="cbody"><Contribution weeks={h.weeks} days={sm.days} />
+          <dl className="kv"><dt>Total</dt><dd>{bytes(sm.total_bytes)} in {sm.runs} cleanups</dd><dt>Longest streak</dt><dd>{sm.longest_streak} days</dd>{sm.best && <><dt>Best day</dt><dd>{bytes(sm.best.bytes)} on {sm.best.day}</dd></>}</dl></div>
+      </Card>
+    </div>
+    {h.archives.length > 0 && <Card><CardHead title="Archived transcripts" right="In Glean's folder" />
+      <Table rows={h.archives} rowKey={(a) => a.name} cols={[{ id: "n", label: "Archive", render: (a) => <b>{a.name}</b> }, { id: "b", label: "Size", align: "right", render: (a) => bytes(a.bytes) }, { id: "a", label: "", align: "right", render: (a) => <Btn disabled={busy !== null} onClick={() => unpack(a.name)}>{busy === "u" + a.name ? "Unpacking…" : "Unpack"}</Btn> }]} /></Card>}
+    {h.recent.length > 0 && <Card><CardHead title="Recent cleanups" /><Table rows={h.recent} rowKey={(r) => r.date} cols={[{ id: "d", label: "When", render: (r) => ago(r.date) }, { id: "k", label: "What", render: (r) => <span>{r.kind}, {r.items} item{r.items === 1 ? "" : "s"}</span> }, { id: "b", label: "Freed", align: "right", render: (r) => <b>{bytes(r.bytes)}</b> }]} /></Card>}
+  </>;
+}
+export { tierTitle };

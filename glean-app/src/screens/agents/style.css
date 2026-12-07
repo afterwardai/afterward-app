@@ -1,0 +1,23 @@
+/* Agents module. Everything is namespaced ag-; colours come from the shared tokens. */
+.ag-name { display: flex; flex-direction: column; min-width: 0; } .ag-name b { font-weight: 500; } .ag-name small { color: var(--muted); font-size: 12px; max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-bud { display: flex; flex-direction: column; gap: 4px; min-width: 120px; } .ag-bud .bar { width: 100%; }
+.ag-tags { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.ag-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; } .ag-check input, .tbl input[type=checkbox], .ag-pick input { accent-color: var(--primary); width: 15px; height: 15px; }
+.ag-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .ag-controls .grow { flex: 1; } .ag-select { min-width: 140px; }
+.ag-prog { width: 120px; accent-color: var(--primary); }
+.ag-bar { position: sticky; bottom: 12px; display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); z-index: 5; }
+.ag-foot { margin: 0; font-size: 12px; max-width: 90ch; }
+.ag-plan { display: flex; flex-direction: column; gap: 8px; } .ag-plan p { margin: 0; }
+.ag-issue { padding: 12px 20px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; } .ag-issue p { margin: 0; }
+.ag-code { margin: 4px 0 0; padding: 10px 12px; background: var(--sec); border-radius: 8px; font: 12px/1.45 var(--mono); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ag-pick { display: flex; gap: 12px; align-items: flex-start; padding: 10px 20px; border-top: 1px solid var(--line); cursor: pointer; } .ag-pick small { display: block; color: var(--muted); } .ag-pick small.faint { color: var(--faint); }
+.ag-caps { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.ag-path, .ag-cmd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 52ch; display: inline-block; vertical-align: bottom; }
+.ag-bad { color: var(--bad); font-weight: 600; }
+.ag-big { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 10px; } .ag-big .fig { font-size: 34px; }
+.ag-limit { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+.ag-brow { border-top: 1px solid var(--line); } .ag-bname { width: 140px; font-weight: 500; flex: none; } .ag-bval { width: 150px; text-align: right; flex: none; font-variant-numeric: tabular-nums; }
+.ag-num { display: inline-flex; align-items: center; gap: 4px; } .ag-num input { width: 72px; text-align: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); font: inherit; font-variant-numeric: tabular-nums; }
+.ag-num input:focus-visible, .search:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; } .ag-num .btn { padding: 5px 10px; }
+.drawer .row small, .drawer .ag-pick small { white-space: normal; }
+@media (max-width: 900px) { .ag-brow { flex-wrap: wrap; } .ag-bval { text-align: left; } .ag-name small { max-width: 28ch; } }

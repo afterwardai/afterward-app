@@ -1,0 +1,44 @@
+/* Settings module: appearance tokens, settings rows, command palette, first-run. Namespaced st-, pal-, ob-. */
+
+/* Look. No data-theme follows the system (styles.css). light/dark force it, so the Look setting works in either system mode. */
+:root[data-theme="light"] { color-scheme: light; --bg: #fafaf7; --card: #fff; --sec: #eeede6; --fg: #141413; --muted: #4a4a48; --faint: #6b6b66; --line: #e2e1da; --primary: #4c58e0; --primary-tint: #ecebfb; --on-primary: #fff; --warn: #92400e; --warn-bg: #fbf0dc; --ink-spark: #6f6f6a; --shadow: 0 1px 1px rgba(20,20,19,.04), 0 12px 28px -20px rgba(20,20,19,.3); }
+:root[data-theme="dark"] { color-scheme: dark; --bg: #0e0e10; --card: #151518; --sec: #1c1c20; --fg: #ededf0; --muted: #a1a1aa; --faint: #8a8a95; --line: #26262b; --primary: #7480ff; --primary-tint: #1b1c33; --on-primary: #0e0e10; --warn: #e5a13a; --warn-bg: #2a2112; --ink-spark: #9a9aa5; --shadow: 0 0 0 1px #26262b; }
+
+.st-body { display: flex; flex-direction: column; gap: 16px; max-width: 820px; }
+.st-group { display: flex; flex-direction: column; gap: 6px; } .st-foot { margin: 0 4px; font-size: 12px; }
+.st-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 20px; min-height: 46px; border-top: 1px solid var(--line); } .st-group .card > .st-row:first-child { border-top: 0; }
+.st-row.off .st-text, .st-row.off .st-ctl { opacity: .55; }
+.st-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; } .st-title { font-weight: 500; } .st-text .dim { font-size: 12px; overflow-wrap: anywhere; }
+.st-ctl { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
+.st-select { min-width: 150px; min-height: 32px; }
+.st-sw { position: relative; width: 38px; height: 22px; border: 0; border-radius: 11px; background: color-mix(in srgb, var(--fg) 22%, transparent); padding: 0; flex: none; transition: background .15s; }
+.st-sw i { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+.st-sw[aria-checked="true"] { background: var(--primary); } .st-sw[aria-checked="true"] i { transform: translateX(16px); } .st-sw:disabled { opacity: .45; cursor: default; }
+.st-sw:focus-visible, .st-select:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.st-step output { min-width: 72px; text-align: center; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .st-sw, .st-sw i { transition: none; } }
+@media (max-width: 720px) { .st-row { flex-direction: column; align-items: flex-start; } .st-ctl { justify-content: flex-start; } }
+
+/* Command palette */
+.pal-scrim { align-items: flex-start; padding-top: 14vh; }
+.pal { width: min(640px, 92vw); display: flex; flex-direction: column; max-height: 70vh; overflow: hidden; }
+.pal-in { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.pal-input { flex: 1; border: 0; outline: 0; background: none; color: var(--fg); font: inherit; font-size: 16px; } .pal-in:focus-within { box-shadow: inset 0 -2px 0 var(--primary); }
+kbd { font: 11px var(--sans); padding: 2px 7px; border-radius: 99px; background: var(--sec); color: var(--muted); }
+.pal-list { list-style: none; margin: 0; padding: 4px 0 8px; overflow: auto; }
+.pal-group { padding: 10px 20px 4px; font-size: 11px; font-weight: 500; color: var(--faint); }
+.pal-item { display: flex; align-items: center; gap: 12px; padding: 8px 20px; cursor: pointer; } .pal-item.on { background: color-mix(in srgb, var(--primary) 10%, transparent); }
+.pal-item b { display: block; font-weight: 500; } .pal-item small { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 52ch; }
+.pal-foot { display: flex; gap: 18px; padding: 8px 20px; border-top: 1px solid var(--line); font-size: 12px; }
+
+/* First run */
+.ob { position: fixed; inset: 0; z-index: 40; background: var(--bg); display: grid; place-items: center; overflow: auto; padding: 24px; }
+.ob-card { width: min(560px, 100%); padding: 32px; display: flex; flex-direction: column; gap: 14px; }
+.ob-card .lead { font-size: 26px; } .ob-h { font-size: 22px; }
+.ob-dots { display: flex; gap: 6px; } .ob-dots i { width: 6px; height: 6px; border-radius: 50%; background: color-mix(in srgb, var(--fg) 25%, transparent); } .ob-dots i.on { background: var(--primary); }
+.ob-points { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; } .ob-points li { display: flex; flex-direction: column; gap: 2px; }
+.ob-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; max-height: 260px; overflow: auto; padding: 4px 0; } .ob-list > b { padding: 8px 14px 2px; }
+.ob-list details summary { padding: 8px 14px; cursor: pointer; }
+.ob-tool { display: flex; align-items: center; gap: 12px; padding: 8px 14px; cursor: pointer; } .ob-tool input { accent-color: var(--primary); width: 16px; height: 16px; }
+.ob-tool small { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 36ch; }
+.ob-never { margin: 0; font-size: 12px; } .ob-act { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
