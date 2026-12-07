@@ -34,7 +34,7 @@ export function ShareModal({ file, onClose }: { file: string; onClose: () => voi
       )}
       {err && <p className="bad">{err}</p>}
       {saved && <p>Saved to <span className="mono">{saved}</span></p>}
-      <div className="acts"><Btn onClick={onClose}>Close</Btn><Btn primary disabled={!state.data || state.data.empty} onClick={save}>Save redacted copy</Btn></div>
+      <div className="acts"><Btn onClick={onClose}>Close</Btn><Btn icon="export" primary disabled={!state.data || state.data.empty} onClick={save}>Save redacted copy</Btn></div>
     </Modal>
   );
 }

@@ -1,3 +1,4 @@
+import { Ico, iconFor } from "../../icons";
 import { Btn, Card, Empty, Page, Tag, useLoad } from "../../kit";
 import { call } from "../../api";
 import { Meter } from "./charts";
@@ -15,7 +16,7 @@ export default function Findings({ go }: { go: Go }) {
 
   return (
     <Page title={m.title} subtitle={m.subtitle} state={state}
-      actions={state.data && state.data.dismissed > 0 ? <Btn onClick={() => act("restore")} title="Show findings you dismissed">Show {state.data.dismissed} dismissed</Btn> : undefined}>
+      actions={state.data && state.data.dismissed > 0 ? <Btn icon="undo" onClick={() => act("restore")} title="Show findings you dismissed">Show {state.data.dismissed} dismissed</Btn> : undefined}>
       {(d) => {
         const s = d.summaries;
         return <>
@@ -32,7 +33,7 @@ export default function Findings({ go }: { go: Go }) {
               const tips = d.tips.filter((t) => t.group === g);
               return tips.length === 0 ? null : (
                 <Card key={g}>
-                  <div className="ch"><b>{GROUP[g]}</b><span className="faint">{plural(tips.length, "finding")}</span></div>
+                  <div className="ch"><b className="with-ico"><Ico name={iconFor(GROUP[g])} />{GROUP[g]}</b><span className="faint">{plural(tips.length, "finding")}</span></div>
                   <div className="in-rows">
                     {tips.map((t) => (
                       <div key={t.title} className="in-find">
@@ -41,7 +42,7 @@ export default function Findings({ go }: { go: Go }) {
                         <button className="in-x" onClick={() => act("dismiss", t)} aria-label={`Dismiss: ${t.title}`}>Dismiss</button>
                         <div className="meter"><Meter value={t.fraction} label={`${t.title}: ${t.value} ${t.caption}`} /></div>
                         <span className="faint" style={{ gridColumn: "1 / -1", fontSize: 12 }}>{t.why}</span>
-                        <span style={{ gridColumn: "1 / -1" }}><button className="in-link" onClick={() => go(t.goto.area, t.goto.page)}>{t.action}</button></span>
+                        <span style={{ gridColumn: "1 / -1" }}><Btn icon="eye" onClick={() => go(t.goto.area, t.goto.page)}>{t.action}</Btn></span>
                       </div>
                     ))}
                   </div>

@@ -6,6 +6,7 @@ import { Btn, Card, CardHead, Empty, Page, Seg, Table, Tag, useLoad } from "../.
 import { FreeChart, Stack, Treemap } from "./charts";
 import { sampleCategories, sampleMap, sampleStorage } from "./samples";
 import type { Category, MapResult, StorageNow } from "./types";
+import { Go as Link, href } from "../../links";
 
 type Go = (area: string, page?: string) => void;
 const CLS: Record<string, string> = { developer: "k0", apps: "k1", agent: "k2", media: "k3", documents: "k4", system: "k5" };
@@ -114,7 +115,7 @@ function Hotspots({ map, go }: { map: MapResult; go: Go }) {
         empty="No single folder over 1 GB stands out."
         cols={[
           { id: "size", label: "Size", align: "right", width: "90px", sort: (a, b) => a.bytes - b.bytes, render: (h) => <b>{bytes(h.bytes)}</b> },
-          { id: "folder", label: "Folder", render: (h) => <div className="cell"><b className="trunc">{h.name}</b><small className="mono faint trunc">{h.parent}</small></div> },
+          { id: "folder", label: "Folder", render: (h) => <div className="cell"><b className="trunc"><Link to={href("cleanup", "files", { folder: h.path })} title="Look inside">{h.name}</Link></b><small className="mono faint trunc">{h.parent}</small></div> },
           { id: "what", label: "What it is", render: (h) => <span className="dim">{h.hint ?? "Open it in Files to look inside."}</span> },
           { id: "safe", label: "", width: "120px", render: (h) => h.cleanable ? <Btn onClick={() => go("cleanup", "clean")}>Review</Btn> : <span className="faint">Not auto-clearable</span> },
         ]} />

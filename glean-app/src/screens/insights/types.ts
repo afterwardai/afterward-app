@@ -3,7 +3,7 @@ export interface AgentInfo { id: string; name: string; rows?: number; sessions?:
 export interface Parts { input: number; output: number; cache_read: number; cache_write: number }
 export interface DayCost { date: string; cost: number; tokens: number; by_agent: Record<string, number>; by_family: Record<string, number> }
 export interface ModelRow { id: string; model: string; label: string; agent: string; agent_name: string; sessions: number; tokens: number; cost: number; parts: Parts }
-export interface TopSession { title: string; agent: string; agent_name: string; project: string; cost: number; tokens: number; last: string }
+export interface TopSession { file: string; title: string; agent: string; agent_name: string; project: string; cost: number; tokens: number; last: string }
 export interface CodexLimits { primary_pct: number; primary_resets: string; weekly_pct: number; weekly_resets: string }
 export interface CostData {
   days: number; agent: string | null; has_usage: boolean; agents: AgentInfo[];
@@ -20,16 +20,16 @@ export interface Bucket { label: string; lo: number; count: number }
 export interface SpeedData {
   days: number; sessions: number; prev_sessions: number; enough: boolean; session_median: number; session_prev: number; total_seconds: number;
   phases: { id: string; label: string; seconds: number; share: number }[]; compare: Compare[]; kpis: Kpi[];
-  slowest: { text: string; project: string; turns: number; seconds: number; at: string }[];
+  slowest: { file: string; text: string; project: string; turns: number; seconds: number; at: string }[];
   histogram: Bucket[]; turn_p50: number; turn_p95: number; turns: number; wait_seconds: number; dates: string[];
 }
 export interface ReliabilityData {
   days: number; sessions: number; enough: boolean; dates: string[]; kpis: Kpi[]; kinds: string[]; per_day: number[][]; totals: number[];
-  loops: { what: string; detail: string; count: number; session: string }[]; commands: { command: string; runs: number; fail_pct: number }[];
+  loops: { file: string; what: string; detail: string; count: number; session: string }[]; commands: { command: string; runs: number; fail_pct: number }[];
 }
 export interface ContextData {
   days: number; sessions: number; enough: boolean; kpis: Kpi[]; cache_hit_pct: number | null; cache_saved: number; big_context: number;
-  peak_histogram: Bucket[]; curves: { title: string; project: string; values: number[]; peak: number }[];
+  peak_histogram: Bucket[]; curves: { file: string; title: string; project: string; values: number[]; peak: number }[];
   cache: { agent: string; name: string; hit_pct: number; saved: number; prompt_tokens: number }[];
   habits: { id: string; title: string; why: string; count: number }[];
 }

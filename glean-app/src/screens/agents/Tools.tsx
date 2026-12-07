@@ -1,15 +1,16 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { ToolLogo } from "../../brand";
 import { Bar, Btn, Card, CardHead, Confirm, Drawer, Page, Seg, StatStrip, Table, Tag, useLoad, type Col } from "../../kit";
 import { call } from "../../api";
 import { bytes } from "../../format";
 import { base, cpu, dur, loadRunning, loadTools, money, num, tilde, type Detection, type Proc, type ToolRow } from "./data";
+import { AgentLink, Go as Link, href, ProjectLink, projectHref, useParam } from "../../links";
 
 type Go = (area: string, page?: string) => void;
 
 export function Tools({ go }: { go: Go }) {
   const [view, setView] = useState<"fleet" | "detect">("fleet");
-  const [pick, setPick] = useState<string | null>(null);
+  const [pick, setPick] = useParam("agent"); // in the address, so an agent's name anywhere opens it here
   const [stopping, setStopping] = useState<{ p: Proc; force: boolean } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const tools = useLoad(() => loadTools(), []);
@@ -33,8 +34,8 @@ export function Tools({ go }: { go: Go }) {
 
   return (
     <Page title="Agents" subtitle="Every agent on this Mac" state={tools}
-      actions={<Seg value={view} onChange={setView} options={[{ id: "fleet", label: "Fleet" }, { id: "detect", label: "Detect and choose tools" }]} />}>
-      {(d) => view === "detect" ? <Detect d={d.tools.map((t) => ({ ...t, version: t.version ?? versions[t.id] ?? null }) as Detection).concat(d.not_found)} onSaved={tools.reload} onAgain={() => { tools.reload(); }} /> : (
+      actions={<Seg value={view} onChange={(v) => { setPick(null); setView(v); }} options={[{ id: "fleet", label: "Fleet" }, { id: "detect", label: "Detect and choose tools" }]} />}>
+      {(d) => view === "detect" && !pick ? <Detect d={d.tools.map((t) => ({ ...t, version: t.version ?? versions[t.id] ?? null }) as Detection).concat(d.not_found)} onSaved={tools.reload} onAgain={() => { tools.reload(); }} /> : (
         <>
           <Fleet rows={d.tools.map((t) => ({ ...t, version: t.version ?? versions[t.id] ?? null }))} procs={procs} pick={pick} setPick={setPick} sample={tools.sample} go={go} reload={tools.reload} onStop={(p, force) => setStopping({ p, force })} err={err} />
           <Confirm open={!!stopping} title={`${stopping?.force ? "Force quit" : "Stop"} ${stopping?.p.label ?? "process"}?`} confirm={stopping?.force ? "Force quit" : "Stop"}
@@ -56,7 +57,7 @@ function Fleet({ rows, procs, pick, setPick, go, reload, onStop, err }: { rows: 
     reload();
   };
   const cols: Col<ToolRow>[] = [
-    { id: "name", label: "Agent", sort: (a, b) => a.name.localeCompare(b.name), render: (r) => <div className="with-logo"><ToolLogo id={r.id} name={r.name} size={24} /><div className="ag-name"><b>{r.name}</b><small>{r.blurb}</small></div></div> },
+    { id: "name", label: "Agent", sort: (a, b) => a.name.localeCompare(b.name), render: (r) => <div className="with-logo"><ToolLogo id={r.id} name={r.name} size={24} /><div className="ag-name"><b><Link to={href("agents", "tools", { agent: r.id })}>{r.name}</Link></b><small>{r.blurb}</small></div></div> },
     { id: "state", label: "State", render: (r) => r.running > 0 ? <Tag tone="blue">Active</Tag> : <Tag>Idle</Tag> },
     { id: "ver", label: "Version", render: (r) => <span className="mono">{r.version ?? "—"}</span> },
     { id: "run", label: "Running", align: "right", sort: (a, b) => a.running - b.running, render: (r) => num(r.running) },
@@ -74,10 +75,11 @@ function Fleet({ rows, procs, pick, setPick, go, reload, onStop, err }: { rows: 
         { label: "MCP servers", value: num(mcp.length), note: orphaned ? `${num(orphaned)} orphaned` : "none orphaned" },
       ]} />
       {err && <div className="sample" role="alert">{err}</div>}
-      <Card>
+      <Card className="ag-fleet">
         <Table cols={cols} rows={rows} rowKey={(r) => r.id} onRow={(r) => setPick(r.id)} selected={pick} empty="No agents found yet. Open Detect and choose tools to look again." />
       </Card>
       <Running procs={procs} onStop={onStop} />
+      <Drawer open={!!pick && !sel} onClose={() => setPick(null)} title="Not found"><p className="dim">This agent was not detected on this Mac. Use Detect and choose tools to look again.</p></Drawer>
       <Detail row={sel} procs={procs} onClose={() => setPick(null)} go={go} onStop={onStop} />
     </>
   );
@@ -85,12 +87,12 @@ function Fleet({ rows, procs, pick, setPick, go, reload, onStop, err }: { rows: 
 
 function Running({ procs, onStop }: { procs: Proc[]; onStop: (p: Proc, force: boolean) => void }) {
   const cols: Col<Proc>[] = [
-    { id: "a", label: "Process", render: (p) => <div className="ag-name"><b>{p.label}{p.orphaned && <> <Tag tone="amber">Orphaned</Tag></>}</b><small className="mono" title={p.command}>{p.cwd ? tilde(p.cwd) : p.command.slice(0, 60)}</small></div> },
+    { id: "a", label: "Process", render: (p) => <div className="ag-name"><b>{p.kind === "mcp" ? <Link to={href("agents", "mcp")} title="All MCP servers">{p.label}</Link> : <AgentLink name={p.label} id={p.kind} />}{p.orphaned && <> <Tag tone="amber">Orphaned</Tag></>}</b><small className="mono" title={p.command}>{p.cwd ? <Link to={projectHref(base(p.cwd))} title={`Sessions in ${base(p.cwd)}`}>{tilde(p.cwd)}</Link> : p.command.slice(0, 60)}</small></div> },
     { id: "s", label: "State", render: (p) => p.kind === "mcp" ? <span className="dim">Server</span> : p.state === "working" ? <Tag tone="blue">Working</Tag> : <Tag>Idle</Tag> },
     { id: "c", label: "CPU", align: "right", sort: (a, b) => a.cpu - b.cpu, render: (p) => cpu(p.cpu) },
     { id: "m", label: "Memory", align: "right", sort: (a, b) => a.rss - b.rss, render: (p) => bytes(p.rss) },
     { id: "u", label: "Uptime", align: "right", sort: (a, b) => a.elapsed_secs - b.elapsed_secs, render: (p) => dur(p.elapsed_secs) },
-    { id: "x", label: "", align: "right", render: (p) => <span className="acts"><Btn onClick={() => onStop(p, false)} title="Stop (SIGTERM)">Stop</Btn></span> },
+    { id: "x", label: "", align: "right", render: (p) => <span className="acts"><Btn icon="stop" onClick={() => onStop(p, false)} title="Stop (SIGTERM)">Stop</Btn></span> },
   ];
   return (
     <Card>
@@ -120,18 +122,18 @@ function Detail({ row, procs, onClose, go, onStop }: { row: ToolRow | null; proc
         <Card>
           <CardHead title="Config files" />
           {row.config_paths.length === 0 ? <p className="empty">No settings files found for {row.name}.</p> : row.config_paths.map((p) => (
-            <div className="row" key={p}><span className="grow mono ag-path" title={p}>{tilde(p)}</span><Btn onClick={() => reveal(p)}>Show</Btn></div>))}
+            <div className="row" key={p}><span className="grow mono ag-path" title={p}>{tilde(p)}</span><Btn icon="folder" onClick={() => reveal(p)}>Show</Btn></div>))}
         </Card>
         <Card>
           <CardHead title="Set up" />
           <div className="row"><span className="grow">Skills</span><span>{d ? num(d.skills.length) : "…"}</span><Btn onClick={() => go("agents", "skills")}>See skills</Btn></div>
-          <div className="row"><span className="grow">MCP servers{d && d.mcp.length > 0 ? `: ${d.mcp.slice(0, 3).map((m) => m.name).join(", ")}${d.mcp.length > 3 ? "…" : ""}` : ""}</span><span>{d ? num(d.mcp.length) : "…"}</span><Btn onClick={() => go("agents", "mcp")}>See servers</Btn></div>
+          <div className="row"><span className="grow">MCP servers{d && d.mcp.length > 0 ? ": " : ""}{d?.mcp.slice(0, 3).map((m, i) => <Fragment key={m.name + m.scope}>{i > 0 && ", "}<Link to={href("agents", "mcp", { server: m.name })}>{m.name}</Link></Fragment>)}{d && d.mcp.length > 3 ? "…" : ""}</span><span>{d ? num(d.mcp.length) : "…"}</span><Btn onClick={() => go("agents", "mcp")}>See servers</Btn></div>
           <div className="row"><span className="grow">Hooks</span><span>{d ? num(d.hooks.length) : "…"}</span><Btn onClick={() => go("agents", "hooks")}>See hooks</Btn></div>
           <div className="row"><span className="grow">Daily budget</span><span>{row.daily_budget ? money(row.daily_budget) : "None"}</span><Btn onClick={() => go("agents", "budgets")}>Set budget</Btn></div>
         </Card>
         {mine.length > 0 && <Card>
           <CardHead title="Running" />
-          {mine.map((p) => <div className="row" key={p.pid}><span className="grow"><b>{p.cwd ? base(p.cwd) : `pid ${p.pid}`}</b><small>{p.state === "working" ? "Working" : "Idle"} · {cpu(p.cpu)} CPU · {bytes(p.rss)} · {dur(p.elapsed_secs)}</small></span><Btn onClick={() => onStop(p, false)}>Stop</Btn></div>)}
+          {mine.map((p) => <div className="row" key={p.pid}><span className="grow"><b>{p.cwd ? <ProjectLink name={base(p.cwd)} /> : `pid ${p.pid}`}</b><small>{p.state === "working" ? "Working" : "Idle"} · {cpu(p.cpu)} CPU · {bytes(p.rss)} · {dur(p.elapsed_secs)}</small></span><Btn icon="stop" onClick={() => onStop(p, false)}>Stop</Btn></div>)}
         </Card>}
       </>}
     </Drawer>
@@ -148,7 +150,7 @@ function Detect({ d, onSaved, onAgain }: { d: Detection[]; onSaved: () => void; 
     <label className="ag-pick" key={x.id}>
       <input type="checkbox" checked={!!on[x.id]} onChange={(e) => { setOn({ ...on, [x.id]: e.target.checked }); setSaved(false); }} />
       <ToolLogo id={x.id} name={x.name} size={28} />
-      <span className="grow"><b>{x.name}</b> {x.found ? <Tag tone="green">Detected</Tag> : <Tag>Not found</Tag>}
+      <span className="grow"><b>{x.found ? <Link to={href("agents", "tools", { agent: x.id })}>{x.name}</Link> : x.name}</b> {x.found ? <Tag tone="green">Detected</Tag> : <Tag>Not found</Tag>}
         <small>{x.blurb}</small>{x.found && x.evidence && <small className="faint">{x.evidence}{x.version ? ` · ${x.version}` : ""}</small>}
         <span className="ag-caps">{x.capabilities.map((c) => <Tag key={c}>{c}</Tag>)}</span>
         {x.note && <small className="dim">{x.note}</small>}</span>
@@ -158,7 +160,7 @@ function Detect({ d, onSaved, onAgain }: { d: Detection[]; onSaved: () => void; 
       <p className="dim">We look for each agent's command, its app and its data folder. Turn off any you want left out of totals and lists.</p>
       <Card><CardHead title="Detected" right={`${found.length} of ${d.length}`} />{found.length ? found.map(item) : <p className="empty">Nothing detected yet. Install an agent, then look again.</p>}</Card>
       <Card><CardHead title="Not found" right={`${missing.length}`} />{missing.map(item)}</Card>
-      <div className="acts"><Btn primary onClick={save}>Save choices</Btn><Btn onClick={again}>Look again</Btn>{saved && <span className="dim" role="status">Saved.</span>}</div>
+      <div className="acts"><Btn primary onClick={save}>Save choices</Btn><Btn icon="refresh" onClick={again}>Look again</Btn>{saved && <span className="dim" role="status">Saved.</span>}</div>
     </>
   );
 }

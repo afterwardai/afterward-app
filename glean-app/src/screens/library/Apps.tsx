@@ -4,6 +4,7 @@ import { call } from "../../api";
 import { bytes } from "../../format";
 import { ActionUI, Check, Chips, plural, sampleOutcome, SearchBox, since, tilde, TierTag, useAction, useSet } from "./shared";
 import type { App, AppsScan, Leftover, Orphan } from "./types";
+import { Go as Link, href, useParam } from "../../links";
 
 type Filter = "all" | "unused" | "large" | "homebrew" | "dev";
 const FILTERS: { id: Filter; label: string }[] = [
@@ -42,7 +43,7 @@ export function Apps() {
 function Body({ d, reload }: { d: AppsScan; reload: () => void }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useParam("app");
   const [orphans, setOrphans] = useState(false);
   const checked = useSet();
   const skipped = useSet();               // leftovers the person unticked, by path
@@ -51,7 +52,7 @@ function Body({ d, reload }: { d: AppsScan; reload: () => void }) {
 
   const rows = useMemo(() => d.apps.filter((a) => MATCH[filter](a) && (!q || a.name.toLowerCase().includes(q.toLowerCase()))), [d.apps, filter, q]);
   const unused = d.apps.filter((a) => a.removable && MATCH.unused(a));
-  const cur = d.apps.find((a) => a.path === open) ?? null;
+  const cur = d.apps.find((a) => a.path === open || a.name === open) ?? null;
   const picked = d.apps.filter((a) => checked.has(a.path));
 
   if (!d.supported) return <Empty title="Apps are listed on macOS only">Afterward reads the Applications folders and your Library folder to find what each app leaves behind. Use Files and Models on this system.</Empty>;
@@ -61,7 +62,7 @@ function Body({ d, reload }: { d: AppsScan; reload: () => void }) {
   });
   const cols: Col<App>[] = [
     { id: "pick", label: "", width: "32px", render: (a) => <Check on={checked.has(a.path)} onChange={() => checked.toggle(a.path)} label={`Select ${a.name}`} disabled={!a.removable} /> },
-    { id: "name", label: "App", sort: (a, b) => a.name.localeCompare(b.name), render: (a) => <span className="lib-name"><b>{a.name}</b><small>{a.version ? `Version ${a.version}` : a.bundle_id}</small></span> },
+    { id: "name", label: "App", sort: (a, b) => a.name.localeCompare(b.name), render: (a) => <span className="lib-name"><b><Link to={href("cleanup", "apps", { app: a.path })}>{a.name}</Link></b><small>{a.version ? `Version ${a.version}` : a.bundle_id}</small></span> },
     { id: "src", label: "Source", render: (a) => <Tag>{a.source}</Tag> },
     { id: "size", label: "App", align: "right", sort: (a, b) => a.bytes - b.bytes, render: (a) => <span className="num">{bytes(a.bytes)}</span> },
     { id: "left", label: "Leftovers", align: "right", sort: (a, b) => a.leftover_bytes - b.leftover_bytes, render: (a) => a.leftover_bytes > 0 ? <span className={a.leftover_bytes > 5e8 ? "lib-strong" : ""}>{bytes(a.leftover_bytes)}</span> : <span className="faint">None</span> },
@@ -78,19 +79,20 @@ function Body({ d, reload }: { d: AppsScan; reload: () => void }) {
     ]} />
     {d.orphan_bytes > 0 && <Card pad><div className="lib-banner">
       <span><b>{bytes(d.orphan_bytes)} is left over from {plural(d.orphans.length, "app")} you already removed.</b><small className="dim">Preferences, caches and support folders nothing uses any more.</small></span>
-      <Btn primary onClick={() => { setOrphanPick(new Set(d.orphans.filter((o) => !o.holds_data).map((o) => o.bundle_id))); setOrphans(true); }}>Review leftovers</Btn>
+      <Btn icon="trash" primary onClick={() => { setOrphanPick(new Set(d.orphans.filter((o) => !o.holds_data).map((o) => o.bundle_id))); setOrphans(true); }}>Review leftovers</Btn>
     </div></Card>}
     <div className="lib-bar"><Chips label="Filter apps" value={filter} onChange={setFilter} options={FILTERS.map((f) => ({ ...f, label: f.id === "all" ? `All ${d.apps.length}` : `${f.label} · ${d.apps.filter(MATCH[f.id]).length}` }))} /><SearchBox value={q} onChange={setQ} label="Search apps" /></div>
-    <Card><Table cols={cols} rows={rows} rowKey={(a) => a.path} onRow={(a) => setOpen(a.path)} selected={open} empty="No app matches. Clear the search or pick All." /></Card>
+    <Card><Table cols={cols} rows={rows} rowKey={(a) => a.path} onRow={(a) => setOpen(a.path)} selected={cur?.path ?? null} empty="No app matches. Clear the search or pick All." /></Card>
     <div className="lib-sel">
       <span className="dim">{picked.length ? `${plural(picked.length, "app")} · ${bytes(picked.reduce((s, a) => s + a.total_bytes, 0))}` : "Tick apps to remove several at once."}</span>
-      <Btn primary disabled={!picked.length || act.busy} onClick={() => removeApps(picked, true)}>Review removal of {plural(picked.length, "app")}</Btn>
+      <Btn icon="trash" primary disabled={!picked.length || act.busy} onClick={() => removeApps(picked, true)}>Review removal of {plural(picked.length, "app")}</Btn>
     </div>
+    <Drawer open={!!open && !cur} onClose={() => setOpen(null)} title="Not found"><p className="dim">This app is not in your Applications folders now.</p></Drawer>
     <Drawer open={!!cur} onClose={() => setOpen(null)} title={cur?.name}>{cur && <Inspector a={cur} skipped={skipped} onRemove={(b) => removeApps([cur], b)} busy={act.busy} />}</Drawer>
     <Drawer open={orphans} onClose={() => setOrphans(false)} title="Leftovers of removed apps">
       <p className="dim">Folders named after apps that are no longer installed. Ones that cannot hold your work start ticked; check the others before you remove them.</p>
       <OrphanList orphans={d.orphans} pick={orphanPick} set={setOrphanPick} />
-      <div className="acts"><Btn primary disabled={!orphanPick.size || act.busy} onClick={() => act.review({ orphans: [...orphanPick] })}>Review removal · {bytes(d.orphans.filter((o) => orphanPick.has(o.bundle_id)).reduce((s, o) => s + o.bytes, 0))}</Btn></div>
+      <div className="acts"><Btn icon="trash" primary disabled={!orphanPick.size || act.busy} onClick={() => act.review({ orphans: [...orphanPick] })}>Review removal · {bytes(d.orphans.filter((o) => orphanPick.has(o.bundle_id)).reduce((s, o) => s + o.bytes, 0))}</Btn></div>
     </Drawer>
     <ActionUI a={act} title={(o) => `Remove ${plural(o.items.length, "item")}?`} confirm={(o) => `Move ${bytes(o.bytes)} to the Trash`}
       extra={act.plan?.out.items.some((i) => ["Application Support", "Containers", "Group Containers"].includes(i.kind)) ? <p className="lib-note">Includes folders that can hold your own data. Check them first.</p> : null} />
@@ -128,8 +130,8 @@ function Inspector({ a, skipped, onRemove, busy }: { a: App; skipped: ReturnType
         <span className="grow"><b>{l.kind} {l.holds_data && <Tag tone="amber">May hold your data</Tag>}</b><small className="mono dim">{tilde(l.path)}</small></span><span className="num">{bytes(l.bytes)}</span></li>)}</ul>
     </> : <p className="dim">No leftover files found for this app.</p>}
     <div className="lib-stack">
-      <Btn primary disabled={!a.removable || a.running || busy} onClick={() => onRemove(true)}>Remove app and leftovers · {bytes(a.bytes + keptBytes)}</Btn>
-      <Btn disabled={!a.removable || !kept.length || busy} onClick={() => onRemove(false)}>Remove leftovers only · {bytes(keptBytes)}</Btn>
+      <Btn icon="trash" primary disabled={!a.removable || a.running || busy} onClick={() => onRemove(true)}>Remove app and leftovers · {bytes(a.bytes + keptBytes)}</Btn>
+      <Btn icon="trash" disabled={!a.removable || !kept.length || busy} onClick={() => onRemove(false)}>Remove leftovers only · {bytes(keptBytes)}</Btn>
     </div>
   </>;
 }

@@ -7,27 +7,27 @@ import { tr } from "./api";
 import { sampleHistory } from "./sample";
 import { SearchBox, Sel, Toast, useDebounced } from "./parts";
 import { TraceView } from "./Trace";
+import { AgentLink, ProjectLink, agentId, useParam } from "../../links";
+import { ToolLogo } from "../../brand";
 import type { ChartDay, History, HistoryArgs, Note, SessionRow } from "./types";
 
 const PAGE = 100;
 const PERIODS = [{ id: "1", label: "24 hours" }, { id: "7", label: "7 days" }, { id: "30", label: "30 days" }, { id: "90", label: "90 days" }];
 const PERIOD_KEY = "glean.traces.period";
 const storedPeriod = () => { const v = localStorage.getItem(PERIOD_KEY) ?? ""; return PERIODS.some((p) => p.id === v) ? Number(v) : 7; };
-export const FOCUS_KEY = "glean.traces.focus";
-export const focusSession = (file: string) => localStorage.setItem(FOCUS_KEY, file);
 
 export function HistoryPage() {
   const [agent, setAgent] = useState("");
-  const focus = useRef(localStorage.getItem(FOCUS_KEY)).current;
-  useEffect(() => localStorage.removeItem(FOCUS_KEY), []);
-  const [query, setQuery] = useState(() => (focus ? (focus.split("/").pop() ?? "").replace(/\.jsonl$/, "") : ""));
+  const [query, setQuery] = useState("");
   const q = useDebounced(query, 350);
   const [mark, setMark] = useState("any");
   const [folder, setFolder] = useState(false);
   const [day, setDay] = useState<number | null>(null);
   const [period, setPeriodState] = useState(storedPeriod);
   const [pages, setPages] = useState(1);
-  const [picked, setPicked] = useState<string | null>(focus);
+  // The open trace and the project filter live in the address, so links from other screens land here.
+  const [picked, setPicked] = useParam("session");
+  const [project, setProject] = useParam("project");
   const [overlay, setOverlay] = useState<Record<string, Note>>({});
   const [gone, setGone] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<string | null>(null);
@@ -35,12 +35,24 @@ export function HistoryPage() {
   const setPeriod = (p: number) => { localStorage.setItem(PERIOD_KEY, String(p)); setPeriodState(p) };
   const reset = <T,>(set: (v: T) => void) => (v: T) => { setPages(1); set(v) };
 
-  const args: HistoryArgs = { agent, query: q, mark, folder_deleted: folder, day, period, limit: PAGE * pages };
-  const state = useLoad(() => tr<History>("history", args, () => sampleHistory(args)), [agent, q, mark, folder, day, period, pages], 20_000);
+  const args: HistoryArgs = { agent, query: q, mark, folder_deleted: folder, day, period, limit: PAGE * pages, project: project ?? "" };
+  const state = useLoad(() => tr<History>("history", args, () => sampleHistory(args)), [agent, q, mark, folder, day, period, pages, project], 20_000);
   const searching = query !== q || (state.loading && !!q);
 
   const rows = useMemo(() => (state.data?.rows ?? []).filter((r) => !gone.has(r.id)).map((r) => (overlay[r.id] ? { ...r, note: overlay[r.id] } : r)), [state.data, overlay, gone]);
-  const pick = rows.find((r) => r.id === picked) ?? null;
+  // A linked session can be older than the loaded page, or filtered out: ask for it by itself.
+  const listed = rows.find((r) => r.id === picked) ?? null;
+  const [linked, setLinked] = useState<SessionRow | null>(null);
+  const missing = !!picked && !listed && !gone.has(picked) && !!state.data;
+  useEffect(() => {
+    if (!missing || !picked) return;
+    let on = true;
+    const one: HistoryArgs = { agent: "", query: "", mark: "any", folder_deleted: false, day: null, period, limit: 1, session: picked };
+    tr<History>("history", one, () => sampleHistory(one)).then((r) => { if (!on) return; if (r.data.rows[0]) setLinked(r.data.rows[0]); else { setPicked(null); say("That session's log is no longer on this Mac.") } }).catch((e) => on && say(String(e)));
+    return () => { on = false };
+  }, [missing, picked, period, say, setPicked]);
+  const found = listed ?? (linked && linked.id === picked ? linked : null);
+  const pick = found && overlay[found.id] ? { ...found, note: overlay[found.id] } : found;
 
   const groups = useMemo(() => {
     const out: { key: number; label: string; rows: SessionRow[] }[] = [];
@@ -63,21 +75,22 @@ export function HistoryPage() {
 
   return (
     <Page title="Sessions" subtitle="Every agent session on this Mac, searchable" state={state}
-      actions={<><Btn icon="refresh" onClick={state.reload}>Reload</Btn><Btn onClick={() => tr<{ path: string; count: number }>("export_good_runs", {}, () => ({ path: "~/Downloads/good-runs.jsonl", count: 1 })).then((r) => say(`Saved ${r.data.count} good run${r.data.count === 1 ? "" : "s"} to ${r.data.path}`)).catch((e) => say(String(e)))}>Export good runs</Btn></>}>
+      actions={<><Btn icon="refresh" onClick={state.reload}>Reload</Btn><Btn icon="export" onClick={() => tr<{ path: string; count: number }>("export_good_runs", {}, () => ({ path: "~/Downloads/good-runs.jsonl", count: 1 })).then((r) => say(`Saved ${r.data.count} good run${r.data.count === 1 ? "" : "s"} to ${r.data.path}`)).catch((e) => say(String(e)))}>Export good runs</Btn></>}>
       {(h) => (
         <>
           <Metrics h={h} period={period} setPeriod={setPeriod} agent={agent} />
           <Card pad className="tr-activity">
             <div className="tr-activity-h">
               <span><b>{int(h.total)}</b> <span className="dim">sessions, {int(h.chart.reduce((s, d) => s + d.counts.reduce((a, c) => a + c, 0), 0))} in 60 days</span></span>
-              <span className="tr-legend">{h.agents.map((a, i) => <span key={a}><i className={"ag" + i} />{a}</span>)}</span>
+              <span className="tr-legend">{h.agents.map((a, i) => <span key={a}><i className={"ag" + i} /><AgentLink name={a} size={12} /></span>)}</span>
             </div>
             <Activity chart={h.chart} agents={h.agents} selected={day} onPick={reset(setDay)} />
           </Card>
           <div className="tr-filters wrap">
             <SearchBox value={query} onChange={(v) => { setPages(1); setQuery(v) }} placeholder="Search titles, or text inside conversations" busy={searching} width={340} />
-            <Seg value={agent} onChange={reset(setAgent)} options={[{ id: "", label: "All agents" }, ...h.agents.map((a) => ({ id: a, label: a }))]} />
+            <Seg value={agent} onChange={reset(setAgent)} options={[{ id: "", label: "All agents" }, ...h.agents.map((a) => ({ id: a, label: a, lead: <ToolLogo id={agentId(a) ?? ""} name={a} size={13} /> }))]} />
             <Sel label="Your marks" value={mark} onChange={reset(setMark)} options={[{ id: "any", label: "Any mark" }, { id: "starred", label: "Starred" }, { id: "good", label: "Good runs" }, { id: "bad", label: "Bad runs" }, { id: "tagged", label: "Tagged" }]} />
+            {project && <button className="tr-chip on" title="Show every project again" onClick={() => { setPages(1); setProject(null) }}>{project} ×</button>}
             <label className="tr-check"><input type="checkbox" checked={folder} onChange={(e) => reset(setFolder)(e.target.checked)} />Folder deleted</label>
             {day !== null && <button className="tr-chip on" title="Show every day again" onClick={() => reset(setDay)(null)}>{dayShortLabel(h.chart[day].day)} ×</button>}
             <span className="grow" /><span className="faint">{int(h.shown)} shown · {bytes(h.bytes)}</span>
@@ -114,8 +127,8 @@ function GroupRows({ label, rows, picked, onPick }: { label: string; rows: Sessi
           onClick={() => onPick(r.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(r.id) } }}>
           <td className="dim">{clock(r.first)}</td>
           <td><span className="tr-title2"><b title={r.title}>{r.title}</b>{r.note.starred && <span className="tr-mark" title="Starred">★</span>}{r.note.verdict !== 0 && <span className={"tr-mark " + (r.note.verdict > 0 ? "ok" : "bad")} title={r.note.verdict > 0 ? "Good run" : "Bad run"}>{r.note.verdict > 0 ? "good" : "bad"}</span>}</span>
-            <small className="faint">{r.project}{!r.folder_exists && <> <Tag>Folder deleted</Tag></>}{r.trace && r.trace.tool_errors > 0 && <> · <span className="warn">{r.trace.tool_errors} failed</span></>}{r.trace && r.trace.loops > 0 && <> · <span className="warn">looped</span></>}</small></td>
-          <td className="dim"><span className={"tr-ag ag" + ["Claude", "Codex", "Pi"].indexOf(r.agent)} />{r.agent}</td>
+            <small className="faint"><ProjectLink name={r.project} />{!r.folder_exists && <> <Tag>Folder deleted</Tag></>}{r.trace && r.trace.tool_errors > 0 && <> · <span className="warn">{r.trace.tool_errors} failed</span></>}{r.trace && r.trace.loops > 0 && <> · <span className="warn">looped</span></>}</small></td>
+          <td><AgentLink name={r.agent} /></td>
           <td><Tag tone={r.outcome.tone === "blue" ? "blue" : undefined}>{r.outcome.label}</Tag></td>
           <td className="right">{money(r.cost)}</td>
           <td className="right dim">{ago(r.last)}</td>

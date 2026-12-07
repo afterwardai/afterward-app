@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { call } from "../../api";
 import { ago, bytes } from "../../format";
-import { Btn, Card, CardHead, Confirm, Empty, Page, Seg, Table, Tag, useLoad } from "../../kit";
+import { atLeast, Moving, Btn, Card, CardHead, Confirm, Empty, Page, Seg, Table, Tag, useLoad } from "../../kit";
 import { sampleRulePreview, sampleRules, sampleRuns, sampleVault } from "./samples";
 import type { Rule, RuleRun, Rules, VaultItem } from "./types";
 import { Notice, Pick, Switch, TierTag, useAction } from "./ui";
+import { ProjectLink } from "../../links";
 
 type Mode = "rules" | "history" | "snapshots";
 const OPTIONS: Record<string, { days?: number[]; gb?: number[] }> = {
@@ -32,6 +33,7 @@ function RulesView({ d, reload, runs }: { d: Rules; reload: () => void; runs: Ru
   const [local, setLocal] = useState<Record<string, Partial<Rule>>>({});
   const { busy, error, act } = useAction();
   const [ask, setAsk] = useState<"run" | "unattended" | null>(null);
+  const [running, setRunning] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const rules = d.rules.map((r) => ({ ...r, ...(local[r.id] ?? {}) }));
   const rule = rules.find((r) => r.id === sel) ?? rules[0];
@@ -50,8 +52,9 @@ function RulesView({ d, reload, runs }: { d: Rules; reload: () => void; runs: Ru
   }, [d.rules.map((r) => `${r.id}${r.days}${r.gb}`).join()]);
   const prev = (id: string) => previews.data?.[id];
   const run = async () => {
-    setAsk(null);
-    const r = await act<RuleRun>("run", "disk", "rule_run", { id: rule.id, confirm: true }, () => ({ ...sampleRulePreview(rule.id), mode: "manual" as const, notes: ["Moved to the Trash."] }));
+    setAsk(null); setRunning(true);
+    const r = await atLeast(1100, act<RuleRun>("run", "disk", "rule_run", { id: rule.id, confirm: true }, () => ({ ...sampleRulePreview(rule.id), mode: "manual" as const, notes: ["Moved to the Trash."] })));
+    setRunning(false);
     if (r) { setMsg(`${rule.name}: ${r.notes.join(" ")}`); reload(); previews.reload(); }
   };
   const last = runs.find((r) => r.rule === rule.id);
@@ -83,7 +86,8 @@ function RulesView({ d, reload, runs }: { d: Rules; reload: () => void; runs: Ru
           <div className="now"><span className="faint small">Right now</span>
             <p>{prev(rule.id) ? (prev(rule.id)!.bytes > 0 ? `It would clear ${bytes(prev(rule.id)!.bytes)}.` : "It would clear nothing: nothing matches yet.") : "Checking…"}</p>
             {prev(rule.id)?.notes.map((n) => <small key={n} className="dim">{n}</small>)}</div>
-          <Btn primary disabled={busy !== null || !prev(rule.id)?.bytes} onClick={() => setAsk("run")}>{busy === "run" ? "Running…" : "Run now"}</Btn>
+          <Btn primary icon="play" disabled={busy !== null || running || !prev(rule.id)?.bytes} onClick={() => setAsk("run")}>Run now</Btn>
+          {running && <div className="scrim center"><div className="modal card pad"><Moving title={`Running: ${rule.name}`} note="What it clears goes to the Trash." /></div></div>}
           {last && <div className="lastrun"><span className="faint small">{last.mode === "dry_run" ? "Last check" : "Last run"}, {ago(last.time)}</span>{last.notes.map((n) => <small key={n}>{n}</small>)}</div>}
           {msg && <Notice tone="ok">{msg}</Notice>}{error && <Notice tone="warn">{error}</Notice>}
         </Card>}
@@ -133,10 +137,10 @@ function Snapshots() {
       {msg && <Notice tone="ok">{msg}</Notice>}{error && <Notice tone="warn">{error}</Notice>}
       <Table rows={v.data ?? []} rowKey={(i) => i.id} empty="Nothing saved. Snapshots appear here after you remove a workspace that had unsaved work."
         cols={[
-          { id: "n", label: "Workspace", render: (i) => <div className="cell"><b>{i.name}</b><small className="mono faint trunc">{i.path}</small></div> },
+          { id: "n", label: "Workspace", render: (i) => <div className="cell"><b><ProjectLink name={i.name} /></b><small className="mono faint trunc">{i.path}</small></div> },
           { id: "c", label: "Holds", render: (i) => <span className="chips">{i.has_bundle && <Tag tone="blue">Unpushed commits</Tag>}{i.has_patch && <Tag tone="amber">Uncommitted changes</Tag>}{i.has_untracked && <Tag>Untracked files</Tag>}</span> },
           { id: "b", label: "Size", align: "right", render: (i) => <span>{bytes(i.bytes)}<br /><small className="faint">{ago(i.date)}</small></span> },
-          { id: "a", label: "", align: "right", render: (i) => <span className="chips"><Btn primary disabled={busy !== null} onClick={() => restore(i)}>{busy === "r" + i.id ? "Restoring…" : "Restore"}</Btn><Btn disabled={busy !== null} onClick={() => setDel(i)}>Delete</Btn></span> },
+          { id: "a", label: "", align: "right", render: (i) => <span className="chips"><Btn icon="undo" primary disabled={busy !== null} onClick={() => restore(i)}>{busy === "r" + i.id ? "Restoring…" : "Restore"}</Btn><Btn disabled={busy !== null} onClick={() => setDel(i)}>Delete</Btn></span> },
         ]} />
       <Confirm open={!!del} title="Delete this snapshot?" confirm="Move to the Trash" onCancel={() => setDel(null)} onConfirm={() => del && remove(del)} body={`The snapshot of ${del?.name} moves to the Trash. You will not be able to recreate that workspace from Afterward afterwards.`} />
     </Card>

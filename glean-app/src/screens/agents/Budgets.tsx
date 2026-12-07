@@ -1,7 +1,9 @@
+import { Ico } from "../../icons";
 import { useEffect, useState } from "react";
 import { Bar, Btn, Card, CardHead, Page, useLoad } from "../../kit";
 import { call } from "../../api";
 import { loadBudgets, money, sampleBudgets, type BudgetsPage } from "./data";
+import { AgentLink } from "../../links";
 
 export function Budgets() {
   const state = useLoad(() => loadBudgets(), []);
@@ -28,7 +30,7 @@ function Body({ d, reload }: { d: BudgetsPage; reload: () => void }) {
           const spent = d.spend.by_agent[a.id] ?? (d.spend.available ? 0 : null);
           return (
             <div className="row ag-brow" key={a.id}>
-              <b className="ag-bname">{a.name}</b>
+              <b className="ag-bname"><AgentLink name={a.name} id={a.id} size={18} /></b>
               <span className="grow">{a.limit && spent != null ? <Bar value={spent / a.limit} tone={spent / a.limit >= 1 ? "red" : spent / a.limit > .8 ? "amber" : undefined} /> : <Bar value={0} />}</span>
               <span className="dim ag-bval">{spent == null ? (a.limit ? `limit ${money(a.limit)}` : "no limit") : a.limit ? `${money(spent)} of ${money(a.limit)}` : `${money(spent)} · no limit`}</span>
               <Num label={`${a.name} daily limit`} value={a.limit ?? 0} step={5} max={d.caps.agent} onSave={(v) => save("agent", v, a.id)} />
@@ -44,7 +46,7 @@ function Limit({ title, spent, value, step, max, onSave }: { title: string; spen
   const on = value > 0, f = on && spent != null ? Math.min(spent / value, 1) : 0;
   return (
     <Card pad>
-      <span className="dim">{title}</span>
+      <span className="dim with-ico"><Ico name="spend" size={14} />{title}</span>
       <div className="ag-big"><span className="fig">{spent == null ? "—" : money(spent)}</span><span className="dim">{on ? `of ${money(value)}` : "no limit set"}</span></div>
       <Bar value={f} tone={f >= 1 ? "red" : f > .8 ? "amber" : undefined} />
       <div className="ag-limit"><span>Limit {on ? <b>{money(value)}</b> : <b>off</b>}</span><Num label={`${title} limit`} value={value} step={step} max={max} onSave={onSave} /></div>

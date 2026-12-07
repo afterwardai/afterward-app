@@ -5,6 +5,7 @@ import { Foot, Panel, Tiles, kpiTile, meta, useDays, type Go } from "./common";
 import { money, num, pct0, plural } from "./fmt";
 import { contextSample } from "./samples";
 import type { ContextData } from "./types";
+import { AgentLink, ProjectLink, SessionLink } from "../../links";
 
 const tok = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : String(Math.round(n)));
 
@@ -23,13 +24,13 @@ export default function Context(_: { go: Go }) {
           <div className="in-grid2">
             <Panel title="How full sessions get" note="peak context per session"><Histogram buckets={d.peak_histogram} label="Number of sessions by peak context size" /></Panel>
             <Panel title="Cache by agent" note="share of prompt read from cache">
-              {d.cache.length === 0 ? <p className="dim">No cache data in this range.</p> : d.cache.map((c) => <HBar key={c.agent} label={c.name} value={pct0(c.hit_pct)} fraction={c.hit_pct / 100} sub={`${tok(c.prompt_tokens)} prompt tokens, saved about ${money(c.saved)}`} />)}
+              {d.cache.length === 0 ? <p className="dim">No cache data in this range.</p> : d.cache.map((c) => <HBar key={c.agent} label={<AgentLink name={c.name} id={c.agent} />} value={pct0(c.hit_pct)} fraction={c.hit_pct / 100} sub={`${tok(c.prompt_tokens)} prompt tokens, saved about ${money(c.saved)}`} />)}
             </Panel>
           </div>
           <Panel title="Biggest sessions" note="context size over the session">
             {d.curves.length === 0 ? <p className="dim">No long sessions in this range.</p> : <>
-              <LineChart label="Context size over time for the biggest sessions" lines={d.curves.map((c, i) => ({ id: c.title, values: c.values, color: SERIES[i % SERIES.length] }))} yLabel={["Start of session to end", tok(Math.max(...d.curves.map((c) => c.peak)))]} />
-              <ul className="in-legend">{d.curves.map((c, i) => <li key={c.title}><i style={{ background: SERIES[i % SERIES.length] }} />{c.title} <span className="faint">{c.project} · peak {tok(c.peak)}</span></li>)}</ul>
+              <LineChart label="Context size over time for the biggest sessions" lines={d.curves.map((c, i) => ({ id: c.file, values: c.values, color: SERIES[i % SERIES.length] }))} yLabel={["Start of session to end", tok(Math.max(...d.curves.map((c) => c.peak)))]} />
+              <ul className="in-legend">{d.curves.map((c, i) => <li key={c.file}><i style={{ background: SERIES[i % SERIES.length] }} /><SessionLink file={c.file}>{c.title}</SessionLink> <span className="faint"><ProjectLink name={c.project} /> · peak {tok(c.peak)}</span></li>)}</ul>
             </>}
           </Panel>
           <Panel title="Habits that cost you">

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Bar } from "../../kit";
 import { signed } from "./fmt";
+import { AgentLink } from "../../links";
 
 /** Categorical colors for series (agents, model families). The cobalt action color leads; the rest stay muted. */
 export const SERIES = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)", "var(--c6)", "var(--c7)", "var(--c8)", "var(--c9)"];
@@ -12,7 +13,7 @@ export const familyColor = (name: string) => { const i = FAMILIES.indexOf(name);
 export interface Series { id: string; label: string; color: string }
 
 export function Legend({ items }: { items: Series[] }) {
-  return <ul className="in-legend">{items.map((s) => <li key={s.id}><i style={{ background: s.color }} />{s.label}</li>)}</ul>;
+  return <ul className="in-legend">{items.map((s) => <li key={s.id}><i style={{ background: s.color }} /><AgentLink name={s.label} size={12} /></li>)}</ul>;
 }
 
 /** Vertical stacked bars, one per slot. `values[i]` holds one number per series, in the order of `series`. */

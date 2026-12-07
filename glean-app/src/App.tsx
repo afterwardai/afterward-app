@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "./api";
 import { Mark } from "./brand";
 import { Ico } from "./icons";
@@ -6,17 +6,17 @@ import Onboarding from "./screens/settings/Onboarding";
 import Palette, { usePaletteShortcut } from "./screens/settings/Palette";
 import { Today } from "./screens/Today";
 import { REGISTRY } from "./screens/registry";
-import { AREAS, area, type Route } from "./nav";
+import { AREAS, area } from "./nav";
+import { href, navigate, useRoute } from "./links";
 
 export type Screen = string;
 
 export function App() {
-  const [route, setRoute] = useState<Route>({ area: "today", page: "briefing" });
-  const go = useCallback((a: string, p?: string) => {
-    // Today's attention items use legacy ids ("agents", "cleanup", "traces").
-    const id = a === "traces" ? "sessions" : a;
-    setRoute({ area: id, page: p ?? area(id)?.pages[0].id ?? "" });
-  }, []);
+  const route = useRoute();
+  // Today's attention items use legacy ids ("agents", "cleanup", "traces").
+  const go = useCallback((a: string, p?: string) => navigate(href(a, p)), []);
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => { main.current?.scrollTo(0, 0); }, [route.area, route.page]);
   const [palette, setPalette] = useState(false);
   const [onboard, setOnboard] = useState(false);
   usePaletteShortcut(() => setPalette((o) => !o));
@@ -48,7 +48,7 @@ export function App() {
           ))}
         </nav>
       </aside>
-      <main className="pg">
+      <main className="pg" ref={main}>
         {route.area === "today" ? <Today go={go} /> : Page ? <Page go={go} /> : <div className="soon"><h1>{cur?.label}</h1></div>}
       </main>
     </div>

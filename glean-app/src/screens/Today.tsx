@@ -15,7 +15,7 @@ import { costSample } from "./insights/samples";
 import type { CostData } from "./insights/types";
 import { tr } from "./traces/api";
 import { money } from "./traces/fmt";
-import { focusSession } from "./traces/History";
+import { AgentLink, Go as Link, href, navigate, ProjectLink, SessionLink, sessionHref } from "../links";
 import { sampleLive } from "./traces/sample";
 import type { Live, LiveAgent } from "./traces/types";
 
@@ -70,7 +70,7 @@ export function Today({ go }: { go: Go }) {
         <Agents live={live.data} error={live.error} go={go} reload={live.reload} />
       </div>
       <Strip d={d} label={label} spend={cost.data?.total ?? null} />
-      <div aria-busy={range !== shown}><Sessions d={d} label={label} go={go} /></div>
+      <div aria-busy={range !== shown}><Sessions d={d} label={label} /></div>
     </div>
   );
 }
@@ -117,7 +117,7 @@ function Storage({ d, scan, error, scanning, go, onCleaned }: { d: Summary; scan
         : safe.map((i) => (
           <label className="row td-pick" key={i.id}>
             <Check on={!off.has(i.id)} label={`Clear ${i.title}`} onChange={() => flip(i.id)} />
-            <span className="grow"><b>{i.title}</b><small>{i.regret}</small></span>
+            <span className="grow"><b><Link to={href("cleanup", "clean", { item: i.id })} title="See what is inside">{i.title}</Link></b><small>{i.regret}</small></span>
             <span className="mono">{bytes(entrySize(i))}</span>
           </label>))}
       <div className="td-foot">
@@ -142,7 +142,6 @@ function Agents({ live, error, go, reload }: { live: Live | null; error: string 
   const [fail, setFail] = useState<string | null>(null);
   const agents = [...(live?.agents ?? [])].sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
   const m = live?.machine;
-  const open = (file: string) => { focusSession(file); go("sessions", "history"); };
   const stop = async () => {
     const a = stopping!; setStopping(null);
     try { await call("agents", "stop", { pid: a.pid, force: false, confirm: true }, () => ({})); setFail(null); reload(); }
@@ -157,8 +156,8 @@ function Agents({ live, error, go, reload }: { live: Live | null; error: string 
         : agents.slice(0, 5).map((a) => (
           <div className="row" key={a.pid}>
             <span className="td-state"><Tag tone={(STATE[a.state] ?? STATE.unknown).tone}>{(STATE[a.state] ?? STATE.unknown).label}</Tag></span>
-            <span className="grow"><b title={a.title ?? a.command}>{a.title ?? a.command}</b><small>{a.kind} in {a.project || "no folder"}, {bytes(a.rss)}{a.cost !== null ? `, ${money(a.cost)}` : ""}</small></span>
-            {a.session_file && <Btn icon="trace" onClick={() => open(a.session_file!)}>Trace</Btn>}
+            <span className="grow"><b title={a.title ?? a.command}><SessionLink file={a.session_file ?? ""}>{a.title ?? a.command}</SessionLink></b><small><AgentLink name={a.kind} size={12} /> in {a.project ? <ProjectLink name={a.project} /> : "no folder"}, {bytes(a.rss)}{a.cost !== null ? `, ${money(a.cost)}` : ""}</small></span>
+            {a.session_file && <Btn icon="trace" onClick={() => navigate(sessionHref(a.session_file!))}>Trace</Btn>}
             {a.state === "idle" && <Btn icon="stop" onClick={() => setStopping(a)}>Stop</Btn>}
           </div>))}
       {fail && <p className="empty bad">{fail}</p>}
@@ -234,7 +233,7 @@ function Strip({ d, label, spend }: { d: Summary; label: string; spend: number |
   );
 }
 
-function Sessions({ d, label, go }: { d: Summary; label: string; go: Go }) {
+function Sessions({ d, label }: { d: Summary; label: string }) {
   const shown = d.recent, top = Math.max(...shown.map((s) => s.tokens_in + s.tokens_out), 1);
   return (
     <section className="card">
@@ -244,11 +243,11 @@ function Sessions({ d, label, go }: { d: Summary; label: string; go: Go }) {
       {shown.map((s) => {
         const t = s.tokens_in + s.tokens_out;
         return (
-          <button className="row td-open" key={s.id} onClick={() => { focusSession(s.file); go("sessions", "history"); }}>
+          <div className="row td-open" key={s.id} onClick={() => navigate(sessionHref(s.file))}>
             <span className="dot" />
-            <span className="grow"><b title={s.title}>{s.title || s.project || "Untitled session"}</b><small>{ago(s.last)} · {s.project}</small></span>
+            <span className="grow"><b title={s.title}><SessionLink file={s.file}>{s.title || s.project || "Untitled session"}</SessionLink></b><small>{ago(s.last)} · <AgentLink name={s.agent} size={12} /> · <ProjectLink name={s.project} /></small></span>
             <span className="rt"><span className="mono">{tokens(t)}</span><i className="bar"><i style={{ width: `${Math.max(4, (t / top) * 100)}%` }} /></i></span>
-          </button>
+          </div>
         );
       })}
     </section>

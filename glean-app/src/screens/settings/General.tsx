@@ -1,3 +1,4 @@
+import type { IconName } from "../../icons";
 import { Loading } from "../../brand";
 import { useEffect, useState, type ReactNode } from "react";
 import { Btn, Card, Confirm, PageHead, SampleBanner, Seg, Tag } from "../../kit";
@@ -7,9 +8,9 @@ import { sampleData, sampleRoots, usePrefs, type DataInfo, type NotifyState, typ
 
 type Go = (area: string, page?: string) => void;
 type Tab = "general" | "agents" | "cleanup" | "budgets" | "notifications" | "privacy";
-const TABS: { id: Tab; label: string }[] = [
-  { id: "general", label: "General" }, { id: "agents", label: "Agents" }, { id: "cleanup", label: "Cleanup" },
-  { id: "budgets", label: "Budgets" }, { id: "notifications", label: "Notifications" }, { id: "privacy", label: "Privacy and data" },
+const TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: "general", label: "General", icon: "settings" }, { id: "agents", label: "Agents", icon: "agents" }, { id: "cleanup", label: "Cleanup", icon: "cleanup" },
+  { id: "budgets", label: "Budgets", icon: "spend" }, { id: "notifications", label: "Notifications", icon: "activity" }, { id: "privacy", label: "Privacy and data", icon: "eye" },
 ];
 /** The shell listens for this to show first-run setup again. */
 export const RUN_SETUP_EVENT = "glean:run-setup";
@@ -107,14 +108,14 @@ function AgentsTab({ p, set, go }: { p: Prefs; set: Set; go: Go }) {
     <>
       <Group>
         <Row title="Agents tracked" hint={`${enabled}${total ? ` of ${total}` : ""} agents, and ${mine.length} project folder${mine.length === 1 ? "" : "s"}.`}><Btn onClick={() => go("agents", "tools")}>Choose…</Btn></Row>
-        <Row title="Run setup again" hint="Look for agents and project folders from the start."><Btn onClick={() => { set({ onboarded: false }); window.dispatchEvent(new CustomEvent(RUN_SETUP_EVENT)); }}>Run setup</Btn></Row>
+        <Row title="Run setup again" hint="Look for agents and project folders from the start."><Btn icon="refresh" onClick={() => { set({ onboarded: false }); window.dispatchEvent(new CustomEvent(RUN_SETUP_EVENT)); }}>Run setup</Btn></Row>
       </Group>
       <Group footer="Afterward looks in these folders for git projects, to find project skills and workspaces.">
         <Row title="Project folders" hint={mine.length ? undefined : "None yet. Add the folder where your projects live."} />
         {mine.map((r) => <Row key={r} title={r.replace(/^\/(Users|home)\/[^/]+/, "~")} hint={roots.find((x) => x.path === r) ? `${roots.find((x) => x.path === r)!.repos} repos` : undefined}><Btn onClick={() => save(mine.filter((x) => x !== r))} title={`Stop looking in ${r}`}>Remove</Btn></Row>)}
-        {roots.filter((r) => !mine.includes(r.path)).map((r) => <Row key={r.path} title={r.path.replace(/^\/(Users|home)\/[^/]+/, "~")} hint={`${r.repos} repos found`}><Btn onClick={() => add(r.path)}>Add</Btn></Row>)}
+        {roots.filter((r) => !mine.includes(r.path)).map((r) => <Row key={r.path} title={r.path.replace(/^\/(Users|home)\/[^/]+/, "~")} hint={`${r.repos} repos found`}><Btn icon="plus" onClick={() => add(r.path)}>Add</Btn></Row>)}
         <Row title="Add a folder"><form className="acts" onSubmit={(e) => { e.preventDefault(); add(path); }}>
-          <input className="search" placeholder="/Users/you/Projects" aria-label="Folder path" value={path} onChange={(e) => setPath(e.target.value)} /><Btn onClick={() => add(path)} disabled={!path.trim()}>Add</Btn></form></Row>
+          <input className="search" placeholder="/Users/you/Projects" aria-label="Folder path" value={path} onChange={(e) => setPath(e.target.value)} /><Btn icon="plus" onClick={() => add(path)} disabled={!path.trim()}>Add</Btn></form></Row>
       </Group>
     </>
   );
@@ -183,7 +184,7 @@ function NotificationsTab({ p, set }: { p: Prefs; set: Set }) {
       </Group>
       <Group>
         <Row title="Pause alerts" hint={paused ? `Paused until ${new Date(p.alerts_paused_until * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}.` : state?.digest_due ? "The weekly digest is due." : undefined}>
-          <span className="acts"><Btn onClick={() => pause(Date.now() / 1000 + 3600)}>For 1 hour</Btn><Btn onClick={() => pause(tomorrow8())}>Until tomorrow morning</Btn><Btn onClick={() => pause(0)} disabled={!paused}>Resume</Btn></span></Row>
+          <span className="acts"><Btn onClick={() => pause(Date.now() / 1000 + 3600)}>For 1 hour</Btn><Btn onClick={() => pause(tomorrow8())}>Until tomorrow morning</Btn><Btn icon="play" onClick={() => pause(0)} disabled={!paused}>Resume</Btn></span></Row>
       </Group>
     </>
   );
@@ -201,14 +202,14 @@ function PrivacyTab() {
     <>
       <Group footer="Afterward reads logs on this Mac and never sends them anywhere.">
         <Row title="What it reads" hint="Session logs, agent settings and skills folders, git state in your project folders, and the sizes of folders agents and dev tools make." />
-        {info?.reads.map((r) => <Row key={r.path} title={r.label} hint={<span className="mono">{tilde(r.path)}</span>}>{r.exists ? <Btn onClick={() => show(r.path)}>Show</Btn> : <Tag>Not on this Mac</Tag>}</Row>)}
+        {info?.reads.map((r) => <Row key={r.path} title={r.label} hint={<span className="mono">{tilde(r.path)}</span>}>{r.exists ? <Btn icon="folder" onClick={() => show(r.path)}>Show</Btn> : <Tag>Not on this Mac</Tag>}</Row>)}
         <Row title="What it never touches" hint="Your Documents, Photos, iCloud Drive and Mail; uncommitted changes; unpushed commits; or a folder an agent has open." />
         <Row title="Skill scans" hint="Scans are static and run on this Mac. Nothing in a skill is sent to a language model. SkillSpector's dependency check asks api.osv.dev about the package names and versions a skill lists." />
       </Group>
       <Group>
-        <Row title="Afterward's own data" hint={info ? <><span className="mono">{tilde(info.dir)}</span> · {bytes(info.bytes)}</> : "…"}>{info && <Btn onClick={() => show(info.dir)}>Show</Btn>}</Row>
+        <Row title="Afterward's own data" hint={info ? <><span className="mono">{tilde(info.dir)}</span> · {bytes(info.bytes)}</> : "…"}>{info && <Btn icon="folder" onClick={() => show(info.dir)}>Show</Btn>}</Row>
         <Row title="Removed skills" hint={info ? <span className="mono">{tilde(info.quarantine)}</span> : "…"} />
-        <Row title="Reset preferences" hint="Puts every setting back to its default. Your agents, folders and removed skills are not touched."><Btn danger onClick={() => setReset(true)}>Reset…</Btn></Row>
+        <Row title="Reset preferences" hint="Puts every setting back to its default. Your agents, folders and removed skills are not touched."><Btn icon="refresh" danger onClick={() => setReset(true)}>Reset…</Btn></Row>
       </Group>
       <Confirm open={reset} title="Reset preferences?" confirm="Reset" body="Appearance, notifications, limits and the other settings go back to their defaults. This cannot be undone, but nothing on disk outside Afterward's settings changes."
         onCancel={() => setReset(false)} onConfirm={async () => { await call("settings", "reset", undefined, () => ({})); setReset(false); window.location.reload(); }} />

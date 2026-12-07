@@ -1,14 +1,14 @@
 // Shared UI kit. Screens compose these; do not restyle them per screen.
 import { Loading } from "./brand";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Ico, type IconName } from "./icons";
+import { Ico, iconFor, type IconName } from "./icons";
 import { Spark } from "./Spark";
 
 export const Card = ({ children, pad, className = "" }: { children: ReactNode; pad?: boolean; className?: string }) =>
   <section className={`card ${pad ? "pad" : ""} ${className}`}>{children}</section>;
 
 export const CardHead = ({ title, right }: { title: ReactNode; right?: ReactNode }) =>
-  <div className="ch"><b>{title}</b>{right && <span className="faint">{right}</span>}</div>;
+  <div className="ch"><b className="with-ico"><Ico name={iconFor(title)} />{title}</b>{right && <span className="faint">{right}</span>}</div>;
 
 export const Tag = ({ children, tone }: { children: ReactNode; tone?: "amber" | "red" | "green" | "blue" }) =>
   <span className={`tag ${tone ?? ""}`}>{children}</span>;
@@ -54,14 +54,14 @@ export function PageHead({ title, subtitle, actions }: { title: string; subtitle
   return <header className="phead"><div><h1 className="lead">{title}</h1>{subtitle && <p className="dim">{subtitle}</p>}</div>{actions && <div className="acts">{actions}</div>}</header>;
 }
 
-export function Seg<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { id: T; label: string }[] }) {
-  return <div className="seg" role="tablist">{options.map((o) => <button key={o.id} role="tab" aria-selected={o.id === value} className={o.id === value ? "on" : ""} onClick={() => onChange(o.id)}>{o.label}</button>)}</div>;
+export function Seg<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { id: T; label: string; icon?: IconName; lead?: ReactNode }[] }) {
+  return <div className="seg" role="tablist">{options.map((o) => <button key={o.id} role="tab" aria-selected={o.id === value} className={o.id === value ? "on" : ""} onClick={() => onChange(o.id)}>{o.icon && <Ico name={o.icon} size={14} />}{o.lead}{o.label}</button>)}</div>;
 }
 
 export interface Stat { label: string; value: ReactNode; note?: ReactNode; series?: number[] }
 export function StatStrip({ stats }: { stats: Stat[] }) {
   return <Card className="strip" ><>{stats.map((s) => (
-    <div className="tile" key={s.label}><span className="faint">{s.label}</span><span className="fig">{s.value}</span>{s.note && <span className="dim">{s.note}</span>}
+    <div className="tile" key={s.label}><span className="faint with-ico"><Ico name={iconFor(s.label)} size={14} />{s.label}</span><span className="fig">{s.value}</span>{s.note && <span className="dim">{s.note}</span>}
       {s.series ? <Spark values={s.series} color="var(--ink-spark)" /> : null}</div>))}</></Card>;
 }
 
@@ -97,6 +97,18 @@ export function Confirm({ open, title, body, confirm, onConfirm, onCancel }: { o
     <b>{title}</b><div className="dim">{body}</div><div className="acts"><Btn onClick={onCancel}>Cancel</Btn><Btn danger onClick={onConfirm}>{confirm}</Btn></div></div></div>;
 }
 
+/** While a removal runs: files drop into the Trash. No percentage, because the work does not report one. */
+export function Moving({ title, note }: { title: string; note: string }) {
+  return (
+    <div className="moving" role="status" aria-live="polite">
+      <div className="moving-art" aria-hidden="true"><i /><i /><i /><Ico name="trash" size={44} /></div>
+      <b>{title}</b><span className="dim">{note}</span>
+    </div>
+  );
+}
+export const DoneMark = ({ size = 48 }: { size?: number }) =>
+  <svg className="done-check" style={{ width: size, height: size }} viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" pathLength="1" /><path d="M15 25l6 6 12-13" pathLength="1" /></svg>;
+
 export const SampleBanner = () => <div className="sample">Sample data. Run the app with <code>pnpm tauri dev</code> to read this Mac.</div>;
 export const Empty = ({ title, children }: { title: string; children?: ReactNode }) => <Card pad><b>{title}</b>{children && <p className="dim">{children}</p>}</Card>;
 
@@ -104,19 +116,23 @@ export const Empty = ({ title, children }: { title: string; children?: ReactNode
 export function useLoad<T>(load: () => Promise<{ data: T; sample: boolean }>, deps: unknown[] = [], pollMs?: number) {
   const [s, set] = useState<{ data: T | null; sample: boolean; error: string | null; loading: boolean }>({ data: null, sample: false, error: null, loading: true });
   const [n, setN] = useState(0);
+  const asked = useRef(false); // true when the person pressed a button, so the reading state stays long enough to be seen
   useEffect(() => {
     let live = true;
-    const run = () => load().then((r) => live && set({ data: r.data, sample: r.sample, error: null, loading: false })).catch((e) => live && set((p) => ({ ...p, error: String(e), loading: false })));
-    run(); const t = pollMs ? setInterval(run, pollMs) : undefined;
+    const hold = asked.current ? 700 : 0; asked.current = false;
+    set((p) => (p.loading ? p : { ...p, loading: true })); // polls below do not set this, so they stay quiet
+    const run = (ms = 0) => atLeast(ms, load()).then((r) => live && set({ data: r.data, sample: r.sample, error: null, loading: false })).catch((e) => live && set((p) => ({ ...p, error: String(e), loading: false })));
+    run(hold); const t = pollMs ? setInterval(() => run(), pollMs) : undefined;
     return () => { live = false; if (t) clearInterval(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, n]);
-  return { ...s, reload: () => setN((x) => x + 1) };
+  return { ...s, reload: () => { asked.current = true; setN((x) => x + 1); } };
 }
 
 /** Standard wrapper: header + loading/error/sample handling around a page body. */
 export function Page<T>({ title, subtitle, actions, state, children }: { title: string; subtitle?: string; actions?: ReactNode; state: { data: T | null; sample: boolean; error: string | null; loading: boolean }; children: (d: T) => ReactNode }) {
   return <div className="page"><PageHead title={title} subtitle={subtitle} actions={actions} />
     {state.sample && <SampleBanner />}
+    {state.loading && state.data !== null && <div className="sweep" role="status" aria-label="Reading again" />}
     {state.error ? <Empty title="Could not read this Mac">{state.error}</Empty> : state.loading && !state.data ? <Loading /> : state.data ? children(state.data) : null}</div>;
 }

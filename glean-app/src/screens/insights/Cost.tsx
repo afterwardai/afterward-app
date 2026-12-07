@@ -1,3 +1,4 @@
+import { Ico, iconFor } from "../../icons";
 import { useState } from "react";
 import { Btn, Card, Empty, Page, Seg, Table, type Col, useLoad } from "../../kit";
 import { call } from "../../api";
@@ -6,6 +7,8 @@ import { Foot, Panel, Tiles, download, meta, useDays, type Go } from "./common";
 import { money, money0, num, pct0, plural, shortDate } from "./fmt";
 import { costSample, csvSample } from "./samples";
 import type { CostData, CsvExport, ModelRow } from "./types";
+import { AgentLink, ProjectLink, SessionLink } from "../../links";
+import { ToolLogo } from "../../brand";
 
 const BUDGET_KEY = "glean.budget.daily";
 const readBudget = () => { const v = Number(localStorage.getItem(BUDGET_KEY)); return v > 0 ? v : null; };
@@ -39,13 +42,13 @@ export default function Cost({ go }: { go: Go }) {
         ];
         const maxProject = Math.max(...d.projects.map((p) => p.cost), 1e-9);
         const cols: Col<ModelRow>[] = [
-          { id: "model", label: "Model", render: (r) => <><b>{r.label}</b><span className="in-sub">{r.agent_name}</span></>, sort: (a, b) => a.label.localeCompare(b.label) },
+          { id: "model", label: "Model", render: (r) => <><b>{r.label}</b><span className="in-sub"><AgentLink name={r.agent_name} id={r.agent} size={12} /></span></>, sort: (a, b) => a.label.localeCompare(b.label) },
           { id: "sessions", label: "Sessions", align: "right", render: (r) => num(r.sessions), sort: (a, b) => a.sessions - b.sessions },
           { id: "tokens", label: "Tokens", align: "right", render: (r) => num(r.tokens), sort: (a, b) => a.tokens - b.tokens },
           { id: "cost", label: "Cost", align: "right", render: (r) => <b>{money(r.cost)}</b>, sort: (a, b) => a.cost - b.cost },
         ];
         return <>
-          {agents.length > 1 && <Seg value={agent} onChange={setAgent} options={[{ id: "all", label: "All agents" }, ...agents.map((a) => ({ id: a.id, label: a.name }))]} />}
+          {agents.length > 1 && <Seg value={agent} onChange={setAgent} options={[{ id: "all", label: "All agents" }, ...agents.map((a) => ({ id: a.id, label: a.name, lead: <ToolLogo id={a.id} name={a.name} size={13} /> }))]} />}
           <Card><div className="in-hero">
             <span className="faint">Spent today</span>
             <div className="big"><b>{money(d.today)}</b><span>{d.yesterday > 0 ? `${money(d.yesterday)} yesterday` : "nothing yesterday"}</span></div>
@@ -72,14 +75,14 @@ export default function Cost({ go }: { go: Go }) {
               {d.families.map((f) => <HBar key={f.name} label={f.name} value={money(f.cost)} fraction={f.cost / (d.total || 1)} color={familyColor(f.name)} />)}
             </Panel>
           </div>
-          <Card><div className="ch"><b>Models</b><span className="faint">{plural(d.models.length, "model")}</span></div>
+          <Card><div className="ch"><b className="with-ico"><Ico name={iconFor("Models")} />Models</b><span className="faint">{plural(d.models.length, "model")}</span></div>
             <Table cols={cols} rows={d.models} rowKey={(r) => r.id} empty="No model usage in this range." /></Card>
           <div className="in-grid2">
             <Panel title="Projects" note="top by cost">
-              {d.projects.length === 0 ? <p className="dim">No project names found in these sessions.</p> : d.projects.slice(0, 8).map((p) => <HBar key={p.name} label={p.name} value={money(p.cost)} fraction={p.cost / maxProject} />)}
+              {d.projects.length === 0 ? <p className="dim">No project names found in these sessions.</p> : d.projects.slice(0, 8).map((p) => <HBar key={p.name} label={<ProjectLink name={p.name} />} value={money(p.cost)} fraction={p.cost / maxProject} />)}
             </Panel>
             <Panel title="Costliest sessions">
-              <div className="in-rows">{d.top_sessions.map((s, i) => <div key={i} className="in-row" style={{ padding: "8px 0" }}><div className="grow" style={{ minWidth: 0 }}><b>{s.title}</b><span className="in-sub">{s.agent_name} · {s.project} · {when(s.last)}</span></div><div className="end mono">{money(s.cost)}</div></div>)}</div>
+              <div className="in-rows">{d.top_sessions.map((s, i) => <div key={i} className="in-row" style={{ padding: "8px 0" }}><div className="grow" style={{ minWidth: 0 }}><b><SessionLink file={s.file}>{s.title}</SessionLink></b><span className="in-sub"><AgentLink name={s.agent_name} id={s.agent} size={12} /> · <ProjectLink name={s.project} /> · {when(s.last)}</span></div><div className="end mono">{money(s.cost)}</div></div>)}</div>
             </Panel>
           </div>
           {d.codex && <Panel title="Codex limits" note="from your latest Codex session">

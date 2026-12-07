@@ -15,7 +15,7 @@ export async function todaySummary(days: number): Promise<{ data: Summary; sampl
   return {
     sample: true,
     data: {
-      recent: [s(1, "Add retry with backoff to the billing webhook handler", "api-server", 4, 410_000, 38_000), s(2, "Why does billing::retry loop on the 6th attempt?", "api-server", 52, 220_000, 21_000), s(3, "Refactor TodayHome into smaller views", "glean", 140, 900_000, 64_000)],
+      recent: [s(1, "Add retry with backoff to the billing webhook handler", "api-server", 4, 410_000, 38_000), s(2, "Why does billing::retry loop on the 6th attempt?", "api-server", 52, 220_000, 21_000), s(3, "Refactor TodayHome into smaller views", "web-app", 140, 900_000, 64_000)],
       sessions: Math.round(14 * k), today_sessions: 3, tokens_in: 6_200_000 * k, tokens_out: 410_000 * k, cache_read: 31_000_000 * k,
       tokens_series: Array.from({ length: points }, (_, i) => [.4, .7, .5, 1, .8, .3, .9][i % 7] * 1_200_000),
       system: { memory_total: 64e9, memory_used: 47e9, disk_total: 994e9, disk_free: 612e9, agents_running: 4, agents_rss: 1.1e9 },

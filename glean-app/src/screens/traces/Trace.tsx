@@ -10,6 +10,7 @@ import { tr } from "./api";
 import { sampleDetail } from "./sample";
 import { Code, JsonTree, KV, Meter, Sel } from "./parts";
 import { CompareModal, ShareModal } from "./Dialogs";
+import { AgentLink, ProjectLink } from "../../links";
 import type { Detail, DetailBody, Note, SessionRow, Span, Turn } from "./types";
 
 type Tab = "highlights" | "tree" | "messages" | "files" | "cost";
@@ -33,9 +34,9 @@ export function TraceView({ row, others, onNote, onTrashed, toast }: Props) {
         <div className="tr-titlerow">
           <h2 title={row.title}>{row.title}</h2>
           <div className="tr-actions">
-            <Btn primary disabled={!row.resumable} title={row.resumable ? "Opens Terminal in this folder and resumes the session" : "The folder is gone, or this agent cannot be resumed from here"} onClick={() => tr("resume", { file }, () => ({})).then(() => toast("Opening Terminal")).catch((e) => toast(String(e)))}>Resume</Btn>
-            <Btn onClick={() => setDialog("compare")}>Compare</Btn>
-            <Btn onClick={() => setDialog("share")} disabled={row.agent !== "Claude"} title={row.agent === "Claude" ? "Save a redacted copy of the conversation" : "Sharing is built for Claude Code sessions"}>Share</Btn>
+            <Btn icon="play" primary disabled={!row.resumable} title={row.resumable ? "Opens Terminal in this folder and resumes the session" : "The folder is gone, or this agent cannot be resumed from here"} onClick={() => tr("resume", { file }, () => ({})).then(() => toast("Opening Terminal")).catch((e) => toast(String(e)))}>Resume</Btn>
+            <Btn icon="compare" onClick={() => setDialog("compare")}>Compare</Btn>
+            <Btn icon="share" onClick={() => setDialog("share")} disabled={row.agent !== "Claude"} title={row.agent === "Claude" ? "Save a redacted copy of the conversation" : "Sharing is built for Claude Code sessions"}>Share</Btn>
             <details className="tr-menu" onClick={(e) => { if ((e.target as HTMLElement).tagName === "BUTTON") e.currentTarget.open = false }}>
               <summary className="btn" aria-label="More actions">More</summary>
               <div>
@@ -48,7 +49,7 @@ export function TraceView({ row, others, onNote, onTrashed, toast }: Props) {
           </div>
         </div>
         <div className="tr-badges">
-          <Tag tone={row.outcome.tone === "blue" ? "blue" : undefined}>{row.outcome.label}</Tag><Tag>{row.agent}</Tag><Tag>{row.project}</Tag>
+          <Tag tone={row.outcome.tone === "blue" ? "blue" : undefined}>{row.outcome.label}</Tag><Tag><AgentLink name={row.agent} size={12} /></Tag><Tag><ProjectLink name={row.project} /></Tag>
           {row.branch && <Tag>{row.branch}</Tag>}{!row.folder_exists && <Tag tone="amber">Folder deleted</Tag>}
         </div>
         <Annotate file={file} note={d?.note ?? row.note} d={d} row={row} onNote={onNote} />
@@ -291,7 +292,7 @@ function Inspector({ d, sel }: { d: Detail; sel: string }) {
           <span className="tr-label">Output</span><Code text={pretty(s.output)} bad={s.failed} tall />
           {s.output.startsWith("…") && <small className="faint">Showing the end of the output.</small>}
         </>}
-        <div className="acts"><Btn onClick={() => copy(s.input)}>Copy input</Btn><Btn onClick={() => copy(s.output)}>Copy output</Btn><Btn onClick={() => copy(JSON.stringify(json, null, 2))}>Copy JSON</Btn></div>
+        <div className="acts"><Btn icon="copy" onClick={() => copy(s.input)}>Copy input</Btn><Btn icon="copy" onClick={() => copy(s.output)}>Copy output</Btn><Btn icon="copy" onClick={() => copy(JSON.stringify(json, null, 2))}>Copy JSON</Btn></div>
       </Card>
     );
   }

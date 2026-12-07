@@ -1,5 +1,5 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { Btn, Confirm, Tag } from "../../kit";
+import { atLeast, Btn, Confirm, DoneMark, Moving, Tag } from "../../kit";
 import { call } from "../../api";
 import { ago, bytes } from "../../format";
 import type { Outcome, Tier } from "./types";
@@ -52,21 +52,22 @@ export function useAction(method: string, sample: () => Outcome, onDone: () => v
   const [result, setResult] = useState<Outcome | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [moving, setMoving] = useState<Outcome | null>(null); // what is being removed right now
   const review = async (args: Record<string, unknown>) => {
     setBusy(true); setError(null); setResult(null);
     try { const r = await call<Outcome>(module, method, { ...args, confirm: false }, sample); setPlan({ args, out: r.data, sample: r.sample }); }
     catch (e) { setError(String(e)); } finally { setBusy(false); }
   };
   const run = async () => {
-    if (!plan) return;
-    setBusy(true);
+    if (!plan || moving) return;
+    const p = plan;
+    setPlan(null); setBusy(true); setMoving(p.out);
     try {
-      if (plan.sample) setResult({ ...plan.out, moved: [], freed: 0, confirm: true });
-      else { const r = await call<Outcome>(module, method, { ...plan.args, confirm: true }, sample); setResult(r.data); }
-      setPlan(null); onDone();
-    } catch (e) { setError(String(e)); setPlan(null); } finally { setBusy(false); }
+      const r = await atLeast(1100, p.sample ? Promise.resolve({ data: { ...p.out, moved: [], freed: 0, confirm: true } as Outcome, sample: true }) : call<Outcome>(module, method, { ...p.args, confirm: true }, sample));
+      setResult(r.data); onDone();
+    } catch (e) { setError(String(e)); } finally { setBusy(false); setMoving(null); }
   };
-  return { plan, result, error, busy, review, run, cancel: () => setPlan(null), clear: () => { setResult(null); setError(null); } };
+  return { plan, result, error, busy, moving, review, run, cancel: () => setPlan(null), clear: () => { setResult(null); setError(null); } };
 }
 export type Action = ReturnType<typeof useAction>;
 
@@ -91,6 +92,7 @@ export function ActionUI({ a, title, confirm, trash = true, extra }: { a: Action
       </>} />
     <Confirm open={!!out && out.items.length === 0} title="Nothing to remove" confirm="OK" onConfirm={a.cancel} onCancel={a.cancel}
       body={out && <><p>Every item you chose is protected, open, or already gone.</p><OutcomeList out={out} /></>} />
+    {a.moving && <div className="scrim center"><div className="modal card pad"><Moving title={trash ? `Moving ${bytes(a.moving.bytes)} to the Trash` : `Removing ${bytes(a.moving.bytes)}`} note={`${plural(a.moving.items.length, "item")}. This can take a moment.`} /></div></div>}
     {a.error && <div className="sample" role="alert">{a.error}</div>}
     {a.result && <ResultNote r={a.result} trash={trash} onClose={a.clear} />}
   </>;
@@ -99,6 +101,7 @@ export function ActionUI({ a, title, confirm, trash = true, extra }: { a: Action
 export function ResultNote({ r, trash, onClose }: { r: Outcome; trash: boolean; onClose: () => void }) {
   const ok = r.moved.length;
   return <div className="lib-result" role="status">
+    {ok > 0 && <DoneMark size={28} />}
     <span>{ok > 0 ? <><b>{trash ? `Moved ${plural(ok, "item")} to the Trash` : `Removed ${plural(ok, "item")}`}</b> · {bytes(r.freed)}.{trash ? " Space comes back when the Trash is emptied." : ""}</> : <b>Sample run: nothing was removed.</b>}
       {r.failed.length > 0 && <> {plural(r.failed.length, "item")} could not be removed: {r.failed.slice(0, 2).map((f) => f.reason).join(" ")}</>}</span>
     <Btn onClick={onClose}>Dismiss</Btn>

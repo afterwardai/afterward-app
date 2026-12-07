@@ -3,7 +3,14 @@
 .ag-bud { display: flex; flex-direction: column; gap: 4px; min-width: 120px; } .ag-bud .bar { width: 100%; }
 .ag-tags { display: inline-flex; gap: 4px; flex-wrap: wrap; }
 .ag-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; } .ag-check input, .tbl input[type=checkbox], .ag-pick input { accent-color: var(--primary); width: 15px; height: 15px; }
-.ag-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .ag-controls .grow { flex: 1; } .ag-select { min-width: 140px; }
+.ag-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; } .ag-controls .ag-select { width: 150px; min-width: 0; } .ag-controls .ag-find { flex: 1 1 120px; min-width: 120px; max-width: 280px; }
+/* The name column takes what is left and truncates, so the table never runs off the card */
+.ag-skills .tbl th, .ag-skills .tbl td { padding-left: 12px; padding-right: 12px; white-space: nowrap; }
+.ag-skills .tbl td:nth-child(2) { width: 100%; max-width: 0; } .ag-skills .ag-name b, .ag-skills .ag-name small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ag-do { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.ag-from { display: flex; flex-direction: column; min-width: 0; } .ag-from small { font-size: 12px; white-space: nowrap; }
+.ag-where { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-scan { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; } .ag-scan .sweep { flex-basis: 100%; }
 .ag-prog { width: 120px; accent-color: var(--primary); }
 .ag-bar { position: sticky; bottom: 12px; display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); z-index: 5; }
 .ag-foot { margin: 0; font-size: 12px; max-width: 90ch; }
@@ -20,4 +27,10 @@
 .ag-num { display: inline-flex; align-items: center; gap: 4px; } .ag-num input { width: 72px; text-align: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); font: inherit; font-variant-numeric: tabular-nums; }
 .ag-num input:focus-visible, .search:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; } .ag-num .btn { padding: 5px 10px; }
 .drawer .row small, .drawer .ag-pick small { white-space: normal; }
+/* The agent column takes the room left over, so the table never runs past its card. */
+.ag-fleet .tbl th, .ag-fleet .tbl td { padding-left: 12px; padding-right: 12px; white-space: nowrap; }
+.ag-fleet .tbl td:first-child { width: 100%; max-width: 0; } .ag-fleet .with-logo, .ag-fleet .ag-name { min-width: 0; } .ag-fleet .ag-name b, .ag-fleet .ag-name small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 900px) { .ag-brow { flex-wrap: wrap; } .ag-bval { text-align: left; } .ag-name small { max-width: 28ch; } }
+
+.ag-agents { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+span.ag-agents { display: inline-flex; vertical-align: middle; }

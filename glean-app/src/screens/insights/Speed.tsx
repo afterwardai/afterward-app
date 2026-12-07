@@ -1,3 +1,4 @@
+import { Ico, iconFor } from "../../icons";
 import { Card, Empty, Page, Table, type Col, useLoad } from "../../kit";
 import { call } from "../../api";
 import { Histogram, LineChart, Split } from "./charts";
@@ -5,6 +6,7 @@ import { Foot, Panel, Tiles, kpiTile, meta, useDays, type Go } from "./common";
 import { dur, num, plural, shortDate } from "./fmt";
 import { speedSample } from "./samples";
 import type { Compare, SpeedData } from "./types";
+import { ProjectLink, SessionLink } from "../../links";
 
 const PHASE_COLOR: Record<string, string> = { thinking: "var(--c3)", writing: "var(--c1)", tools: "var(--c2)", waiting: "var(--c-other)" };
 
@@ -29,7 +31,7 @@ export default function Speed(_: { go: Go }) {
           {!d.enough && <p className="faint">Not enough history in the period before to compare, so changes are hidden.</p>}
           <Tiles tiles={d.kpis.map((k) => kpiTile(k, (fmtKpi[k.id] ?? num)(k.value)))} />
           <Card>
-            <div className="ch"><b>Where the time goes</b><span className="faint">{dur(d.total_seconds)} in total</span></div>
+            <div className="ch"><b className="with-ico"><Ico name={iconFor("Where the time goes")} />Where the time goes</b><span className="faint">{dur(d.total_seconds)} in total</span></div>
             <div className="in-body">
               <Split label="Share of time by phase" parts={d.phases.map((p) => ({ id: p.id, share: p.share, color: PHASE_COLOR[p.id] ?? "var(--c-other)" }))} />
               <div className="in-pills" style={{ marginTop: 10 }}>{d.phases.map((p) => <span key={p.id} className="dim"><i className="in-dot" style={{ background: PHASE_COLOR[p.id] }} />{p.label} {dur(p.seconds)} ({num(p.share * 100)}%)</span>)}</div>
@@ -43,10 +45,10 @@ export default function Speed(_: { go: Go }) {
                 : <p className="dim">Not enough turns to draw a line.</p>}
             </Panel>
           </div>
-          <Card><div className="ch"><b>Against the period before</b><span className="faint">{d.prev_sessions} earlier sessions</span></div><Table cols={cols} rows={d.compare} rowKey={(r) => r.label} /></Card>
+          <Card><div className="ch"><b className="with-ico"><Ico name={iconFor("Against the period before")} />Against the period before</b><span className="faint">{d.prev_sessions} earlier sessions</span></div><Table cols={cols} rows={d.compare} rowKey={(r) => r.label} /></Card>
           <Panel title="Slowest prompts" note="by total time">
             {d.slowest.length === 0 ? <p className="dim">Nothing slow in this range.</p> :
-              <div className="in-rows">{d.slowest.map((s, i) => <div key={i} className="in-row" style={{ padding: "8px 0" }}><div className="grow" style={{ minWidth: 0 }}><b>{s.text}</b><span className="in-sub">{s.project} · {plural(s.turns, "turn")}</span></div><div className="end mono">{dur(s.seconds)}</div></div>)}</div>}
+              <div className="in-rows">{d.slowest.map((s, i) => <div key={i} className="in-row" style={{ padding: "8px 0" }}><div className="grow" style={{ minWidth: 0 }}><b><SessionLink file={s.file}>{s.text}</SessionLink></b><span className="in-sub"><ProjectLink name={s.project} /> · {plural(s.turns, "turn")}</span></div><div className="end mono">{dur(s.seconds)}</div></div>)}</div>}
           </Panel>
           <Foot>Turn time counts the gaps between actions, with any pause over 5 minutes treated as you stepping away.</Foot>
         </>;

@@ -145,7 +145,7 @@ pub fn summarize_cost(data: &UsageData, days: i64, agent: Option<Agent>, today: 
         "models": models.iter().map(|m| json!({"id": format!("{}|{}", m.agent.id(), m.model), "model": m.model, "label": model_name(&m.model), "agent": m.agent.id(), "agent_name": m.agent.name(), "sessions": m.sessions.len(), "tokens": m.tokens, "cost": r4(m.cost), "parts": parts_json(&m.parts)})).collect::<Vec<_>>(),
         "projects": projects.iter().take(12).map(|(n, v)| json!({"name": n, "cost": r4(v.0), "tokens": v.1})).collect::<Vec<_>>(),
         "families": families.iter().map(|(n, v)| json!({"name": n, "cost": r4(v.0), "tokens": v.1})).collect::<Vec<_>>(),
-        "top_sessions": top.iter().take(5).map(|s| json!({"title": s.title, "agent": s.agent.id(), "agent_name": s.agent.name(), "project": s.project, "cost": r4(s.cost), "tokens": s.tokens, "last": s.last})).collect::<Vec<_>>(),
+        "top_sessions": top.iter().take(5).map(|s| json!({"file": s.file, "title": s.title, "agent": s.agent.id(), "agent_name": s.agent.name(), "project": s.project, "cost": r4(s.cost), "tokens": s.tokens, "last": s.last})).collect::<Vec<_>>(),
         "codex": data.codex,
     })
 }
@@ -229,7 +229,7 @@ fn speed_json(w: &Windows) -> Value {
             kpi("speed", "Output speed", a.output_speed(), b.output_speed(), enough, true, None),
             kpi("prompts", "Prompts a day", a.prompts as f64 / days as f64, b.prompts as f64 / days as f64, enough, true, Some(series(a, days, |d| Some(d.prompts as f64)))),
         ],
-        "slowest": a.slowest.iter().map(|s| json!({"text": trace::clean_prompt(&s.prompt.text), "project": s.project, "turns": s.prompt.turns, "seconds": s.prompt.seconds, "at": s.prompt.at})).collect::<Vec<_>>(),
+        "slowest": a.slowest.iter().map(|s| json!({"file": s.file, "text": trace::clean_prompt(&s.prompt.text), "project": s.project, "turns": s.prompt.turns, "seconds": s.prompt.seconds, "at": s.prompt.at})).collect::<Vec<_>>(),
         "histogram": histogram(&a.turn_seconds),
         "turn_p50": median(&a.turn_seconds), "turn_p95": percentile(&a.turn_seconds, 0.95), "turns": a.turn_seconds.len(),
         "wait_seconds": a.wait_seconds, "dates": day_labels(days),
@@ -263,7 +263,7 @@ fn reliability_json(w: &Windows) -> Value {
         ],
         "kinds": ["Shell commands", "Other tools", "Declined by you", "API errors"],
         "per_day": per_day, "totals": totals,
-        "loops": a.loops.iter().take(12).map(|(l, s)| json!({"what": l.what, "detail": l.detail, "count": l.count, "session": trace::clean_prompt(s)})).collect::<Vec<_>>(),
+        "loops": a.loops.iter().take(12).map(|(l, s, file)| json!({"file": file, "what": l.what, "detail": l.detail, "count": l.count, "session": trace::clean_prompt(s)})).collect::<Vec<_>>(),
         "commands": failing.iter().take(8).map(|(k, r, p)| json!({"command": k, "runs": r, "fail_pct": p})).collect::<Vec<_>>(),
     })
 }
@@ -316,7 +316,7 @@ fn context_json(w: &Windows, traces: &[TraceSummary], rows: &[UsageRow], today: 
         ],
         "cache_hit_pct": hit, "cache_saved": r4(cache.iter().map(|c| c["saved"].as_f64().unwrap_or(0.0)).sum()),
         "big_context": a.big_context, "peak_histogram": hist,
-        "curves": long.iter().map(|t| json!({"title": trace::clean_prompt(&t.title()), "project": t.project(), "values": t.context.iter().map(|c| (*c as f64 / top).min(1.0)).collect::<Vec<_>>(), "peak": t.peak_context})).collect::<Vec<_>>(),
+        "curves": long.iter().map(|t| json!({"file": t.file, "title": trace::clean_prompt(&t.title()), "project": t.project(), "values": t.context.iter().map(|c| (*c as f64 / top).min(1.0)).collect::<Vec<_>>(), "peak": t.peak_context})).collect::<Vec<_>>(),
         "cache": cache,
         "habits": [
             {"id": "idle", "title": "Replying after more than 5 minutes", "why": "The prompt cache has usually expired, so the next turn pays full price.", "count": a.idle_breaks},

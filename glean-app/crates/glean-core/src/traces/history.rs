@@ -13,6 +13,10 @@ use std::{collections::{HashMap, HashSet}, io::Read, sync::{Mutex, OnceLock}};
 #[serde(default)]
 pub struct Query {
     pub agent: Option<String>,
+    /// Only the sessions of this project (the folder name shown in lists).
+    pub project: Option<String>,
+    /// Only this session, by log file. Used when another screen links to one.
+    pub session: Option<String>,
     pub folder_deleted: bool,
     pub query: String,
     /// Index into the 60-day chart (59 is today).
@@ -128,6 +132,8 @@ pub fn filter<'a>(all: &'a [Session], q: &Query, matches: Option<&HashSet<String
     let day = q.day.filter(|d| *d < 60).map(|d| today - (59 - d as i64));
     let ql = q.query.to_lowercase();
     all.iter().filter(|s| {
+        if let Some(f) = &q.session { if !f.is_empty() { return s.id() == f } }
+        if let Some(p) = &q.project { if !p.is_empty() && s.project() != *p { return false } }
         if let Some(a) = &q.agent { if !a.is_empty() && s.agent() != a { return false } }
         if let Some(d) = day { if local_day(s.last()) != d { return false } }
         if q.folder_deleted && folder_exists(&s.sum.cwd) { return false }
@@ -246,6 +252,15 @@ mod tests {
             sess("/b.jsonl", "Codex", "Port the parser", "/nope/web", 30, 0.5),
             sess("/c.jsonl", "Claude", "Write docs", "/", 24 * 5, 2.0),
         ]
+    }
+
+    #[test]
+    fn a_link_narrows_to_one_project_or_one_session() {
+        let all = vec![sess("/a.jsonl", "Claude", "one", "/w/api", 1, 0.0), sess("/b.jsonl", "Codex", "two", "/w/web", 2, 0.0)];
+        let ids = |q: Query| filter(&all, &q, None, &Default::default()).iter().map(|s| s.id().to_string()).collect::<Vec<_>>();
+        assert_eq!(ids(Query { project: Some("web".into()), ..Default::default() }), ["/b.jsonl"]);
+        // A linked session shows whatever the other filters say.
+        assert_eq!(ids(Query { session: Some("/a.jsonl".into()), agent: Some("Codex".into()), ..Default::default() }), ["/a.jsonl"]);
     }
 
     #[test]

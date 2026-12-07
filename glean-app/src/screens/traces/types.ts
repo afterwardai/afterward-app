@@ -18,7 +18,7 @@ export interface ChartDay { day: string; counts: number[] }
 export interface History {
   total: number; shown: number; bytes: number; has_more: boolean; agents: string[]; chart: ChartDay[]; rows: SessionRow[]; stats: Stats; tags: string[];
 }
-export interface HistoryArgs { agent: string; query: string; mark: string; folder_deleted: boolean; day: number | null; period: number; limit: number }
+export interface HistoryArgs { agent: string; query: string; mark: string; folder_deleted: boolean; day: number | null; period: number; limit: number; project?: string; session?: string }
 
 export interface Span { id: number; turn: number; name: string; title: string; input: string; output: string; at: string; ms: number; offset: number; failed: boolean; denied: boolean }
 export interface Turn {

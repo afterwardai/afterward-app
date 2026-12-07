@@ -48,7 +48,8 @@ function stats(period: number): Stats {
 
 export function sampleHistory(a: HistoryArgs): History {
   const q = a.query.toLowerCase();
-  const all = SAMPLE_ROWS.filter((x) => (!a.agent || x.agent === a.agent) && (!q || x.title.toLowerCase().includes(q) || x.project.toLowerCase().includes(q))
+  // Other sample screens name files of their own: show the first sample session for them.
+  const all = a.session ? [SAMPLE_ROWS.find((x) => x.id === a.session) ?? { ...SAMPLE_ROWS[0], id: a.session }] : SAMPLE_ROWS.filter((x) => (!a.project || x.project === a.project) && (!a.agent || x.agent === a.agent) && (!q || x.title.toLowerCase().includes(q) || x.project.toLowerCase().includes(q))
     && (a.mark === "any" || !a.mark || (a.mark === "starred" ? x.note.starred : a.mark === "good" ? x.note.verdict === 1 : a.mark === "bad" ? x.note.verdict === -1 : x.note.tags.length > 0))
     && (!a.folder_deleted || !x.folder_exists));
   const rows = all.slice(0, a.limit);

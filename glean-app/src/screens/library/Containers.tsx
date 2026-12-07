@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Btn, Card, CardHead, Empty, Page, StatStrip, Table, Tag, useLoad, type Col } from "../../kit";
+import { Btn, Card, CardHead, Drawer, Empty, Page, StatStrip, Table, Tag, useLoad, type Col } from "../../kit";
 import { call } from "../../api";
 import { bytes } from "../../format";
 import { ActionUI, Check, plural, sampleOutcome, TierTag, useAction, useSet } from "./shared";
 import type { DockerItem, DockerReport } from "./types";
+import { Go as Link, href, useParam } from "../../links";
 
 const KINDS: { id: DockerItem["kind"]; title: string; why: string }[] = [
   { id: "images", title: "Unused images", why: "No container uses these. Docker pulls them again when needed." },
@@ -35,6 +36,8 @@ function Body({ d, reload }: { d: DockerReport; reload: () => void }) {
   const [open, setOpen] = useState<Set<string>>(new Set(["images", "containers", "volumes", "builder"]));
   const act = useAction("docker_remove", () => sampleOutcome([{ name: "nginx:latest", path: "images:nginx:latest", kind: "images", bytes: 1.2e9, command: "docker rmi nginx:latest" }]), () => { pick.replace([]); reload(); });
   const chosen = d.items.filter((i) => pick.has(i.key));
+  const [item, setItem] = useParam("item");
+  const cur = d.items.find((i) => i.key === item) ?? null;
   const vols = chosen.filter((i) => i.kind === "volumes");
 
   if (!d.installed) return <Empty title="Docker is not installed">Install Docker Desktop or OrbStack, and this page lists what they hold. Nothing else on this Mac is affected.</Empty>;
@@ -42,7 +45,7 @@ function Body({ d, reload }: { d: DockerReport; reload: () => void }) {
   const toggleOpen = (k: string) => setOpen((p) => { const n = new Set(p); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const cols = (kind: string): Col<DockerItem>[] => [
     { id: "pick", label: "", width: "32px", render: (i) => <Check on={pick.has(i.key)} onChange={() => pick.toggle(i.key)} label={`Select ${i.name}`} /> },
-    { id: "name", label: "Name", render: (i) => <span className="lib-name"><b>{i.name}</b><small className="dim">{i.detail}</small></span> },
+    { id: "name", label: "Name", render: (i) => <span className="lib-name"><b><Link to={href("cleanup", "containers", { item: i.key })}>{i.name}</Link></b><small className="dim">{i.detail}</small></span> },
     { id: "cmd", label: "Command", render: (i) => <code className="mono dim">{i.command}</code> },
     { id: "tier", label: "If you regret it", render: (i) => <TierTag tier={i.tier} label={kind === "volumes" ? "Data is lost" : kind === "containers" ? "Layer is lost" : "Comes back"} /> },
     { id: "size", label: "Size", align: "right", sort: (a, b) => a.bytes - b.bytes, render: (i) => i.bytes ? bytes(i.bytes) : "" },
@@ -71,7 +74,11 @@ function Body({ d, reload }: { d: DockerReport; reload: () => void }) {
       </Card>;
     })}
     <div className="lib-sel"><span className="dim">{chosen.length ? `${plural(chosen.length, "item")} selected · ${bytes(chosen.reduce((a, i) => a + i.bytes, 0))}` : "Choose what to remove."}{" "}OrbStack returns freed space to macOS automatically. Docker Desktop may keep it until you restart it.</span>
-      <Btn primary disabled={!chosen.length || act.busy} onClick={() => act.review({ keys: chosen.map((i) => i.key) })}>Review {plural(chosen.length, "command")}</Btn></div>
+      <Btn icon="play" primary disabled={!chosen.length || act.busy} onClick={() => act.review({ keys: chosen.map((i) => i.key) })}>Review {plural(chosen.length, "command")}</Btn></div>
+    <Drawer open={!!cur} onClose={() => setItem(null)} title={cur?.name}>{cur && <>
+      <p className="lib-note">{KINDS.find((k) => k.id === cur.kind)?.why}</p>
+      <dl className="kv"><dt>Kind</dt><dd>{KINDS.find((k) => k.id === cur.kind)?.title}</dd><dt>Details</dt><dd>{cur.detail}</dd><dt>Size</dt><dd>{cur.bytes ? bytes(cur.bytes) : "Not reported"}</dd><dt>Command</dt><dd className="mono">{cur.command}</dd></dl>
+      <Btn onClick={() => pick.toggle(cur.key)}>{pick.has(cur.key) ? "Take out of the selection" : "Add to the selection"}</Btn></>}</Drawer>
     <ActionUI a={act} trash={false} title={(o) => `Run ${plural(o.items.length, "docker command")}?`} confirm={(o) => `Remove ${bytes(o.bytes)}`}
       extra={vols.length ? <p className="lib-note"><b>Includes {plural(vols.length, "volume")}: {vols.slice(0, 3).map((v) => v.name).join(", ")}.</b> Data stored in a volume is deleted for good and cannot be restored.</p> : null} />
   </>;

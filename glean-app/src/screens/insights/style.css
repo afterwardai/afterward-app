@@ -5,9 +5,9 @@
 @media (prefers-color-scheme: dark) {
   :root { --c1: #7480ff; --c2: #4b55b8; --c3: #8d98a2; --c4: #5a6068; --c5: #4db3a5; --c6: #d99a4e; --c7: #c070b0; --c8: #8fb85a; --c9: #5fa3dc; --c-other: #3a3a40; }
 }
-.in-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-.in-tile { min-width: 0; } .in-tilebody, .in-tilebtn { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; width: 100%; min-width: 0; text-align: left; }
-.in-tilebtn { border: 0; background: none; border-radius: 12px; } .in-tilebtn:hover { background: color-mix(in srgb, var(--fg) 4%, transparent); } .in-tilebtn:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.in-tiles { display: flex; flex-wrap: wrap; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+.in-tiles > .in-tile { flex: 1 1 170px; min-width: 0; border: 0; border-radius: 0; box-shadow: none; } .in-tilebody, .in-tilebtn { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; width: 100%; min-width: 0; text-align: left; }
+.in-tilebtn { border: 0; background: none; } .in-tilebtn:hover { background: color-mix(in srgb, var(--fg) 4%, transparent); } .in-tilebtn:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .in-tile .fig { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; } .in-note { font-size: 12px; }
 .in-delta { font-size: 12px; font-weight: 500; color: var(--faint); letter-spacing: 0; } .in-delta.good { color: var(--ok); } .in-delta.bad { color: var(--bad); }
 .in-panel .in-body { padding: 4px 20px 16px; display: flex; flex-direction: column; gap: 12px; } .in-panel .ch { padding-left: 20px; padding-right: 20px; }

@@ -1,3 +1,4 @@
+import { Ico, iconFor } from "../../icons";
 import { Loading } from "../../brand";
 import { useEffect, useRef, useState } from "react";
 import { Btn, Card, Confirm, Page, Table, Tag, type Col, useLoad } from "../../kit";
@@ -8,6 +9,7 @@ import { Foot, Panel, meta, type Go } from "./common";
 import { dur, mem, num, pct0, plural, rate, uptime } from "./fmt";
 import { energySample, machineSample } from "./samples";
 import type { EnergyRow, Group, MachineData, QuitResult } from "./types";
+import { AgentLink } from "../../links";
 
 const HISTORY = 60;
 const PRESSURE = ["Normal", "Warning", "Critical"];
@@ -46,13 +48,13 @@ export default function Machine(_: { go: Go }) {
         const s = d.snapshot, mc = d.machine;
         const pressureTone = s.pressure >= 2 ? "red" : s.pressure === 1 ? "amber" : undefined;
         const cols: Col<Group>[] = [
-          { id: "name", label: "App", render: (r) => <><b>{r.name}</b>{r.agent && <> <Tag tone="blue">agent</Tag></>}<span className="in-sub">{plural(r.pids.length, "process", "processes")}</span></>, sort: (a, b) => a.name.localeCompare(b.name) },
+          { id: "name", label: "App", render: (r) => <><b><AgentLink name={r.name} /></b>{r.agent && <> <Tag tone="blue">agent</Tag></>}<span className="in-sub">{plural(r.pids.length, "process", "processes")}</span></>, sort: (a, b) => a.name.localeCompare(b.name) },
           { id: "cpu", label: "CPU", align: "right", render: (r) => `${num(r.cpu)}%`, sort: (a, b) => a.cpu - b.cpu },
           { id: "rss", label: "Memory", align: "right", render: (r) => mem(r.rss), sort: (a, b) => a.rss - b.rss },
-          { id: "quit", label: "", align: "right", render: (r) => <Btn onClick={() => setQuit(r)} title={`Ask ${r.name} to quit`}>Quit</Btn> },
+          { id: "quit", label: "", align: "right", render: (r) => <Btn icon="stop" onClick={() => setQuit(r)} title={`Ask ${r.name} to quit`}>Quit</Btn> },
         ];
         const eCols: Col<EnergyRow>[] = [
-          { id: "name", label: "App", render: (r) => <><b>{r.name}</b>{r.agent && <> <Tag tone="blue">agent</Tag></>}</> },
+          { id: "name", label: "App", render: (r) => <><b><AgentLink name={r.name} /></b>{r.agent && <> <Tag tone="blue">agent</Tag></>}</> },
           { id: "power", label: "Energy impact", align: "right", render: (r) => <b>{r.power.toFixed(1)}</b>, sort: (a, b) => a.power - b.power },
           { id: "cpu", label: "CPU", align: "right", render: (r) => `${num(r.cpu)}%`, sort: (a, b) => a.cpu - b.cpu },
         ];
@@ -99,13 +101,13 @@ export default function Machine(_: { go: Go }) {
             <Panel title="What agents cost this Mac" note={plural(d.agents.running, "process", "processes")}>
               <div className="in-fact"><span>Memory</span><span>{mem(d.agents.rss)} ({pct0(d.agents.mem_share * 100)} of the total)</span></div>
               <div className="in-fact"><span>CPU</span><span>{num(d.agents.cpu)}%</span></div>
-              {d.agents.by_agent.length === 0 ? <p className="dim">No agents running right now.</p> : d.agents.by_agent.slice(0, 5).map((g) => <div key={g.name} className="in-fact"><span>{g.name}</span><span>{mem(g.rss)}, {num(g.cpu)}% CPU</span></div>)}
+              {d.agents.by_agent.length === 0 ? <p className="dim">No agents running right now.</p> : d.agents.by_agent.slice(0, 5).map((g) => <div key={g.name} className="in-fact"><span><AgentLink name={g.name} /></span><span>{mem(g.rss)}, {num(g.cpu)}% CPU</span></div>)}
             </Panel>
           </div>
           {note && <p className="dim" role="status">{note}</p>}
-          <Card><div className="ch"><b>Top apps</b><span className="faint">by memory, quitting asks politely first</span></div>
+          <Card><div className="ch"><b className="with-ico"><Ico name={iconFor("Top apps")} />Top apps</b><span className="faint">by memory, quitting asks politely first</span></div>
             <Table cols={cols} rows={[...d.groups].sort((a, b) => b.rss - a.rss).slice(0, 12)} rowKey={(r) => r.name} empty="Nothing to list." /></Card>
-          {d.energy_supported && <Card><div className="ch"><b>Energy impact</b><span className="faint"><button className="in-link" onClick={energy.reload}>Measure again</button></span></div>
+          {d.energy_supported && <Card><div className="ch"><b className="with-ico"><Ico name={iconFor("Energy impact")} />Energy impact</b><span className="faint"><button className="in-link" onClick={energy.reload}>Measure again</button></span></div>
             {energy.loading && !energy.data ? <div className="in-body"><Loading compact label="Measuring for a few seconds…" /></div>
               : <Table cols={eCols} rows={energy.data ?? []} rowKey={(r) => r.name} empty="No energy data available." />}</Card>}
           <Foot>Numbers refresh every 2 seconds while this page is open.</Foot>

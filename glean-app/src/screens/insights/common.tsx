@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Card, Seg } from "../../kit";
+import { Ico, iconFor } from "../../icons";
 import { area } from "../../nav";
 import { Spark } from "../../Spark";
 import { Delta } from "./charts";
@@ -24,7 +25,7 @@ export function Tiles({ tiles }: { tiles: Tile[] }) {
     <div className="in-tiles">
       {tiles.map((t) => {
         const body = <>
-          <span className="faint">{t.label}</span>
+          <span className="faint with-ico"><Ico name={iconFor(t.label)} size={14} />{t.label}</span>
           <span className="fig">{t.value}{t.change && <> <Delta {...t.change} /></>}</span>
           {t.note && <span className="dim in-note">{t.note}</span>}
           {t.series && t.series.length > 1 ? <Spark values={t.series} color="var(--ink-spark)" /> : null}
@@ -39,7 +40,7 @@ export const kpiTile = (k: Kpi, value: ReactNode, note?: ReactNode): Tile => ({ 
 
 /** A card with a title, an optional right-hand note and a body. */
 export function Panel({ title, note, children, className = "" }: { title: ReactNode; note?: ReactNode; children: ReactNode; className?: string }) {
-  return <Card className={`in-panel ${className}`}><div className="ch"><b>{title}</b>{note && <span className="faint">{note}</span>}</div><div className="in-body">{children}</div></Card>;
+  return <Card className={`in-panel ${className}`}><div className="ch"><b className="with-ico"><Ico name={iconFor(title)} />{title}</b>{note && <span className="faint">{note}</span>}</div><div className="in-body">{children}</div></Card>;
 }
 
 export const Foot = ({ children }: { children: ReactNode }) => <p className="faint in-foot">{children}</p>;

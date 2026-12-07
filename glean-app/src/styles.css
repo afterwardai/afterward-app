@@ -156,3 +156,18 @@ select:not([multiple]) { padding: 0 28px 0 10px; }
   .done-check circle, .done-check path { animation: none; stroke-dashoffset: 0; }
   .btn:active:not(:disabled) { transform: none; }
 }
+/* Status pills carry a dot; switches and filter chips match the buttons */
+.tag.amber, .tag.red, .tag.green, .tag.blue { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.tag.amber::before, .tag.red::before, .tag.green::before, .tag.blue::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+button.sw.on, button.st-sw[aria-checked="true"] { background-image: linear-gradient(180deg, color-mix(in srgb, var(--primary) 82%, #fff), var(--primary)); box-shadow: inset 0 1px 2px rgba(20,20,19,.18); }
+.lib-chips button { box-shadow: 0 1px 2px rgba(20,20,19,.06); transition: border-color .15s, box-shadow .15s, transform .1s; }
+.lib-chips button:hover { border-color: color-mix(in srgb, var(--fg) 22%, var(--line)); } .lib-chips button:active { transform: scale(.97); }
+input[type="checkbox"] { accent-color: var(--primary); }
+.seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; } .seg .ico { flex: none; }
+.tag { white-space: nowrap; }
+
+/* Links to the things on screen: quiet until pointed at, so tables stay calm. */
+.elink { color: inherit; text-decoration: none; border-radius: 3px; }
+.elink:hover { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+.elink:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.agent-link { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; white-space: nowrap; }

@@ -79,6 +79,7 @@ export const sampleSkills = (): SkillsPage => ({
     sk("deploy-notes", "Writes release notes from merged pull requests", ["Claude Code"], "user", "caution", scan("CAUTION", 31, [issue("SS-031", "MEDIUM", "Builds a shell command from text", "run.py", 40)])),
     sk("code-review", "Review a diff for correctness and clarity", ["Shared", "Claude Code", "Codex"], "user", "safe", scan("SAFE", 2, [])),
     sk("frontend-design", "Distinctive, intentional visual design", ["Claude Code"], "plugin", "unscanned", null, { plugin: "frontend-design@claude-plugins-official", plugin_version: "1.0.0", has_scripts: false }),
+    ...["api-gateway", "billing-service"].map((p) => sk("add-endpoint", "Add an HTTP route to the API gateway, with auth, error types and a test", ["Project"], "project", "unscanned", null, { locations: [`${H}/Developer/${p}/.claude/skills/add-endpoint`], real_path: `${H}/Developer/${p}/.claude/skills/add-endpoint`, bytes: 2_000, files: 1, has_scripts: false })),
   ],
   quarantined: [], scanner: { path: null, installed: false, uv: true, pinned_ref: "v2.13.4", install_command: "uv tool install --python 3.12 git+https://github.com/NVIDIA/skillspector.git@v2.13.4", project_url: "https://github.com/NVIDIA/SkillSpector" },
   roots: [{ tool: "Claude Code", path: `${H}/.claude/skills`, exists: true }, { tool: "Shared", path: `${H}/.agents/skills`, exists: true }],

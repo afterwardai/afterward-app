@@ -1,5 +1,9 @@
 // Realistic fixtures for `pnpm dev` in a plain browser. The desktop app never uses these.
 import type { AdvisorData, ContextData, CostData, EnergyRow, FindingsData, MachineData, ReliabilityData, SpeedData } from "./types";
+import { SAMPLE_ROWS } from "../traces/sample";
+
+// A sample item opens the sample session with the same title, so links work in the browser preview.
+const fileOf = (title: string) => (SAMPLE_ROWS.find((x) => x.title.startsWith(title)) ?? SAMPLE_ROWS[0]).id;
 
 const r = (i: number, k: number) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
 const dayISO = (ago: number) => { const d = new Date(); d.setDate(d.getDate() - ago); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -21,12 +25,12 @@ export function costSample(days: number, agent: string | null): CostData {
     today, yesterday: daily[daily.length - 2]?.cost ?? 0, total, tokens: Math.round(total * 2_400_000), sessions: Math.round(days * 3.4), cache_rate: 91, cache_saved: total * 3.1,
     month_to_date: total * 0.8, projected_month: total * 1.3, daily, parts, token_parts: { input: 4_200_000, output: 3_100_000, cache_read: Math.round(total * 1_500_000), cache_write: 5_400_000 },
     models: [m("claude-sonnet-5-5", "Claude Sonnet 5.5", "claude", 0.52, 90), m("claude-opus-5", "Claude Opus 5", "claude", 0.27, 31), m("gpt-5-codex", "GPT-5 Codex", "codex", 0.11, 12), m("anthropic/claude-sonnet-5-5", "Claude Sonnet 5.5", "opencode", 0.08, 21), m("claude-haiku-4-5", "Claude Haiku 4.5", "claude", 0.02, 40)],
-    projects: [{ name: "api-server", cost: total * 0.4, tokens: 90_000_000 }, { name: "web-app", cost: total * 0.27, tokens: 61_000_000 }, { name: "glean", cost: total * 0.2, tokens: 44_000_000 }, { name: "docs-site", cost: total * 0.06, tokens: 12_000_000 }],
+    projects: [{ name: "api-server", cost: total * 0.4, tokens: 90_000_000 }, { name: "web-app", cost: total * 0.27, tokens: 61_000_000 }, { name: "mobile-app", cost: total * 0.2, tokens: 44_000_000 }, { name: "docs-site", cost: total * 0.06, tokens: 12_000_000 }],
     families: [{ name: "Sonnet", cost: total * 0.6, tokens: 1 }, { name: "Opus", cost: total * 0.27, tokens: 1 }, { name: "GPT-5", cost: total * 0.13, tokens: 1 }],
     top_sessions: [
-      { title: "Refactor billing webhooks for idempotency", agent: "claude", agent_name: "Claude Code", project: "api-server", cost: 41.2, tokens: 96_000_000, last: new Date(Date.now() - 3600e3).toISOString() },
-      { title: "Migrate the queue to durable storage", agent: "claude", agent_name: "Claude Code", project: "api-server", cost: 28.7, tokens: 71_000_000, last: new Date(Date.now() - 20 * 3600e3).toISOString() },
-      { title: "Fix the flaky CI on Windows", agent: "codex", agent_name: "Codex", project: "web-app", cost: 9.4, tokens: 12_000_000, last: new Date(Date.now() - 52 * 3600e3).toISOString() },
+      { file: fileOf("Refactor billing webhooks for idempotency"), title: "Refactor billing webhooks for idempotency", agent: "claude", agent_name: "Claude Code", project: "api-server", cost: 41.2, tokens: 96_000_000, last: new Date(Date.now() - 3600e3).toISOString() },
+      { file: fileOf("Migrate the queue to durable storage"), title: "Migrate the queue to durable storage", agent: "claude", agent_name: "Claude Code", project: "api-server", cost: 28.7, tokens: 71_000_000, last: new Date(Date.now() - 20 * 3600e3).toISOString() },
+      { file: fileOf("Fix the flaky CI on Windows"), title: "Fix the flaky CI on Windows", agent: "codex", agent_name: "Codex", project: "web-app", cost: 9.4, tokens: 12_000_000, last: new Date(Date.now() - 52 * 3600e3).toISOString() },
     ],
     codex: { primary_pct: 34, primary_resets: new Date(Date.now() + 3 * 3600e3).toISOString(), weekly_pct: 72, weekly_resets: new Date(Date.now() + 2 * 86400e3).toISOString() },
   };
@@ -46,9 +50,9 @@ export function speedSample(days: number): SpeedData {
     ],
     kpis: [kpi("first_edit", "First edit", 200, 299, -33, true, s(1)), kpi("turn", "Turn time", 49, 73, -33, true, s(2)), kpi("session", "Session", 760, 1340, -43, true, s(3)), kpi("speed", "Output speed", 126, 160, -21, false), kpi("prompts", "Prompts a day", 146, 257, -43, false, s(4))],
     slowest: [
-      { text: "Refactor billing webhooks for idempotency", project: "api-server", turns: 90, seconds: 3000, at: new Date().toISOString() },
-      { text: "Migrate the queue to durable storage", project: "api-server", turns: 121, seconds: 2900, at: new Date().toISOString() },
-      { text: "Index orders by customer and status", project: "web-app", turns: 64, seconds: 1700, at: new Date().toISOString() },
+      { file: fileOf("Refactor billing webhooks for idempotency"), text: "Refactor billing webhooks for idempotency", project: "api-server", turns: 90, seconds: 3000, at: new Date().toISOString() },
+      { file: fileOf("Migrate the queue to durable storage"), text: "Migrate the queue to durable storage", project: "api-server", turns: 121, seconds: 2900, at: new Date().toISOString() },
+      { file: fileOf("Index orders by customer and status"), text: "Index orders by customer and status", project: "web-app", turns: 64, seconds: 1700, at: new Date().toISOString() },
     ],
     histogram: [{ label: "under 30 s", lo: 0, count: 382 }, { label: "30 s to 1 min", lo: 30, count: 152 }, { label: "1 to 2 min", lo: 60, count: 125 }, { label: "2 to 5 min", lo: 120, count: 161 }, { label: "5 to 10 min", lo: 300, count: 92 }, { label: "10 to 20 min", lo: 600, count: 45 }, { label: "over 20 min", lo: 1200, count: 28 }],
     turn_p50: 49, turn_p95: 835, turns: 985, wait_seconds: 57_000, dates: lastDays(days),
@@ -61,7 +65,7 @@ export function reliabilitySample(days: number): ReliabilityData {
     kpis: [kpi("failed", "Failed tool calls", 0.02, 0.03, -33, true, null, "1,061 of 54,246"), kpi("loops", "Loops caught", 9, 12, -25, true, null, "same failure repeated"), kpi("denied", "Declined by you", 45, 38, 18, false, null, "commands and edits"),
       kpi("hooks", "Hook failures", 0, 2, null, null, null, "of 5,271 runs"), kpi("api", "API errors", 134, 80, 68, false, null, "including retries"), kpi("commands", "Commands that failed", 21, 19, 11, false, null, "different commands")],
     per_day: lastDays(days).map((_, i) => [Math.round(r(i, 1) * 12), Math.round(r(i, 2) * 8), Math.round(r(i, 3) * 6), Math.round(r(i, 4) * 3)]), totals: [96, 66, 45, 134],
-    loops: [{ what: "Re-ran the same failing command 7 times", detail: "cargo test billing::retry_exhausts_after_five", count: 7, session: "Add retry with backoff to the billing webhook handler" }, { what: "Edited the same file 6 times in a row", detail: "src/billing/retry.rs", count: 6, session: "Refactor billing webhooks" }],
+    loops: [{ file: fileOf("Add retry"), what: "Re-ran the same failing command 7 times", detail: "cargo test billing::retry_exhausts_after_five", count: 7, session: "Add retry with backoff to the billing webhook handler" }, { file: fileOf("Refactor billing"), what: "Edited the same file 6 times in a row", detail: "src/billing/retry.rs", count: 6, session: "Refactor billing webhooks" }],
     commands: [{ command: "sleep", runs: 264, fail_pct: 52 }, { command: "cargo test", runs: 120, fail_pct: 18 }, { command: "npm run build", runs: 44, fail_pct: 9 }],
   };
 }
@@ -73,7 +77,7 @@ export function contextSample(days: number): ContextData {
     kpis: [kpi("peak", "Typical peak context", 188_000, 150_000, 25, false, null, "tokens in one request"), kpi("big", "Sessions over 150K", 28, 21, 33, false, null, "of the sessions in range"), kpi("compactions", "Compactions", 6, 4, 50, false, null, "old turns summarized")],
     cache_hit_pct: 97, cache_saved: 13270, big_context: 28,
     peak_histogram: [{ label: "under 25K", lo: 0, count: 2 }, { label: "25K to 50K", lo: 25000, count: 3 }, { label: "50K to 100K", lo: 50000, count: 5 }, { label: "100K to 150K", lo: 100000, count: 6 }, { label: "150K to 200K", lo: 150000, count: 12 }, { label: "over 200K", lo: 200000, count: 16 }],
-    curves: [{ title: "Refactor billing webhooks", project: "api-server", values: curve(1, 0.9), peak: 366_000 }, { title: "Migrate the queue", project: "api-server", values: curve(2, 0.7), peak: 280_000 }, { title: "Fix pagination", project: "web-app", values: curve(3, 0.45), peak: 170_000 }],
+    curves: [{ file: fileOf("Refactor billing webhooks"), title: "Refactor billing webhooks", project: "api-server", values: curve(1, 0.9), peak: 366_000 }, { file: fileOf("Migrate the queue"), title: "Migrate the queue", project: "api-server", values: curve(2, 0.7), peak: 280_000 }, { file: fileOf("Fix pagination"), title: "Fix pagination", project: "web-app", values: curve(3, 0.45), peak: 170_000 }],
     cache: [{ agent: "claude", name: "Claude Code", hit_pct: 98, saved: 10187, prompt_tokens: 2_777_000_000 }, { agent: "opencode", name: "OpenCode", hit_pct: 97, saved: 3022, prompt_tokens: 965_000_000 }, { agent: "codex", name: "Codex", hit_pct: 71, saved: 61, prompt_tokens: 44_000_000 }],
     habits: [{ id: "idle", title: "Replying after more than 5 minutes", why: "The prompt cache has usually expired, so the next turn pays full price.", count: 1357 }, { id: "switch", title: "Switching model inside a session", why: "A different model starts with an empty cache.", count: 14 }, { id: "compact", title: "Running until the context is compacted", why: "The session got long enough that old turns had to be summarized.", count: 6 }],
   };

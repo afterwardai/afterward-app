@@ -44,7 +44,6 @@
 .tr-legend span { display: inline-flex; align-items: center; gap: 4px; }
 .tr-legend i, .tr-tip i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
 .ag0 { background: var(--ag0); } .ag1 { background: var(--ag1); } .ag2 { background: var(--ag2); }
-.tr-ag { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
 .tr-chart { position: relative; }
 .tr-bars { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 84px; padding-left: 0; }
 .tr-bars.slim { height: 56px; }
@@ -60,13 +59,13 @@
 .tr-tip span { display: flex; align-items: center; gap: 6px; } .tr-tip em { margin-left: auto; font-style: normal; font-variant-numeric: tabular-nums; }
 
 /* Session table */
-.tr-sessions td, .tr-prompts td, .tr-logs td { max-width: 0; }
-.tr-sessions td:nth-child(2), .tr-prompts td:first-child, .tr-logs td:nth-child(3) { max-width: 520px; }
+/* One flexible column per table takes the room left over and truncates; every other column is as wide as its content. */
+.tr-sessions th:nth-child(2), .tr-prompts th:first-child, .tr-logs th:nth-child(3) { width: 100%; }
+.tr-sessions td, .tr-prompts td, .tr-logs td { white-space: nowrap; }
+.tr-sessions td:nth-child(2), .tr-prompts td:first-child, .tr-logs td:nth-child(3) { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tr-sessions td b, .tr-sessions td small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .tr-sessions td small, .tr-prompts td small { font-weight: 400; }
 .tr-prompts td small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tr-sessions td:not(:nth-child(2)), .tr-prompts td:not(:first-child) { white-space: nowrap; max-width: none; }
-.tr-logs td:not(:nth-child(3)) { white-space: nowrap; max-width: none; } .tr-logs td:nth-child(3) { width: 100%; max-width: 0; }
 .tr-day th { background: var(--sec); color: var(--muted); font-weight: 500; padding: 6px 16px; position: sticky; top: 0; z-index: 1; }
 .tr-sessions tr[data-row]:focus-visible, .tr-prompts tr:focus-visible, .tr-logs tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .tr-title2 { display: flex; align-items: center; gap: 6px; min-width: 0; } .tr-title2 b { flex: 0 1 auto; min-width: 0; }

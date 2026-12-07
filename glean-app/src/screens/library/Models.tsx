@@ -4,6 +4,7 @@ import { call } from "../../api";
 import { bytes } from "../../format";
 import { ActionUI, Check, Meter, plural, sampleOutcome, SearchBox, since, tilde, useAction, useSet } from "./shared";
 import type { Drive, Model, ModelsScan, MovePlan } from "./types";
+import { Go as Link, href, useParam } from "../../links";
 
 type View = "all" | "dups" | "move" | string;
 const SHADE = [0.85, 0.65, 0.5, 0.38, 0.28, 0.2, 0.14, 0.1];
@@ -36,7 +37,7 @@ export function Models() {
   const [folders, setFolders] = useState<string[]>(loadFolders);
   const state = useLoad(() => call<ModelsScan>("library", "models_scan", { extra: folders }, sample), [folders.join("|")]);
   return <Page title="Models" subtitle="Local AI models and caches: what each costs, what is duplicated, what to move off this disk" state={state}
-    actions={<><Btn onClick={() => state.data && exportMd(state.data)} disabled={!state.data}>Export list</Btn><Btn icon="scan" onClick={state.reload} busy={state.loading}>{state.loading ? "Scanning…" : "Scan again"}</Btn></>}>
+    actions={<><Btn icon="export" onClick={() => state.data && exportMd(state.data)} disabled={!state.data}>Export list</Btn><Btn icon="scan" onClick={state.reload} busy={state.loading}>{state.loading ? "Scanning…" : "Scan again"}</Btn></>}>
     {(d) => <Body d={d} reload={state.reload} folders={folders} setFolders={(f) => { localStorage.setItem(FOLDERS_KEY, JSON.stringify(f)); setFolders(f); }} />}</Page>;
 }
 
@@ -49,19 +50,19 @@ function exportMd(d: ModelsScan) {
 function Body({ d, reload, folders, setFolders }: { d: ModelsScan; reload: () => void; folders: string[]; setFolders: (f: string[]) => void }) {
   const [view, setView] = useState<View>("all");
   const [q, setQ] = useState("");
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useParam("model");
   const [newFolder, setNewFolder] = useState("");
   const checked = useSet();
   const act = useAction("models_remove", () => sampleOutcome([{ name: "qwen2.5-coder:32b", path: "/Users/me/ollama/qwen2.5-coder:32b", kind: "Ollama model", bytes: 19.9e9, command: "ollama rm qwen2.5-coder:32b" }]), () => { checked.replace([]); setOpen(null); reload(); });
   const rows = useMemo(() => d.items.filter((m) => (view === "all" || (view === "dups" ? m.duplicate : view === "move" ? !!m.advice : m.source === view)) && (!q || (m.name + m.path).toLowerCase().includes(q.toLowerCase()))), [d.items, view, q]);
-  const cur = d.items.find((m) => m.id === open) ?? null;
+  const cur = d.items.find((m) => m.id === open || m.name === open) ?? null;
   const picked = d.items.filter((m) => checked.has(m.id));
   const suggested = d.items.filter((m) => m.advice);
   const withModels = d.sources.filter((s) => s.count > 0);
 
   const cols: Col<Model>[] = [
     { id: "pick", label: "", width: "32px", render: (m) => <Check on={checked.has(m.id)} onChange={() => checked.toggle(m.id)} label={`Select ${m.name}`} /> },
-    { id: "name", label: "Model", sort: (a, b) => a.name.localeCompare(b.name), render: (m) => <span className="lib-name"><b>{m.name}</b><small className="mono">{m.shown_path}</small>
+    { id: "name", label: "Model", sort: (a, b) => a.name.localeCompare(b.name), render: (m) => <span className="lib-name"><b><Link to={href("cleanup", "models", { model: m.id })}>{m.name}</Link></b><small className="mono">{m.shown_path}</small>
       <span className="lib-tags">{m.big && <Tag tone="red">10 GB+</Tag>}{m.duplicate && <Tag tone="amber">Duplicate</Tag>}{m.format === "MLX" && <Tag>MLX</Tag>}{m.advice && <Tag tone="blue">Move off disk</Tag>}{m.linked_to && <Tag tone="blue">On drive</Tag>}</span></span> },
     { id: "src", label: "Source", render: (m) => <span className="dim">{m.source_label}</span> },
     { id: "size", label: "Size", align: "right", sort: (a, b) => a.bytes - b.bytes, render: (m) => <span className="num">{bytes(m.bytes)}</span> },
@@ -87,17 +88,18 @@ function Body({ d, reload, folders, setFolders }: { d: ModelsScan; reload: () =>
         {views.map((v) => <button key={v.id} className={view === v.id ? "on" : ""} aria-current={view === v.id ? "true" : undefined} onClick={() => setView(v.id)}><span>{v.label}</span><span className="dim num">{v.v}</span></button>)}
         <div className="lib-rail-h">Your folders</div>
         {folders.map((f) => <div key={f} className="lib-folder"><span className="mono" title={f}>{tilde(f)}</span><button aria-label={`Stop scanning ${f}`} onClick={() => setFolders(folders.filter((x) => x !== f))}>×</button></div>)}
-        <form onSubmit={(e) => { e.preventDefault(); addFolder(); }} className="lib-add"><input className="search" placeholder="/path/to/models" aria-label="Folder to scan for models" value={newFolder} onChange={(e) => setNewFolder(e.target.value)} /><Btn onClick={addFolder} disabled={!newFolder.trim()}>Add</Btn></form>
+        <form onSubmit={(e) => { e.preventDefault(); addFolder(); }} className="lib-add"><input className="search" placeholder="/path/to/models" aria-label="Folder to scan for models" value={newFolder} onChange={(e) => setNewFolder(e.target.value)} /><Btn icon="plus" onClick={addFolder} disabled={!newFolder.trim()}>Add</Btn></form>
       </nav>
       <div className="lib-main">
         <div className="lib-bar"><SearchBox value={q} onChange={setQ} label="Search names and paths" /><span className="dim">{!d.ollama.installed && "Ollama is not installed here. "}Checked: Ollama, LM Studio, Hugging Face (including MLX), llama.cpp, ComfyUI, Whisper, Jan and GPT4All.</span></div>
         <Card>{d.items.length === 0 ? <p className="empty">No local models found. Add a folder if yours live somewhere else.</p> : rows.length === 0 ? <p className="empty">Nothing matches. Try another source or clear the search.</p>
-          : <Table cols={cols} rows={rows} rowKey={(m) => m.id} onRow={(m) => setOpen(m.id)} selected={open} />}</Card>
+          : <Table cols={cols} rows={rows} rowKey={(m) => m.id} onRow={(m) => setOpen(m.id)} selected={cur?.id ?? null} />}</Card>
         <div className="lib-sel"><span className="dim">{picked.length ? `${plural(picked.length, "model")} selected · ${bytes(picked.reduce((a, m) => a + m.local_bytes, 0))}` : `${plural(rows.length, "item")} · ${bytes(rows.reduce((a, m) => a + m.local_bytes, 0))}`}</span>
-          <Btn primary disabled={!picked.length || act.busy} onClick={() => act.review({ ids: picked.map((m) => m.id), extra: folders })}>Review removal of {picked.length}</Btn></div>
+          <Btn icon="trash" primary disabled={!picked.length || act.busy} onClick={() => act.review({ ids: picked.map((m) => m.id), extra: folders })}>Review removal of {picked.length}</Btn></div>
       </div>
     </div>
-    <Drawer open={!!cur} onClose={() => setOpen(null)} title={cur?.name}>{cur && <Inspector m={cur} all={d.items} drives={d.drives} folders={folders} act={act} reload={reload} />}</Drawer>
+    <Drawer open={!!open && !cur} onClose={() => setOpen(null)} title="Not found"><p className="dim">This model is not on this Mac now.</p></Drawer>
+    <Drawer open={!!cur} onClose={() => setOpen(null)} title={cur?.name}>{cur && <Inspector key={cur.id} m={cur} all={d.items} drives={d.drives} folders={folders} act={act} reload={reload} />}</Drawer>
     <ActionUI a={act} title={(o) => `Remove ${plural(o.items.length, "model")}?`} confirm={(o) => `Remove ${bytes(o.bytes)}`}
       extra={act.plan?.out.items.some((i) => i.command) ? <p className="lib-note">Ollama models are removed with <code>ollama rm</code>, which keeps layers other models share. They cannot be put back from the Trash; pull them again instead.</p> : null} />
   </>;
@@ -131,16 +133,16 @@ function Inspector({ m, all, drives, folders, act, reload }: { m: Model; all: Mo
     <div className="lib-tags">{m.big && <Tag tone="red">10 GB+</Tag>}{m.duplicate && <Tag tone="amber">Duplicate</Tag>}{m.linked_to ? <Tag tone="blue">On drive</Tag> : <Tag tone="green">On this disk</Tag>}<Tag>{m.source_label}</Tag><Tag>{m.format}</Tag></div>
     <dl className="kv"><dt>Size</dt><dd>{bytes(m.bytes)}</dd><dt>Where</dt><dd className="mono">{m.shown_path}</dd><dt>Last used</dt><dd>{since(m.last_used, "Unknown")}</dd><dt>Last changed</dt><dd>{since(m.modified, "Unknown")}</dd>{m.linked_to && <><dt>Stored on</dt><dd className="mono">{m.linked_to}</dd></>}</dl>
     {m.advice && <p className="lib-note"><b>Suggestion.</b> {m.advice}</p>}
-    {twins.length > 0 && <><b>Same content as</b><ul className="lib-list">{twins.map((t) => <li key={t.id}><span className="grow"><b>{t.name}</b><small className="mono dim">{t.shown_path}</small></span><Tag>{t.source_label}</Tag><span className="num">{bytes(t.bytes)}</span></li>)}</ul></>}
+    {twins.length > 0 && <><b>Same content as</b><ul className="lib-list">{twins.map((t) => <li key={t.id}><span className="grow"><b><Link to={href("cleanup", "models", { model: t.id })}>{t.name}</Link></b><small className="mono dim">{t.shown_path}</small></span><Tag>{t.source_label}</Tag><span className="num">{bytes(t.bytes)}</span></li>)}</ul></>}
     <p className="lib-note">{note(m)}</p>
-    {!m.linked_to && <div className="lib-stack"><Btn primary disabled={act.busy} onClick={() => act.review({ ids: [m.id], extra: folders })}>{m.ollama_tag ? `Review ollama rm · ${bytes(m.bytes)}` : `Review move to Trash · ${bytes(m.bytes)}`}</Btn></div>}
+    {!m.linked_to && <div className="lib-stack"><Btn icon="trash" primary disabled={act.busy} onClick={() => act.review({ ids: [m.id], extra: folders })}>{m.ollama_tag ? `Review ollama rm · ${bytes(m.bytes)}` : `Review move to Trash · ${bytes(m.bytes)}`}</Btn></div>}
     {m.can_move && <div className="lib-move"><b>Move to a drive</b><p className="dim">Copies the model, checks the copy, moves the original to the Trash and leaves a link, so every tool still finds it.</p>
       {drives.length > 0 && <select className="search" aria-label="Drive" value={drives.some((x) => x.path === dest) ? dest : ""} onChange={(e) => { setDest(e.target.value); setPlan(null); }}><option value="" disabled>Pick a drive</option>{drives.map((x) => <option key={x.path} value={x.path}>{x.name} · {bytes(x.free)} free</option>)}</select>}
       <input className="search" placeholder="/Volumes/Archive/models" aria-label="Folder to move the model into" value={dest} onChange={(e) => { setDest(e.target.value); setPlan(null); }} />
-      <Btn disabled={!dest || busy} onClick={preview}>Check the move</Btn>
+      <Btn icon="scan" disabled={!dest || busy} onClick={preview}>Check the move</Btn>
       {plan && <div className="lib-plan"><p><b>{plan.p.ok ? `Ready: ${bytes(plan.p.bytes)} to ${tilde(plan.p.to)}` : "Cannot move yet"}</b>{plan.p.dest_free != null && <span className="dim"> · {bytes(plan.p.dest_free)} free there</span>}</p>
         {plan.p.problems.map((p) => <p key={p} className="lib-warn">{p}</p>)}{plan.sample && <p className="lib-note">Sample data: confirming moves nothing.</p>}
-        <Btn primary disabled={!plan.p.ok || busy} onClick={go}>Copy, then move the original to the Trash</Btn></div>}
+        <Btn icon="trash" primary disabled={!plan.p.ok || busy} onClick={go}>Copy, then move the original to the Trash</Btn></div>}
       {msg && <p className="lib-note" role="status">{msg}</p>}</div>}
   </>;
 }

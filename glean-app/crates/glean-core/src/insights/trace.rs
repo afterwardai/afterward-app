@@ -307,13 +307,13 @@ pub fn load(home: &Path) -> Vec<TraceSummary> {
 pub struct DayAgg { pub turn: Vec<f64>, pub first_edit: Vec<f64>, pub session: Vec<f64>, pub prompts: usize }
 
 #[derive(Debug, Clone)]
-pub struct Slow { pub prompt: TracePrompt, pub project: String, pub session_id: String }
+pub struct Slow { pub prompt: TracePrompt, pub project: String, pub session_id: String, pub file: String }
 
 #[derive(Debug, Default, Clone)]
 pub struct TraceAgg {
     pub sessions: usize, pub prompts: usize, pub tool_calls: usize, pub tool_errors: usize, pub denials: usize, pub edits: usize,
     pub hook_runs: usize, pub hook_errors: usize, pub api_errors: usize,
-    pub loops: Vec<(TraceLoop, String)>,
+    pub loops: Vec<(TraceLoop, String, String)>,
     pub compactions: usize, pub idle_breaks: usize, pub model_switches: usize, pub big_context: usize,
     pub cmd_runs: HashMap<String, usize>, pub cmd_fails: HashMap<String, usize>, pub mcp: HashMap<String, usize>, pub skills: HashMap<String, usize>,
     pub hooks: HashMap<String, usize>, pub hook_fails: HashMap<String, usize>, pub files: HashMap<String, usize>,
@@ -341,7 +341,7 @@ impl TraceAgg {
             a.hook_runs += t.hook_runs; a.hook_errors += t.hook_errors; a.api_errors += t.api_errors;
             a.compactions += t.compactions; a.idle_breaks += t.idle_breaks; a.model_switches += t.model_switches;
             if t.peak_context > 150_000 { a.big_context += 1; }
-            for l in &t.loops { a.loops.push((l.clone(), t.title())); }
+            for l in &t.loops { a.loops.push((l.clone(), t.title(), t.file.clone())); }
             let proj = t.project();
             for (k, v) in &t.cmd_runs { *a.cmd_runs.entry(k.clone()).or_default() += v; }
             for (k, v) in &t.cmd_fails { *a.cmd_fails.entry(k.clone()).or_default() += v; }
@@ -368,7 +368,7 @@ impl TraceAgg {
         }
         a.loops.sort_by(|x, y| y.0.count.cmp(&x.0.count));
         slow.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal));
-        a.slowest = slow.into_iter().take(6).map(|(_, ti, pi)| Slow { prompt: traces[ti].prompts[pi].clone(), project: traces[ti].project(), session_id: traces[ti].session_id.clone() }).collect();
+        a.slowest = slow.into_iter().take(6).map(|(_, ti, pi)| Slow { prompt: traces[ti].prompts[pi].clone(), project: traces[ti].project(), session_id: traces[ti].session_id.clone(), file: traces[ti].file.clone() }).collect();
         a
     }
 }

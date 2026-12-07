@@ -5,12 +5,12 @@ import { dateTimeSec, int } from "./fmt";
 import { tr } from "./api";
 import { sampleLogs } from "./sample";
 import { SearchBox, useDebounced } from "./parts";
-import { focusSession } from "./History";
+import { navigate, ProjectLink, SessionLink, sessionHref } from "../../links";
 import type { Logs } from "./types";
 
 const LEVELS = [{ id: "all", label: "All" }, { id: "warn", label: "Warnings" }, { id: "error", label: "Errors" }];
 
-export function LogsPage({ go }: { go: (area: string, page?: string) => void }) {
+export function LogsPage() {
   const [level, setLevel] = useState("all");
   const [query, setQuery] = useState("");
   const q = useDebounced(query, 300);
@@ -39,12 +39,11 @@ export function LogsPage({ go }: { go: (area: string, page?: string) => void }) 
                 <div className="tbl-wrap"><table className="tbl tr-logs">
                   <thead><tr><th style={{ width: 150 }}>Time</th><th style={{ width: 90 }}>Level</th><th>Message</th><th style={{ width: 160 }}>Project</th></tr></thead>
                   <tbody>{l.lines.map((x) => (
-                    <tr key={x.id} className="click" tabIndex={0} title={x.session} onClick={() => { focusSession(x.file); go("sessions", "history") }}
-                      onKeyDown={(e) => { if (e.key === "Enter") { focusSession(x.file); go("sessions", "history") } }}>
+                    <tr key={x.id} className="click" title={x.session} onClick={() => navigate(sessionHref(x.file))}>
                       <td className="dim mono">{dateTimeSec(x.at)}</td>
                       <td><Tag tone={x.level === "error" ? "red" : x.level === "warn" ? "amber" : undefined}>{x.level === "warn" ? "Warning" : x.level === "error" ? "Error" : "Info"}</Tag></td>
-                      <td className="mono"><span className="tr-clip">{x.message}</span></td>
-                      <td className="dim">{x.project}</td>
+                      <td className="mono"><span className="tr-clip"><SessionLink file={x.file}>{x.message}</SessionLink></span></td>
+                      <td className="dim"><ProjectLink name={x.project} /></td>
                     </tr>))}</tbody>
                 </table></div>
               )}

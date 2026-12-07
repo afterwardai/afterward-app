@@ -53,7 +53,7 @@ export function Optimize() {
                 <li key={t.id}>
                   <div className="grow"><b>{t.title}</b><small className="dim">{t.detail}</small>
                     <small className="faint">{results[t.id] ?? (t.last_run ? `Last run ${ago(t.last_run)}` : t.needs_password ? "Needs your password" : "Never run")}</small></div>
-                  <Btn disabled={busy !== null} onClick={() => setPending(t)}>{busy === "m" + t.id ? "Running…" : "Run"}</Btn>
+                  <Btn icon="play" disabled={busy !== null} onClick={() => setPending(t)}>{busy === "m" + t.id ? "Running…" : "Run"}</Btn>
                 </li>))}</ul>}
               <p className="faint note">Tasks that change system files ask for your password. Each one shows what it runs first.</p>
             </Card>
