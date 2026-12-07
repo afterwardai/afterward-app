@@ -1,7 +1,9 @@
 // One session in full: the Langfuse-style trace. Highlights, span tree with timeline, messages, files, cost.
+import { Loading } from "../../brand";
 import { useMemo, useState, type KeyboardEvent } from "react";
 import { Btn, Card, CardHead, Confirm, Seg, Table, Tag, useLoad } from "../../kit";
 import { Spark } from "../../Spark";
+import { Markdown } from "../../Markdown";
 import { bytes, tokens } from "../../format";
 import { clock, copy, dateTime, duration, int, money, msDuration, pct, shortPath } from "./fmt";
 import { tr } from "./api";
@@ -21,7 +23,6 @@ export function TraceView({ row, others, onNote, onTrashed, toast }: Props) {
   const state = useLoad(() => tr<Detail>("detail", { file }, () => sampleDetail(file)), [file]);
   const [tab, setTab] = useState<Tab>("highlights");
   const [sel, setSel] = useState<string>("s");
-  const [pane, setPane] = useState<"input" | "output" | "details">("input");
   const [dialog, setDialog] = useState<null | "share" | "compare" | "trash">(null);
   const d = state.data;
   const act = (method: string, ok: string) => tr<{ path?: string }>(method, { file }, () => ({ path: "~/Downloads/sample" })).then((r) => toast(r.data.path ? `${ok} ${shortPath(r.data.path)}` : ok)).catch((e) => toast(String(e)));
@@ -29,29 +30,36 @@ export function TraceView({ row, others, onNote, onTrashed, toast }: Props) {
   return (
     <div className="tr-detail">
       <div className="tr-dhead">
-        <h2>{row.title}</h2>
+        <div className="tr-titlerow">
+          <h2 title={row.title}>{row.title}</h2>
+          <div className="tr-actions">
+            <Btn primary disabled={!row.resumable} title={row.resumable ? "Opens Terminal in this folder and resumes the session" : "The folder is gone, or this agent cannot be resumed from here"} onClick={() => tr("resume", { file }, () => ({})).then(() => toast("Opening Terminal")).catch((e) => toast(String(e)))}>Resume</Btn>
+            <Btn onClick={() => setDialog("compare")}>Compare</Btn>
+            <Btn onClick={() => setDialog("share")} disabled={row.agent !== "Claude"} title={row.agent === "Claude" ? "Save a redacted copy of the conversation" : "Sharing is built for Claude Code sessions"}>Share</Btn>
+            <details className="tr-menu" onClick={(e) => { if ((e.target as HTMLElement).tagName === "BUTTON") e.currentTarget.open = false }}>
+              <summary className="btn" aria-label="More actions">More</summary>
+              <div>
+                <button onClick={() => act("export_markdown", "Saved")} disabled={row.agent !== "Claude"}>Export Markdown</button>
+                <button onClick={() => act("reveal", "Revealed")}>Reveal log</button>
+                <button onClick={() => { copy(row.session_id); toast("Session ID copied") }}>Copy session ID</button>
+                <button className="bad" onClick={() => setDialog("trash")}>Move log to Trash…</button>
+              </div>
+            </details>
+          </div>
+        </div>
         <div className="tr-badges">
           <Tag tone={row.outcome.tone === "blue" ? "blue" : undefined}>{row.outcome.label}</Tag><Tag>{row.agent}</Tag><Tag>{row.project}</Tag>
           {row.branch && <Tag>{row.branch}</Tag>}{!row.folder_exists && <Tag tone="amber">Folder deleted</Tag>}
         </div>
-        <div className="tr-actions">
-          <Btn primary disabled={!row.resumable} title={row.resumable ? "Opens Terminal in this folder and resumes the session" : "The folder is gone, or this agent cannot be resumed from here"} onClick={() => tr("resume", { file }, () => ({})).then(() => toast("Opening Terminal")).catch((e) => toast(String(e)))}>Resume</Btn>
-          <Btn onClick={() => setDialog("compare")}>Compare</Btn>
-          <Btn onClick={() => setDialog("share")} disabled={row.agent !== "Claude"} title={row.agent === "Claude" ? "Save a redacted copy of the conversation" : "Sharing is built for Claude Code sessions"}>Share</Btn>
-          <Btn onClick={() => act("export_markdown", "Saved")} disabled={row.agent !== "Claude"}>Export Markdown</Btn>
-          <Btn onClick={() => act("reveal", "Revealed")}>Reveal log</Btn>
-          <Btn onClick={() => { copy(row.session_id); toast("Session ID copied") }}>Copy ID</Btn>
-          <Btn danger onClick={() => setDialog("trash")}>Move log to Trash…</Btn>
-        </div>
         <Annotate file={file} note={d?.note ?? row.note} d={d} row={row} onNote={onNote} />
       </div>
-      {state.error ? <Card pad>{state.error}</Card> : !d ? <p className="dim">Reading the session's log…</p> : !d.readable ? (
+      {state.error ? <Card pad>{state.error}</Card> : !d ? <Loading label="Reading the session's log…" /> : !d.readable ? (
         <Card pad><b>Steps are available for Claude Code sessions</b><p className="dim">Everything in the list comes from {row.agent}'s own history: {int(row.tokens)} tokens, {money(row.cost)} at list prices. Its steps and messages are not recorded in a form that can be read in full.</p></Card>
       ) : (
         <>
           <div className="tr-tabs"><Seg<Tab> value={tab} onChange={setTab} options={[{ id: "highlights", label: "Highlights" }, { id: "tree", label: "Span tree" }, { id: "messages", label: "Messages" }, { id: "files", label: "Files" }, { id: "cost", label: "Cost" }]} /></div>
-          {tab === "highlights" && <Highlights d={d} onPick={(id) => { setSel(id); setPane("output"); setTab("tree") }} />}
-          {tab === "tree" && <Tree d={d} sel={sel} setSel={setSel} pane={pane} setPane={setPane} />}
+          {tab === "highlights" && <Highlights d={d} onPick={(id) => { setSel(id); setTab("tree") }} />}
+          {tab === "tree" && <Tree d={d} sel={sel} setSel={setSel} />}
           {tab === "messages" && <Messages b={d.detail} />}
           {tab === "files" && <Files b={d.detail} />}
           {tab === "cost" && <CostTab d={d} />}
@@ -118,8 +126,8 @@ function Highlights({ d, onPick }: { d: Detail; onPick: (id: string) => void }) 
     <div className="tr-hl">
       <div className="tr-hl-main">
         <Card pad>
-          <span className="faint">What you asked</span><p className="tr-ask">{first?.prompt.slice(0, 500)}</p>
-          {last && <><span className="faint">The last thing the agent said</span><p>{last.reply.slice(0, 700)}</p></>}
+          <span className="tr-label">What you asked</span><p className="tr-ask">{first?.prompt.slice(0, 500)}</p>
+          {last && <><span className="tr-label">The last thing the agent said</span><div className="tr-clamp"><Markdown text={last.reply.slice(0, 1500)} /></div></>}
         </Card>
         <Card>
           <CardHead title="Where it got stuck" right={stuck.length ? `${stuck.length} failed call${stuck.length === 1 ? "" : "s"}` : undefined} />
@@ -162,17 +170,9 @@ function Highlights({ d, onPick }: { d: Detail; onPick: (id: string) => void }) 
 
 type Filter = "all" | "errors" | "denied";
 
-const kindOf = (name: string, failed: boolean): [string, string] => {
-  const n = name.toLowerCase();
-  if (failed) return ["!", "bad"];
-  if (n.includes("bash") || n.includes("shell") || n.includes("exec")) return ["sh", "k1"];
-  if (n.includes("edit") || n.includes("write") || n.includes("patch")) return ["ed", "k2"];
-  if (n.includes("read") || n.includes("grep") || n.includes("glob") || n.includes("search")) return ["rd", "k3"];
-  if (n.startsWith("mcp")) return ["mcp", "k4"];
-  return ["fn", "k5"];
-};
+const kindOf = (_name: string, failed: boolean): [string, string] => (failed ? ["!", "bad"] : ["T", "k1"]);
 
-function Tree({ d, sel, setSel, pane, setPane }: { d: Detail; sel: string; setSel: (s: string) => void; pane: "input" | "output" | "details"; setPane: (p: "input" | "output" | "details") => void }) {
+function Tree({ d, sel, setSel }: { d: Detail; sel: string; setSel: (s: string) => void }) {
   const b = d.detail;
   const [filter, setFilter] = useState<Filter>("all");
   const [tool, setTool] = useState("");
@@ -197,7 +197,7 @@ function Tree({ d, sel, setSel, pane, setPane }: { d: Detail; sel: string; setSe
     return out;
   }, [b, filter, tool, find, minMs, minCost, folded, filtering]);
 
-  const move = (by: number) => { const i = Math.max(0, rows.findIndex((r) => rid(r) === sel)); const n = rows[Math.min(Math.max(i + by, 0), rows.length - 1)]; if (n) { setSel(rid(n)); setPane("input") } };
+  const move = (by: number) => { const i = Math.max(0, rows.findIndex((r) => rid(r) === sel)); const n = rows[Math.min(Math.max(i + by, 0), rows.length - 1)]; if (n) { setSel(rid(n)) } };
   const fold = (close: boolean) => {
     const r = rows.find((x) => rid(x) === sel); if (!r || r.k === "s") return;
     const t = r.t; if (close && r.k === "p") setSel(`t${t}`);
@@ -229,14 +229,13 @@ function Tree({ d, sel, setSel, pane, setPane }: { d: Detail; sel: string; setSe
       </div>
       <div className="tr-split">
         <Card className="tr-treebox">
-          <div className="tr-th"><span>Span</span><span>Timeline, 0 to {duration(b.seconds)}</span><span className="r">Tokens</span><span className="r">Cost</span><span className="r">Time</span></div>
           <div className="tr-rows" role="tree" aria-label="Span tree" tabIndex={0} onKeyDown={onKey}>
             {rows.map((r) => {
               const id = rid(r);
-              if (r.k === "s") return <TreeLine key={id} id={id} sel={sel} onSel={setSel} title={`Session ${d.project}`} bold chip={["ss", "k0"]} indent={0} start={0} width={1} tokensText={tokens(outTok)} cost={money(b.cost)} time={duration(b.seconds)} />;
+              if (r.k === "s") return <TreeLine key={id} id={id} sel={sel} onSel={setSel} title={`Session ${d.project}`} bold chip={["A", "k0"]} indent={0} start={0} width={1} tokensText={tokens(outTok)} cost={money(b.cost)} time={duration(b.seconds)} />;
               if (r.k === "t") {
                 const t = b.turns[r.t], f = folded.has(r.t);
-                return <TreeLine key={id} id={id} sel={sel} onSel={setSel} indent={1} bold chip={["tn", "k0"]} title={`Turn ${r.t + 1}: ${t.prompt.replace(/\n/g, " ")}`} start={t.offset / total} width={t.seconds / total}
+                return <TreeLine key={id} id={id} sel={sel} onSel={setSel} indent={1} bold chip={["G", "k5"]} title={`Turn ${r.t + 1}: ${t.prompt.replace(/\n/g, " ")}`} start={t.offset / total} width={t.seconds / total}
                   tokensText={tokens(t.out_tokens)} cost={money(t.cost)} time={duration(t.seconds)} fold={{ closed: f, toggle: () => setFolded((x) => { const n = new Set(x); f ? n.delete(r.t) : n.add(r.t); return n }) }} />;
               }
               const s = b.turns[r.t].spans[r.i];
@@ -245,7 +244,7 @@ function Tree({ d, sel, setSel, pane, setPane }: { d: Detail; sel: string; setSe
             {rows.length === 1 && <p className="empty">No step matches. Clear the filters to see them all.</p>}
           </div>
         </Card>
-        <Inspector d={d} sel={sel} pane={pane} setPane={setPane} />
+        <Inspector d={d} sel={sel} />
       </div>
     </div>
   );
@@ -257,21 +256,21 @@ function TreeLine({ id, sel, onSel, title, bold, chip, indent, start, width, tok
 }) {
   const left = Math.min(Math.max(start, 0), 1) * 100, w = Math.max(0.8, Math.min(width, 1) * 100);
   return (
-    <div role="treeitem" aria-selected={sel === id} aria-level={indent + 1} className={"tr-line" + (sel === id ? " on" : "")} onClick={() => onSel(id)}>
-      <span className="tr-name" style={{ paddingLeft: indent * 18 }}>
-        {fold ? <button className="tr-fold" aria-label={fold.closed ? "Unfold turn" : "Fold turn"} onClick={(e) => { e.stopPropagation(); fold.toggle() }}>{fold.closed ? "▸" : "▾"}</button> : <span className="tr-fold" />}
-        <i className={"tr-ic " + chip[1]}>{chip[0]}</i>
+    <div role="treeitem" aria-selected={sel === id} aria-level={indent + 1} className={"tr-line l" + indent + (sel === id ? " on" : "")} onClick={() => onSel(id)}>
+      <i className={"tr-ic " + chip[1]}>{chip[0]}</i>
+      <span className="tr-body">
         <span className={"tr-title" + (bold ? " b" : "") + (failed ? " bad" : "")} title={title}>{title}</span>
+        <span className="tr-meta"><span className={failed ? "bad" : slow ? "warn" : ""}>{time}{failed ? " · failed" : ""}</span>{tokensText && <span>{tokensText} out</span>}{cost && <span>{cost}</span>}</span>
+        {indent < 2 && <span className="tr-track" aria-hidden="true"><i style={{ left: `${Math.min(left, 100 - w)}%`, width: `${w}%` }} /></span>}
       </span>
-      <span className="tr-track"><i className={chip[1] === "bad" ? "bad" : ""} style={{ left: `${Math.min(left, 100 - w)}%`, width: `${w}%` }} /></span>
-      <span className="r mono">{tokensText}</span><span className="r mono">{cost}</span><span className={"r mono" + (slow ? " warn" : "")}>{time}</span>
+      {fold && <button className="tr-fold" aria-label={fold.closed ? "Unfold turn" : "Fold turn"} onClick={(e) => { e.stopPropagation(); fold.toggle() }}>{fold.closed ? "▸" : "▾"}</button>}
     </div>
   );
 }
 
 // MARK: inspector for the picked row
 
-function Inspector({ d, sel, pane, setPane }: { d: Detail; sel: string; pane: "input" | "output" | "details"; setPane: (p: "input" | "output" | "details") => void }) {
+function Inspector({ d, sel }: { d: Detail; sel: string }) {
   const b = d.detail;
   const [chat, setChat] = useState(true);
   const m = /^t(\d+)s(\d+)$/.exec(sel), tm = /^t(\d+)$/.exec(sel);
@@ -281,15 +280,18 @@ function Inspector({ d, sel, pane, setPane }: { d: Detail; sel: string; pane: "i
     return (
       <Card pad className="tr-insp">
         <div className="tr-ihead"><i className={"tr-ic big " + kindOf(s.name, s.failed)[1]}>{kindOf(s.name, s.failed)[0]}</i><div><b>{s.name.replace("mcp__", "")}{s.name.toLowerCase() === "bash" ? `: ${s.title}` : ""}</b><small className="faint">Turn {t + 1} of {b.turns.length} · {clock(s.at)}</small></div></div>
-        <div className="tr-two"><div className="tr-stat"><span className="faint">Result</span><b className={s.failed ? "bad" : ""}>{s.denied ? "Declined" : s.failed ? "Failed" : "OK"}</b></div><div className="tr-stat"><span className="faint">Duration</span><b className={s.ms >= 30_000 ? "warn" : ""}>{msDuration(s.ms)}</b></div></div>
-        <div className="tr-toggles">
-          <Seg<"chat" | "json"> value={chat ? "chat" : "json"} onChange={(v) => setChat(v === "chat")} options={[{ id: "chat", label: "Chat" }, { id: "json", label: "JSON" }]} />
-          {chat && <Seg value={pane} onChange={setPane} options={[{ id: "input", label: "Input" }, { id: "output", label: "Output" }, { id: "details", label: "Details" }]} />}
+        <div className="tr-attrs">
+          <Attr k="Result" v={s.denied ? "Declined" : s.failed ? "Failed" : "OK"} tone={s.failed ? "bad" : undefined} />
+          <Attr k="Duration" v={msDuration(s.ms)} tone={s.ms >= 30_000 ? "warn" : undefined} />
+          <Attr k="Started" v={clock(s.at)} /><Attr k="Turn" v={`${t + 1} of ${b.turns.length}`} />
         </div>
-        {!chat ? <div className="tr-json"><JsonTree value={json} /></div>
-          : pane === "details" ? <div><KV k="Tool" v={s.name.replace("mcp__", "")} /><KV k="Started" v={clock(s.at)} /><KV k="Turn" v={`${t + 1} of ${b.turns.length}`} /><KV k="Input size" v={`${int(s.input.length)} characters`} /><KV k="Output size" v={`${int(s.output.length)} characters`} /></div>
-          : <><Code text={pretty(pane === "input" ? s.input : s.output)} bad={pane === "output" && s.failed} tall />{pane === "output" && s.output.startsWith("…") && <small className="faint">Showing the end of the output.</small>}</>}
-        <div className="acts"><Btn onClick={() => copy(!chat ? JSON.stringify(json, null, 2) : pane === "output" ? s.output : s.input)}>{!chat ? "Copy JSON" : pane === "output" ? "Copy output" : "Copy input"}</Btn>{chat && <Btn onClick={() => copy(JSON.stringify(json, null, 2))}>Copy as JSON</Btn>}</div>
+        <Seg<"chat" | "json"> value={chat ? "chat" : "json"} onChange={(v) => setChat(v === "chat")} options={[{ id: "chat", label: "Formatted" }, { id: "json", label: "JSON" }]} />
+        {!chat ? <div className="tr-json"><JsonTree value={json} /></div> : <>
+          <span className="tr-label">Input</span><Code text={pretty(s.input)} />
+          <span className="tr-label">Output</span><Code text={pretty(s.output)} bad={s.failed} tall />
+          {s.output.startsWith("…") && <small className="faint">Showing the end of the output.</small>}
+        </>}
+        <div className="acts"><Btn onClick={() => copy(s.input)}>Copy input</Btn><Btn onClick={() => copy(s.output)}>Copy output</Btn><Btn onClick={() => copy(JSON.stringify(json, null, 2))}>Copy JSON</Btn></div>
       </Card>
     );
   }
@@ -297,15 +299,14 @@ function Inspector({ d, sel, pane, setPane }: { d: Detail; sel: string; pane: "i
     const t = +tm[1], turn = b.turns[t];
     return (
       <Card pad className="tr-insp">
-        <div className="tr-ihead"><i className="tr-ic big k0">tn</i><div><b>Turn {t + 1} of {b.turns.length}</b><small className="faint">{turn.replies} model calls · {turn.spans.length} tool calls</small></div></div>
-        <div className="tr-grid4">
-          <div className="tr-stat"><span className="faint">Time</span><b>{duration(turn.seconds)}</b></div><div className="tr-stat"><span className="faint">Cost</span><b>{money(turn.cost)}</b></div>
-          <div className="tr-stat"><span className="faint">Tokens out</span><b>{tokens(turn.out_tokens)}</b></div><div className="tr-stat"><span className="faint">Tokens read</span><b>{tokens(turn.in_tokens)}</b></div>
-          <div className="tr-stat"><span className="faint">Largest request</span><b>{tokens(turn.peak_context)}</b></div><div className="tr-stat"><span className="faint">Memory peak</span><b>{turn.rss_peak ? bytes(turn.rss_peak) : "–"}</b></div>
+        <div className="tr-ihead"><i className="tr-ic big k5">G</i><div><b>Turn {t + 1} of {b.turns.length}</b><small className="faint">{turn.replies} model calls · {turn.spans.length} tool calls</small></div></div>
+        <div className="tr-attrs">
+          <Attr k="Time" v={duration(turn.seconds)} /><Attr k="Cost" v={money(turn.cost)} /><Attr k="Tokens out" v={tokens(turn.out_tokens)} /><Attr k="Tokens read" v={tokens(turn.in_tokens)} />
+          <Attr k="Largest request" v={tokens(turn.peak_context)} /><Attr k="Memory peak" v={turn.rss_peak ? bytes(turn.rss_peak) : "–"} />
         </div>
         {turn.spans.some((s) => s.failed) && <Tag tone="red">{turn.spans.filter((s) => s.failed).length} failed</Tag>}
         <Seg<"chat" | "json"> value={chat ? "chat" : "json"} onChange={(v) => setChat(v === "chat")} options={[{ id: "chat", label: "Chat" }, { id: "json", label: "JSON" }]} />
-        {chat ? <><span className="faint">You asked</span><Code text={turn.prompt} /><span className="faint">The agent's last reply</span><Code text={turn.reply} /></>
+        {chat ? <><span className="tr-label">You asked</span><Code text={turn.prompt} /><span className="tr-label">The agent's last reply</span><div className="tr-reply"><Markdown text={turn.reply} /></div></>
           : <div className="tr-json"><JsonTree value={turnJson(turn, t)} /></div>}
         {turn.rss_peak === null && <small className="faint">Memory is recorded while the Live page is open, so earlier prompts have none.</small>}
       </Card>
@@ -313,17 +314,17 @@ function Inspector({ d, sel, pane, setPane }: { d: Detail; sel: string; pane: "i
   }
   return (
     <Card pad className="tr-insp">
-      <div className="tr-ihead"><i className="tr-ic big k0">ss</i><div><b>{d.title}</b><small className="faint">{d.first ? dateTime(d.first) : ""}</small></div></div>
-      <div className="tr-grid4">
-        <div className="tr-stat"><span className="faint">Working time</span><b>{duration(b.seconds)}</b></div><div className="tr-stat"><span className="faint">Cost</span><b>{money(b.cost)}</b></div>
-        <div className="tr-stat"><span className="faint">Turns</span><b>{b.turns.length}</b></div><div className="tr-stat"><span className="faint">Model calls</span><b>{b.model_calls}</b></div>
-        <div className="tr-stat"><span className="faint">Tool calls</span><b>{b.tool_calls}</b></div><div className="tr-stat"><span className="faint">Failed</span><b className={b.failed ? "bad" : ""}>{b.failed}</b></div>
+      <div className="tr-ihead"><i className="tr-ic big k0">A</i><div><b>{d.title}</b><small className="faint">{d.first ? dateTime(d.first) : ""}</small></div></div>
+      <div className="tr-attrs">
+        <Attr k="Working time" v={duration(b.seconds)} /><Attr k="Cost" v={money(b.cost)} /><Attr k="Turns" v={int(b.turns.length)} />
+        <Attr k="Model calls" v={int(b.model_calls)} /><Attr k="Tool calls" v={int(b.tool_calls)} /><Attr k="Failed" v={int(b.failed)} tone={b.failed ? "bad" : undefined} />
       </div>
       <p className="dim">Pick a turn or a tool call to see what went in and what came back. The timeline counts working time only; time you were away is left out.</p>
     </Card>
   );
 }
 
+const Attr = ({ k, v, tone }: { k: string; v: string; tone?: "bad" | "warn" }) => <span className={"tr-attr " + (tone ?? "")}>{k} <b>{v}</b></span>;
 const spanJson = (s: Span) => ({ tool: s.name, title: s.title, input: s.input, output: s.output, failed: s.failed, declined: s.denied, duration_ms: Math.round(s.ms), started: s.at });
 const turnJson = (t: Turn, i: number) => ({ turn: i + 1, prompt: t.prompt, reply: t.reply, seconds: t.seconds, cost_usd: t.cost, output_tokens: t.out_tokens, tokens_read: t.in_tokens, model_calls: t.replies, tool_calls: t.spans.length, peak_context: t.peak_context, memory_peak_bytes: t.rss_peak });
 /** Tool input that is JSON reads better laid out; anything else stays as it was. */
@@ -337,7 +338,7 @@ function Messages({ b }: { b: DetailBody }) {
       {b.turns.map((t) => (
         <div key={t.id}>
           <div className="tr-bubble mine"><div><b>You</b> <small className="faint">{clock(t.at)}</small></div><p>{t.prompt}</p></div>
-          {t.reply && <div className="tr-bubble"><div><b>Agent</b> <small className="faint">{clock(new Date(new Date(t.at).getTime() + t.seconds * 1000).toISOString())}</small></div><p>{t.reply}</p></div>}
+          {t.reply && <div className="tr-bubble"><div><b>Agent</b> <small className="faint">{clock(new Date(new Date(t.at).getTime() + t.seconds * 1000).toISOString())}</small></div><Markdown text={t.reply} /></div>}
         </div>
       ))}
     </div>

@@ -131,10 +131,11 @@ pub fn load(path: &Path) -> Detail {
                 }
             }
         } else {
-            let mut prompt: Option<String> = match m.get("content") { Some(Value::String(s)) => Some(s.clone()), _ => None };
+            // A message can carry several text blocks; the first is often an injected reminder, not what was typed.
+            let mut texts: Vec<String> = match m.get("content") { Some(Value::String(s)) => vec![s.clone()], _ => Vec::new() };
             let mut saw_result = false;
             for b in m.get("content").and_then(Value::as_array).into_iter().flatten() {
-                if b.get("type").and_then(Value::as_str) == Some("text") && prompt.is_none() { prompt = b.get("text").and_then(Value::as_str).map(String::from) }
+                if b.get("type").and_then(Value::as_str) == Some("text") { texts.extend(b.get("text").and_then(Value::as_str).map(String::from)) }
                 if b.get("type").and_then(Value::as_str) != Some("tool_result") { continue }
                 let Some(id) = b.get("tool_use_id").and_then(Value::as_str) else { continue };
                 saw_result = true; tick!(ts);
@@ -156,7 +157,7 @@ pub fn load(path: &Path) -> Detail {
                 }
             }
             if saw_result || o.get("isMeta").and_then(Value::as_bool) == Some(true) || o.get("isCompactSummary").and_then(Value::as_bool) == Some(true) { continue }
-            let Some(cleaned) = prompt.and_then(|t| clean_prompt(&t, 6000)) else { continue };
+            let Some(cleaned) = texts.iter().find_map(|t| clean_prompt(t, 6000)) else { continue };
             if let Some(i) = d.turns.len().checked_sub(1) { d.turns[i].seconds = active }
             active = 0.0; last_event = Some(ts);
             let id = d.turns.len();
@@ -256,5 +257,22 @@ mod tests {
     #[test]
     fn unreadable_log_is_empty_not_fatal() {
         assert!(load(Path::new("/no/such/file.jsonl")).turns.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod prompt_tests {
+    use super::*;
+
+    #[test]
+    fn typed_prompt_after_an_injected_block_is_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("s.jsonl");
+        std::fs::write(&p, concat!(
+            r#"{"type":"user","timestamp":"2026-12-01T10:00:00Z","message":{"content":[{"type":"text","text":"<system-reminder>rules</system-reminder>"},{"type":"text","text":"speed up the router"}]}}"#, "\n",
+            r#"{"type":"assistant","timestamp":"2026-12-01T10:00:05Z","message":{"content":[{"type":"text","text":"On it"}]}}"#, "\n")).unwrap();
+        let d = load(&p);
+        assert_eq!(d.turns.len(), 1);
+        assert_eq!(d.turns[0].prompt, "speed up the router");
     }
 }

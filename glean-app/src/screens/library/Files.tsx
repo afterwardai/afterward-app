@@ -1,3 +1,4 @@
+import { Loading } from "../../brand";
 import { useMemo, useState } from "react";
 import { Btn, Card, CardHead, Drawer, Empty, PageHead, SampleBanner, Seg, StatStrip, Table, Tag, useLoad, type Col } from "../../kit";
 import { call } from "../../api";
@@ -54,7 +55,7 @@ function Large() {
   const top = Math.max(1, ...byKind.map((x) => x.b));
 
   if (state.error) return <Empty title="Could not read this Mac">{state.error}</Empty>;
-  if (state.loading && !state.data) return <p className="dim">Looking for big files in your home folder. This can take a minute on a large disk.</p>;
+  if (state.loading && !state.data) return <Loading label="Looking for big files in your home folder. This can take a minute on a large disk." />;
   const cols: Col<BigFile>[] = [
     { id: "pick", label: "", width: "32px", render: (x) => <Check on={checked.has(x.path)} onChange={() => checked.toggle(x.path)} label={`Select ${x.name}`} /> },
     { id: "name", label: "File", sort: (a, b) => a.name.localeCompare(b.name), render: (x) => <span className="lib-name"><b>{x.name}</b><small className="mono">{x.folder}</small></span> },
@@ -142,7 +143,7 @@ function Folders() {
     <div className="lib-bar"><span className="lib-inline"><b className="mono">{d ? tilde(d.path) : "~"}</b>{d && <span className="dim"> · {bytes(d.total_bytes)}</span>}</span>
       <span className="acts"><Btn disabled={!d?.parent || d.shown === "~"} onClick={up}>Up one folder</Btn><Btn onClick={state.reload} disabled={state.loading}>{state.loading ? "Measuring…" : "Measure again"}</Btn></span></div>
     {state.error && <Empty title="Could not read this folder">{state.error}</Empty>}
-    {state.loading && !d && <p className="dim">Measuring your folders. The Library folder can take a minute.</p>}
+    {state.loading && !d && <Loading label="Measuring your folders. The Library folder can take a minute." />}
     {d && <>
       <Card pad><Treemap label="Folder sizes" fmt={bytes} tiles={d.entries.map((e) => ({ id: e.path, label: e.name, bytes: e.bytes }))} onPick={(p) => { const e = d.entries.find((x) => x.path === p); if (e?.is_dir) down(p); }} /></Card>
       <Card><Table cols={cols} rows={d.entries} rowKey={(e) => e.path} onRow={(e) => e.is_dir && down(e.path)} empty="This folder is empty." /></Card>

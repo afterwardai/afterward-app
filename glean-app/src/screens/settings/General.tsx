@@ -1,3 +1,4 @@
+import { Loading } from "../../brand";
 import { useEffect, useState, type ReactNode } from "react";
 import { Btn, Card, Confirm, PageHead, SampleBanner, Seg, Tag } from "../../kit";
 import { call } from "../../api";
@@ -21,7 +22,7 @@ export function General({ go }: { go: Go }) {
       <PageHead title="Settings" subtitle="Preferences for this Mac" actions={<Seg value={tab} onChange={setTab} options={TABS} />} />
       {sample && <SampleBanner />}
       {error && <div className="sample" role="alert">{error}</div>}
-      {!prefs ? <p className="dim">Reading…</p> : (
+      {!prefs ? <Loading compact label="Reading your settings…" /> : (
         <div className="st-body" role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
           {tab === "general" && <GeneralTab p={prefs} set={set} />}
           {tab === "agents" && <AgentsTab p={prefs} set={set} go={go} />}

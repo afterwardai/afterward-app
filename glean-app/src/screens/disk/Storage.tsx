@@ -1,3 +1,4 @@
+import { Loading } from "../../brand";
 import { useState } from "react";
 import { call } from "../../api";
 import { bytes, percent } from "../../format";
@@ -34,7 +35,7 @@ export function StorageMap({ go }: { go: Go }) {
         <Card>
           <CardHead title="Your home folder, to scale" right={map.data ? bytes(map.data.home_total) : undefined} />
           <div className="cbody">
-            {map.loading && !map.data ? <p className="dim">Measuring your home folder. This takes a minute the first time.</p>
+            {map.loading && !map.data ? <Loading compact label="Measuring your home folder. This takes a minute the first time." />
               : map.error ? <p className="dim">Could not measure: {map.error}</p>
               : map.data && map.data.tree.bytes > 0 ? <Treemap root={map.data.tree} onOpen={() => go("cleanup", "clean")} />
               : <p className="dim">Nothing to show yet.</p>}
@@ -74,7 +75,7 @@ function Categories({ d, cats, go, loading, error }: { d: StorageNow; cats: Cate
   return (
     <Card>
       <CardHead title="What takes the room" right={loading ? "Measuring…" : undefined} />
-      {!rows.length ? <p className="empty">Measuring…</p> : <ul className="catlist">{rows.map((c) => (
+      {!rows.length ? <Loading compact label="Measuring…" /> : <ul className="catlist">{rows.map((c) => (
         <li key={c.id}>
           <button className="cat" disabled={!c.goto} onClick={() => goto(go, c.goto)} aria-label={`${c.name}, ${bytes(c.bytes)}${c.goto ? ". Open" : ""}`}>
             <span className="cat-top"><i className={`sw-cat ${CLS[c.id] ?? "k5"}`} /><b>{c.name}</b><span className="grow" /><span className="num">{bytes(c.bytes)}</span>{c.goto && <span className="faint" aria-hidden>›</span>}</span>

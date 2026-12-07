@@ -1,3 +1,4 @@
+import { Loading } from "../../brand";
 import { useEffect, useState } from "react";
 import { Btn, Tag } from "../../kit";
 import { Mark, ToolLogo } from "../../brand";
@@ -65,7 +66,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
         {step === 1 && <>
           <h1 className="lead ob-h">Which agents do you use?</h1>
           <p className="dim">We found these on this Mac. Turn off any you want us to ignore.</p>
-          {!tools && !err && <p className="dim" role="status">Looking for agents…</p>}
+          {!tools && !err && <Loading compact label="Looking for agents…" />}
           <div className="ob-list">
             {found.length === 0 && tools && <p className="dim">No agents found yet. You can install one and look again from Agents.</p>}
             {found.map(row)}

@@ -1,3 +1,4 @@
+import { Loading } from "../../brand";
 import { useEffect, useRef, useState } from "react";
 import { Btn, Card, Confirm, Page, Table, Tag, type Col, useLoad } from "../../kit";
 import { call } from "../../api";
@@ -105,7 +106,7 @@ export default function Machine(_: { go: Go }) {
           <Card><div className="ch"><b>Top apps</b><span className="faint">by memory, quitting asks politely first</span></div>
             <Table cols={cols} rows={[...d.groups].sort((a, b) => b.rss - a.rss).slice(0, 12)} rowKey={(r) => r.name} empty="Nothing to list." /></Card>
           {d.energy_supported && <Card><div className="ch"><b>Energy impact</b><span className="faint"><button className="in-link" onClick={energy.reload}>Measure again</button></span></div>
-            {energy.loading && !energy.data ? <div className="in-body"><p className="dim">Measuring for a few seconds…</p></div>
+            {energy.loading && !energy.data ? <div className="in-body"><Loading compact label="Measuring for a few seconds…" /></div>
               : <Table cols={eCols} rows={energy.data ?? []} rowKey={(r) => r.name} empty="No energy data available." />}</Card>}
           <Foot>Numbers refresh every 2 seconds while this page is open.</Foot>
           <Confirm open={!!quit} title={`Quit ${quit?.name ?? ""}?`} body={quit ? `Sends a quit request to ${plural(quit.pids.length, "process", "processes")}. Unsaved work in them may be lost. This cannot be undone from here.` : ""} confirm="Quit" onConfirm={doQuit} onCancel={() => setQuit(null)} />

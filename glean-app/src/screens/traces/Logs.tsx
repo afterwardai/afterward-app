@@ -43,7 +43,7 @@ export function LogsPage({ go }: { go: (area: string, page?: string) => void }) 
                       onKeyDown={(e) => { if (e.key === "Enter") { focusSession(x.file); go("sessions", "history") } }}>
                       <td className="dim mono">{dateTimeSec(x.at)}</td>
                       <td><Tag tone={x.level === "error" ? "red" : x.level === "warn" ? "amber" : undefined}>{x.level === "warn" ? "Warning" : x.level === "error" ? "Error" : "Info"}</Tag></td>
-                      <td className="mono tr-clip">{x.message}</td>
+                      <td className="mono"><span className="tr-clip">{x.message}</span></td>
                       <td className="dim">{x.project}</td>
                     </tr>))}</tbody>
                 </table></div>

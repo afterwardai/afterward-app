@@ -1,3 +1,4 @@
+import { Loading } from "../../brand";
 import { useMemo, useState } from "react";
 import { call } from "../../api";
 import { ago, bytes } from "../../format";
@@ -144,7 +145,7 @@ function ReviewDrawer({ req, onClose, onDone }: { req: { entries: string[]; buil
   return (
     <>
       <Drawer open={!!req} onClose={close} title={req?.title ?? ""}>
-        {done ? <Done o={done} /> : plan.loading && !p ? <p className="dim">Working out exactly what would move…</p> : plan.error ? <Notice tone="warn">{plan.error}</Notice> : p && <>
+        {done ? <Done o={done} /> : plan.loading && !p ? <Loading compact label="Working out exactly what would move…" /> : plan.error ? <Notice tone="warn">{plan.error}</Notice> : p && <>
           <p className="dim">This is a dry run. Nothing has moved. Everything below is moved to the Trash, so you can put it back from there.</p>
           <div className="summary"><b className="fig">{bytes(p.bytes)}</b><span className="dim">{p.count} item{p.count === 1 ? "" : "s"}{p.snapshots > 0 ? ` · ${p.snapshots} saved as a snapshot first` : ""}</span></div>
           <Table rows={ok} rowKey={(r) => r.id} cols={[
@@ -191,7 +192,7 @@ function AgentData({ go, onReview, onChanged }: { go: Go; onReview: (r: { entrie
     if (r) { setMsg(`Archived ${r.count} sessions. Unpack them from History.`); src.reload(); onChanged(); }
   };
   if (src.error) return <Empty title="Could not read agent data">{src.error}</Empty>;
-  if (!src.data) return <p className="dim">Measuring agent data…</p>;
+  if (!src.data) return <Loading label="Measuring agent data…" />;
   return (
     <>
       {((d) => {
@@ -234,7 +235,7 @@ function ArchiveDays({ s }: { s: Source }) {
 function HistoryPane({ h, reload }: { h: History | null; reload: () => void }) {
   const { busy, error, act } = useAction();
   const [msg, setMsg] = useState<string | null>(null);
-  if (!h) return <p className="dim">Reading…</p>;
+  if (!h) return <Loading label="Reading cleanup history…" />;
   const restore = async (id: string, name: string) => { const r = await act("r" + id, "disk", "restore", { id, confirm: true }, () => ({ ok: true })); if (r) { setMsg(`Restored ${name}.`); reload(); } };
   const unpack = async (name: string) => { const r = await act("u" + name, "disk", "archive_restore", { name, confirm: true }, () => ({ ok: true })); if (r) setMsg(`Unpacked ${name} back to where it came from.`); };
   const sm = h.summary;

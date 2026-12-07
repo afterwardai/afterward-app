@@ -1,3 +1,4 @@
+import { Loading } from "../../brand";
 import { useState } from "react";
 import { Btn, Tag, useLoad } from "../../kit";
 import { tokens } from "../../format";
@@ -19,7 +20,7 @@ export function ShareModal({ file, onClose }: { file: string; onClose: () => voi
   return (
     <Modal title="Share this session" onClose={onClose} wide>
       <p className="dim">Saves your prompts, the agent's replies and the commands it ran as a Markdown file in Downloads. Nothing is uploaded. File contents and tool output are left out.</p>
-      {state.error ? <p className="bad">{state.error}</p> : !state.data ? <p className="dim">Reading the session…</p> : state.data.empty ? <p>This log has no conversation in it.</p> : (
+      {state.error ? <p className="bad">{state.error}</p> : !state.data ? <Loading compact label="Reading the session…" /> : state.data.empty ? <p>This log has no conversation in it.</p> : (
         <>
           <b>{found.length === 0 ? "Nothing that looks private was found" : "Found in the conversation, and replaced in the copy"}</b>
           {found.map((f) => (

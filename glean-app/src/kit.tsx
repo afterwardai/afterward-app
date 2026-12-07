@@ -1,4 +1,5 @@
 // Shared UI kit. Screens compose these; do not restyle them per screen.
+import { Loading } from "./brand";
 import { useEffect, useState, type ReactNode } from "react";
 import { Spark } from "./Spark";
 
@@ -85,5 +86,5 @@ export function useLoad<T>(load: () => Promise<{ data: T; sample: boolean }>, de
 export function Page<T>({ title, subtitle, actions, state, children }: { title: string; subtitle?: string; actions?: ReactNode; state: { data: T | null; sample: boolean; error: string | null; loading: boolean }; children: (d: T) => ReactNode }) {
   return <div className="page"><PageHead title={title} subtitle={subtitle} actions={actions} />
     {state.sample && <SampleBanner />}
-    {state.error ? <Empty title="Could not read this Mac">{state.error}</Empty> : state.loading && !state.data ? <p className="dim">Reading…</p> : state.data ? children(state.data) : null}</div>;
+    {state.error ? <Empty title="Could not read this Mac">{state.error}</Empty> : state.loading && !state.data ? <Loading /> : state.data ? children(state.data) : null}</div>;
 }

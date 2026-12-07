@@ -1,3 +1,4 @@
+import { Loading } from "../brand";
 import { useEffect, useRef, useState } from "react";
 import { todaySummary } from "../api";
 import { ago, bytes, percent, tokens } from "../format";
@@ -17,7 +18,7 @@ export function Today({ go }: { go: (s: Screen) => void }) {
     return () => { live = false; clearInterval(t); };
   }, []);
   if (err) return <div className="soon"><h1>Today</h1><p>Could not read this Mac: {err}</p></div>;
-  if (!state) return <div className="soon"><p>Reading your agent logs…</p></div>;
+  if (!state) return <div className="page"><Loading label="Reading your agent logs…" /></div>;
   const d = state.data, n = d.attention.length;
   return (
     <div className="page">

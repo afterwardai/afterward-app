@@ -1,8 +1,8 @@
 /* Cleanup module. Uses the shared kit; only what the kit lacks lives here. One action colour (--primary); the category
    scale below is neutral-to-cool ink so charts do not compete with it. Status colours appear only on status tags. */
-.page { --c0: #4c58b8; --c1: #2f7a82; --c2: #7466b0; --c3: #a4577a; --c4: #5a7fa3; --c5: #7f7f78; }
-@media (prefers-color-scheme: dark) { .page { --c0: #6672d0; --c1: #3c8f98; --c2: #8478c6; --c3: #bb6a8f; --c4: #6c93b8; --c5: #6a6a74; } }
-.k0 { --c: var(--c0); } .k1 { --c: var(--c1); } .k2 { --c: var(--c2); } .k3 { --c: var(--c3); } .k4 { --c: var(--c4); } .k5 { --c: var(--c5); }
+.page { --d0: #4c58b8; --d1: #2f7a82; --d2: #7466b0; --d3: #a4577a; --d4: #5a7fa3; --d5: #7f7f78; }
+@media (prefers-color-scheme: dark) { .page { --d0: #6672d0; --d1: #3c8f98; --d2: #8478c6; --d3: #bb6a8f; --d4: #6c93b8; --d5: #6a6a74; } }
+.k0 { --c: var(--d0); } .k1 { --c: var(--d1); } .k2 { --c: var(--d2); } .k3 { --c: var(--d3); } .k4 { --c: var(--d4); } .k5 { --c: var(--d5); }
 .page .two.wide { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
 .page .split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
 .stackcol { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -41,7 +41,7 @@
 .tm-tile.clean { box-shadow: inset 0 0 0 2px color-mix(in srgb, #fff 80%, transparent); }
 .tm-tile:focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; z-index: 2; }
 .tm-name { display: flex; flex-direction: column; padding: 6px 8px; font-size: 12px; font-weight: 600; line-height: 1.25; text-shadow: 0 1px 1px rgba(0,0,0,.25); } .tm-name small { font-weight: 400; opacity: .9; }
-.tm-note { font-size: 12px; margin: 8px 0 0; } .tm-key { display: inline-block; width: 12px; height: 12px; vertical-align: -2px; border-radius: 3px; background: var(--c5); box-shadow: inset 0 0 0 2px #fff; }
+.tm-note { font-size: 12px; margin: 8px 0 0; } .tm-key { display: inline-block; width: 12px; height: 12px; vertical-align: -2px; border-radius: 3px; background: var(--d5); box-shadow: inset 0 0 0 2px #fff; }
 .contrib { display: flex; gap: 3px; overflow-x: auto; padding: 4px 0 10px; } .cw { display: flex; flex-direction: column; gap: 3px; }
 .cd { display: block; width: 11px; height: 11px; border-radius: 3px; background: var(--sec); } .cd.none { background: none; }
 .cd.l1 { background: color-mix(in srgb, var(--primary) 25%, var(--sec)); } .cd.l2 { background: color-mix(in srgb, var(--primary) 50%, var(--sec)); } .cd.l3 { background: color-mix(in srgb, var(--primary) 75%, var(--sec)); } .cd.l4 { background: var(--primary); }
@@ -57,7 +57,7 @@
 .ck { width: 16px; height: 16px; accent-color: var(--primary); flex: none; margin: 0; }
 .sw { width: 34px; height: 20px; border-radius: 10px; border: 0; background: color-mix(in srgb, var(--fg) 22%, var(--sec)); padding: 2px; flex: none; position: relative; } .sw i { display: block; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; } .sw.on { background: var(--primary); } .sw.on i { transform: translateX(14px); } .sw:disabled { opacity: .5; }
 @media (prefers-reduced-motion: reduce) { .sw i { transition: none; } }
-.pick { padding: 3px 8px; border-radius: 7px; border: 1px solid var(--line); background: var(--primary-tint); color: var(--primary); font: inherit; font-weight: 600; }
+.pick { padding: 3px 8px; border-radius: 7px; border: 1px solid var(--line); background-color: var(--primary-tint); color: var(--primary); font: inherit; font-weight: 600; }
 .summary { display: flex; align-items: baseline; gap: 10px; } .acts.end { justify-content: flex-end; }
 .docker-row { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-top: 1px solid var(--line); } .docker-row small { display: block; }
 
