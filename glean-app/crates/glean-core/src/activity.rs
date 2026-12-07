@@ -144,12 +144,6 @@ fn session_route(file: Option<&str>) -> String {
     }
 }
 
-/// A session is named after its first prompt, which for a spawned one opens with a note about where it came from.
-fn tidy(title: &str) -> String {
-    let rest = title.strip_prefix("Background (").and_then(|t| t.split_once("):")).map(|(_, rest)| rest.trim());
-    rest.filter(|r| !r.is_empty()).unwrap_or(title).to_string()
-}
-
 /// The summary for the sidebar, and a message for each agent that has just stopped to wait for the person.
 fn watch(agents: &[live::Agent], before: &mut HashMap<u32, live::State>) -> (Agents, Vec<Message>) {
     let mut out = Agents::default();
@@ -160,7 +154,7 @@ fn watch(agents: &[live::Agent], before: &mut HashMap<u32, live::State>) -> (Age
         if a.state == live::State::Working { out.working += 1 }
         if a.state == live::State::NeedsInput {
             out.needs_input += 1;
-            let title = a.title.as_deref().map(tidy).unwrap_or_else(|| a.project.clone());
+            let title = a.title.as_deref().map(|t| crate::traces::clean::drop_preamble(t).to_string()).unwrap_or_else(|| a.project.clone());
             let route = session_route(a.session_file.as_deref());
             // Only the change is news. One that was already waiting when Afterward opened is in the sidebar.
             if before.get(&a.pid).is_some_and(|s| *s != live::State::NeedsInput) {
@@ -263,12 +257,6 @@ mod tests {
     fn a_removal_says_how_much_went_and_what_did_not() {
         assert_eq!(summary(&json!({ "freed": 0, "removed": 1, "failures": [] })), format!("{} cleared from 1 item", fmt_bytes(0)));
         assert!(summary(&json!({ "freed": 5, "moved": ["a", "b"], "failed": [{}] })).ends_with("from 2 items, 1 did not move"));
-    }
-
-    #[test]
-    fn a_spawned_session_is_named_by_its_task() {
-        assert_eq!(tidy("Background (from the session that started this one): Fix the build"), "Fix the build");
-        assert_eq!(tidy("Update the readme"), "Update the readme");
     }
 
     #[test]

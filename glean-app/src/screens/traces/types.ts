@@ -20,14 +20,19 @@ export interface History {
 }
 export interface HistoryArgs { agent: string; query: string; mark: string; folder_deleted: boolean; day: number | null; period: number; limit: number; project?: string; session?: string }
 
-export interface Span { id: number; turn: number; name: string; title: string; input: string; output: string; at: string; ms: number; offset: number; failed: boolean; denied: boolean }
+export interface Span { id: number; turn: number; name: string; title: string; input: string; output: string; at: string; ms: number; offset: number; failed: boolean; denied: boolean;
+  kind: "shell" | "read" | "search" | "edit" | "web" | "agent" | "mcp" | "plan" | "ask" | "other"; target: string; key: string; say: string; added: number; removed: number }
 export interface Turn {
   id: number; at: string; prompt: string; reply: string; seconds: number; offset: number; cost: number; replies: number;
   out_tokens: number; in_tokens: number; peak_context: number; rss_peak: number | null; spans: Span[];
 }
 export interface FileEdit { path: string; edits: number; added: number; removed: number }
 export interface ModelCost { model: string; input: number; output: number; cache_read: number; cache_write: number; cost: number }
-export interface DetailBody { turns: Turn[]; files: FileEdit[]; models: ModelCost[]; seconds: number; cost: number; tool_calls: number; failed: number; model_calls: number }
+export interface Request {
+  turn: number; from: string; at: string; model: string; input: number; output: number; cache_read: number; cache_write: number;
+  cost: number; cost_input: number; cost_output: number; cost_read: number; cost_write: number; saved: number; tools: number;
+}
+export interface DetailBody { requests: Request[]; compactions: string[]; turns: Turn[]; files: FileEdit[]; models: ModelCost[]; seconds: number; cost: number; tool_calls: number; failed: number; model_calls: number }
 export interface Detail {
   file: string; agent: string; readable: boolean; title: string; project: string; cwd: string; branch: string; first: string | null; last: string | null;
   folder_exists: boolean; cost: number; usual_cost: number; tokens: number; outcome: Outcome;

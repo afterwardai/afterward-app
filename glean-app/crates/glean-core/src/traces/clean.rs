@@ -29,6 +29,24 @@ fn strip_reminders(s: &str) -> &str {
     t
 }
 
+/// A spawned session opens with a note about where it came from. The task follows it.
+pub fn drop_preamble(t: &str) -> &str {
+    let rest = t.strip_prefix("Background (").and_then(|r| r.split_once("):")).map(|(_, rest)| rest.trim_start());
+    rest.filter(|r| !r.is_empty()).unwrap_or(t)
+}
+
+/// Pasted text arrives wrapped in `<pasted_content id=…>` tags; keep the text.
+fn untag(t: &str) -> String {
+    let mut out = String::with_capacity(t.len());
+    let mut rest = t;
+    while let Some(i) = rest.find("<pasted_content").into_iter().chain(rest.find("</pasted_content")).min() {
+        out.push_str(&rest[..i]);
+        match rest[i..].find('>') { Some(e) => rest = &rest[i + e + 1..], None => { rest = ""; } }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// A readable prompt from a user message, or None when it is machine text.
 /// Skill expansions bury the real request after `ARGUMENTS:`; pasted images lead with `[Image: …]`;
 /// slash commands arrive as `<command-name>` tags and are shown as `/name args`.
@@ -54,8 +72,8 @@ pub fn clean_prompt(raw: &str, max: usize) -> Option<String> {
     while t.starts_with("[Image") {
         match t.find(']') { Some(e) => t = t[e + 1..].trim().to_string(), None => break }
     }
-    let t = t.replace('\n', " ");
-    let t = t.trim();
+    let t = untag(&t).replace('\n', " ");
+    let t = drop_preamble(t.trim());
     if t.is_empty() { None } else { Some(t.chars().take(max).collect()) }
 }
 
@@ -125,6 +143,8 @@ mod tests {
         assert_eq!(clean_prompt("Base directory for this skill: x", 100), None);
         assert_eq!(clean_title("<x>"), None);
         assert_eq!(clean_prompt("a\nb", 100).as_deref(), Some("a b"));
+        assert_eq!(clean_prompt("<pasted_content id=\"08\">One PR each</pasted_content id=\"08\"> please", 100).as_deref(), Some("One PR each please"));
+        assert_eq!(clean_prompt("Background (from another session): Fix it", 100).as_deref(), Some("Fix it"));
     }
     #[test]
     fn projects() {

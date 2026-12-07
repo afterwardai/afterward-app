@@ -25,9 +25,6 @@ export function Sel<T extends string | number>({ value, onChange, options, label
   );
 }
 
-export const KV = ({ k, v, warn }: { k: string; v: ReactNode; warn?: boolean }) =>
-  <div className="tr-kv"><span className="dim">{k}</span><span className={warn ? "warn" : ""}>{v}</span></div>;
-
 export const Code = ({ text, bad, tall }: { text: string; bad?: boolean; tall?: boolean }) =>
   <pre className={"tr-code" + (bad ? " bad" : "") + (tall ? " tall" : "")} tabIndex={0}>{text || "(nothing)"}</pre>;
 

@@ -3,7 +3,7 @@
 import {
   Activity, AppWindow, ArrowUp, BroomSparkles, Brain, Bot, ChartColumnIncreasing, Check, Coins, Container, Download, Eye, FileSearch,
   HardDrive, History, ListChecks, MemoryStick, Radar, Route, Settings, ShieldAlert, Sparkles, Stop, Sun, Sync, TimerReset, Trash,
-  Archive, BatteryMedium, Clock, Copy, Cpu, File, FolderOpen, Gauge, GitCompare, Layers, Network, Play, Plus, Power, Server, Share2, Undo, Webhook, Wrench, Bell,
+  Archive, BatteryMedium, Clock, Copy, Cpu, File, FolderOpen, Gauge, GitCompare, Layers, Network, Play, Plus, Power, Server, Share2, Undo, Webhook, Wrench, Bell, Terminal, Search, PencilLine, Globe, FileText, ListTodo, CircleHelp, ChevronRight,
 } from "kubai-icons-react/line";
 
 const ICONS = {
@@ -13,6 +13,7 @@ const ICONS = {
   files: FileSearch, models: Brain, containers: Container, apps: AppWindow, automate: TimerReset, savings: Sparkles,
   archive: Archive, battery: BatteryMedium, clock: Clock, copy: Copy, cpu: Cpu, file: File, folder: FolderOpen, speed: Gauge, compare: GitCompare,
   layers: Layers, network: Network, play: Play, plus: Plus, power: Power, server: Server, share: Share2, undo: Undo, hook: Webhook, tools: Wrench, bell: Bell,
+  terminal: Terminal, search: Search, edit: PencilLine, web: Globe, doc: FileText, plan: ListTodo, ask: CircleHelp, chevron: ChevronRight,
 };
 export type IconName = keyof typeof ICONS;
 

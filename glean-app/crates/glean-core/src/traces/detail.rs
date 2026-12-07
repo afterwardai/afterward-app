@@ -1,6 +1,6 @@
 //! One session in full: every turn and every tool call, read from the log when it is opened.
 //! Port of Traces/TraceDetail.swift `TraceDetailLoader`, with per-prompt token use added.
-use super::clean::{clean_prompt, clip_head, clip_tail, command_key, short_path};
+use super::clean::{clean_prompt, clip, clip_head, clip_tail, command_key, short_path};
 use super::pricing;
 use chrono::{DateTime, Utc};
 use regex::bytes::Regex;
@@ -18,6 +18,15 @@ use std::{
 pub struct Span {
     pub id: u32, pub turn: usize, pub name: String, pub title: String, pub input: String, pub output: String,
     pub at: DateTime<Utc>, pub ms: f64, pub offset: f64, pub failed: bool, pub denied: bool,
+    /// What sort of action: shell, read, search, edit, web, agent, mcp, plan, ask or other.
+    pub kind: &'static str,
+    /// What it acted on, in one line: the command, path, pattern or address.
+    pub target: String,
+    /// Groups the same action across a session ("cargo test", "Read").
+    pub key: String,
+    /// What the agent said just before doing it. Empty when it said nothing new.
+    pub say: String,
+    pub added: u32, pub removed: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -36,6 +45,20 @@ pub struct FileEdit { pub path: String, pub edits: u32, pub added: u32, pub remo
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct ModelCost { pub model: String, pub input: u64, pub output: u64, pub cache_read: u64, pub cache_write: u64, pub cost: f64 }
 
+/// One trip to the model: what went in, what came out, how long it took.
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Request {
+    pub turn: usize,
+    /// When the agent had what it needed to ask, and when the last of the answer arrived.
+    pub from: DateTime<Utc>, pub at: DateTime<Utc>,
+    pub model: String,
+    pub input: u64, pub output: u64, pub cache_read: u64, pub cache_write: u64,
+    pub cost: f64, pub cost_input: f64, pub cost_output: f64, pub cost_read: f64, pub cost_write: f64,
+    /// What the cached part would have cost on top at the full input price.
+    pub saved: f64,
+    pub tools: u32,
+}
+
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct Detail {
     pub turns: Vec<Turn>,
@@ -46,6 +69,9 @@ pub struct Detail {
     pub tool_calls: usize,
     pub failed: usize,
     pub model_calls: u32,
+    pub requests: Vec<Request>,
+    /// When the conversation was summarized to make room.
+    pub compactions: Vec<DateTime<Utc>>,
 }
 
 struct Rx { wanted: Regex, blob: Regex }
@@ -62,7 +88,65 @@ fn text_of(content: Option<&Value>) -> String {
     }
 }
 
-struct Use { turn: usize, model: String, i: u64, o: u64, cr: u64, cw: u64 }
+/// A step in words a person would use, and what it acted on.
+struct Act { kind: &'static str, title: String, target: String, key: String }
+
+/// A command as one reads it in a list: without the trip to its folder, and with short paths.
+/// The full command stays in the step's input.
+fn bare_command(c: &str, cwd: &str) -> String {
+    static TREE: OnceLock<regex::Regex> = OnceLock::new();
+    static HOME: OnceLock<regex::Regex> = OnceLock::new();
+    let tree = TREE.get_or_init(|| regex::Regex::new(r#"[^\s"'=;]*/\.claude/worktrees/[^/\s"';&|]+(/|\b)"#).unwrap());
+    let home = HOME.get_or_init(|| regex::Regex::new(r#"/(?:Users|home)/[^/\s"';&|]+"#).unwrap());
+    let mut rest = c.trim();
+    while let Some(after) = rest.strip_prefix("cd ") {
+        let Some(at) = after.find(['&', ';', '\n']) else { break };
+        let next = after[at..].trim_start_matches(['&', ';', '\n', ' ']);
+        if next.is_empty() { break }
+        rest = next;
+    }
+    let mut out = rest.to_string();
+    if cwd.len() > 1 { out = out.replace(&format!("{cwd}/"), ""); }
+    let out = tree.replace_all(&out, |m: &regex::Captures| if &m[1] == "/" { "" } else { "." });
+    home.replace_all(&out, "~").into_owned()
+}
+
+fn describe(name: &str, input: &Value, cwd: &str) -> Act {
+    let text = |k: &str| input.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+    let act = |kind: &'static str, title: String, target: &str, key: &str| Act { kind, title, target: target.to_string(), key: key.to_string() };
+    let file = text("file_path").or_else(|| text("notebook_path")).map(|p| short_path(p, cwd));
+    let base = file.as_deref().and_then(|p| Path::new(p).file_name()).map(|n| n.to_string_lossy().to_string());
+    if name.eq_ignore_ascii_case("bash") {
+        let c = text("command").unwrap_or_default();
+        let key = command_key(c);
+        // The agent usually says what a command is for; the command itself is the target.
+        let title = text("description").map(String::from).unwrap_or_else(|| key.clone());
+        return act("shell", title, &bare_command(c, cwd), &key);
+    }
+    match (name, base) {
+        ("Read", Some(b)) => act("read", format!("Read {b}"), file.as_deref().unwrap_or(""), "Reading files"),
+        ("Edit" | "MultiEdit" | "NotebookEdit", Some(b)) => act("edit", format!("{name} {b}"), file.as_deref().unwrap_or(""), "Editing files"),
+        ("Write", Some(b)) => act("edit", format!("Write {b}"), file.as_deref().unwrap_or(""), "Editing files"),
+        ("Grep", _) => { let p = text("pattern").unwrap_or_default(); act("search", format!("Search for “{}”", clip(p, 60)), text("path").unwrap_or(p), "Searching") }
+        ("Glob", _) => { let p = text("pattern").unwrap_or_default(); act("search", format!("Find files {}", clip(p, 60)), p, "Searching") }
+        ("WebFetch", _) => { let u = text("url").unwrap_or_default(); let host = u.split("//").nth(1).unwrap_or(u).split('/').next().unwrap_or(u); act("web", format!("Fetch {host}"), u, "Web") }
+        ("WebSearch", _) => { let q = text("query").unwrap_or_default(); act("web", format!("Search the web for “{}”", clip(q, 60)), q, "Web") }
+        ("Task" | "Agent", _) => act("agent", text("description").unwrap_or("Sent a helper agent").to_string(), text("subagent_type").unwrap_or(""), "Helper agents"),
+        ("Skill", _) => { let s = text("skill").unwrap_or_default(); act("other", format!("Use the {s} skill"), s, "Skills") }
+        ("TodoWrite" | "TaskCreate" | "TaskUpdate", _) => act("plan", "Update the plan".into(), "", "Planning"),
+        ("AskUserQuestion", _) => act("ask", "Ask you a question".into(), "", "Questions"),
+        _ if name.starts_with("mcp__") => {
+            let mut parts = name.split("__").skip(1);
+            let server = parts.next().unwrap_or_default();
+            let tool = parts.collect::<Vec<_>>().join(" ").replace('_', " ");
+            if tool.contains("update plan") { return act("plan", "Update the plan".into(), "", "Planning") }
+            // A long id is not a name anyone knows.
+            let server = if server.len() > 30 { "connector" } else { server };
+            act("mcp", format!("{server}: {tool}"), "", &format!("{server} tools"))
+        }
+        _ => act("other", name.to_string(), file.as_deref().unwrap_or(""), name),
+    }
+}
 
 pub fn load(path: &Path) -> Detail {
     let mut d = Detail::default();
@@ -71,10 +155,12 @@ pub fn load(path: &Path) -> Detail {
     let mut buf = Vec::with_capacity(1 << 16);
     let r = rx();
     let mut pending: HashMap<String, (usize, usize)> = HashMap::new();
-    let mut usage: HashMap<String, Use> = HashMap::new();
+    // A reply is written as several lines with one id.
+    let mut by_id: HashMap<String, usize> = HashMap::new();
     let mut files: HashMap<String, FileEdit> = HashMap::new();
     let (mut span_id, mut active, mut last_event) = (0u32, 0.0f64, None::<DateTime<Utc>>);
     let mut cwd = String::new();
+    let mut say: Option<String> = None;
 
     macro_rules! tick { ($ts:expr) => {{ if let Some(le) = last_event { active += (($ts - le).num_milliseconds() as f64 / 1000.0).clamp(0.0, 300.0) } last_event = Some($ts); }}; }
 
@@ -89,43 +175,51 @@ pub fn load(path: &Path) -> Detail {
         if cwd.is_empty() { if let Some(c) = o.get("cwd").and_then(Value::as_str) { cwd = c.to_string() } }
         if o.get("type").and_then(Value::as_str) == Some("assistant") {
             if d.turns.is_empty() { d.turns.push(Turn { id: 0, at: ts, prompt: "Session start".into(), ..Default::default() }) }
+            let before = last_event.unwrap_or(ts);
             tick!(ts);
             let t = d.turns.len() - 1;
+            let mut request = None;
             if let (Some(id), Some(u), Some(model)) = (m.get("id").and_then(Value::as_str), m.get("usage"), m.get("model").and_then(Value::as_str)) {
                 if model != "<synthetic>" {
                     let g = |k: &str| u.get(k).and_then(Value::as_u64).unwrap_or(0);
                     let out = g("output_tokens");
-                    if let Some(old) = usage.get_mut(id) { if out > old.o { old.o = out } } else {
-                        usage.insert(id.to_string(), Use { turn: t, model: model.to_string(), i: g("input_tokens"), o: out, cr: g("cache_read_input_tokens"), cw: g("cache_creation_input_tokens") });
+                    let at = *by_id.entry(id.to_string()).or_insert_with(|| {
+                        let (input, cache_read, cache_write) = (g("input_tokens"), g("cache_read_input_tokens"), g("cache_creation_input_tokens"));
                         d.turns[t].replies += 1;
-                        d.turns[t].peak_context = d.turns[t].peak_context.max(g("input_tokens") + g("cache_read_input_tokens") + g("cache_creation_input_tokens"));
-                    }
+                        d.turns[t].peak_context = d.turns[t].peak_context.max(input + cache_read + cache_write);
+                        d.requests.push(Request { turn: t, from: before, at: ts, model: model.to_string(), input, cache_read, cache_write, ..Default::default() });
+                        d.requests.len() - 1
+                    });
+                    let q = &mut d.requests[at];
+                    q.output = q.output.max(out);
+                    q.at = q.at.max(ts);
+                    request = Some(at);
                 }
             }
             for b in m.get("content").and_then(Value::as_array).into_iter().flatten() {
                 match b.get("type").and_then(Value::as_str) {
-                    Some("text") => { if let Some(tx) = b.get("text").and_then(Value::as_str) { if !tx.is_empty() { d.turns[t].reply = clip_head(tx, 6000) } } }
+                    Some("text") => { if let Some(tx) = b.get("text").and_then(Value::as_str) { if !tx.trim().is_empty() { d.turns[t].reply = clip_head(tx, 6000); say = Some(clip_head(tx.trim(), 600)) } } }
                     Some("tool_use") => {
                         let (Some(id), Some(name)) = (b.get("id").and_then(Value::as_str), b.get("name").and_then(Value::as_str)) else { continue };
                         let empty = Value::Object(Default::default());
                         let input = b.get("input").unwrap_or(&empty);
-                        let (mut title, mut body) = (name.to_string(), String::new());
-                        if name.eq_ignore_ascii_case("bash") && input.get("command").and_then(Value::as_str).is_some() {
-                            let c = input["command"].as_str().unwrap();
-                            title = command_key(c); body = c.to_string();
+                        let mut body = String::new();
+                        let a = describe(name, input, &cwd);
+                        if name.eq_ignore_ascii_case("bash") {
+                            body = input.get("command").and_then(Value::as_str).unwrap_or_default().to_string();
                         } else if let Some(p) = input.get("file_path").and_then(Value::as_str) {
                             let short = short_path(p, &cwd);
-                            let base = Path::new(&short).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| short.clone());
-                            title = format!("{name} {base}"); body = short.clone();
+                            body = short.clone();
                             if ["Edit", "Write", "MultiEdit", "NotebookEdit"].contains(&name) { files.entry(short.clone()).or_insert_with(|| FileEdit { path: short.clone(), ..Default::default() }).edits += 1 }
                             if let (Some(old), Some(new)) = (input.get("old_string").and_then(Value::as_str), input.get("new_string").and_then(Value::as_str)) {
                                 body = format!("{body}\n\n− {}\n\n+ {}", clip_head(old, 700), clip_head(new, 700));
                             }
-                        } else if name.starts_with("mcp__") { title = name.split("__").skip(1).collect::<Vec<_>>().join(" ") }
+                        }
                         if body.is_empty() { body = serde_json::to_string_pretty(input).unwrap_or_default() }
                         span_id += 1;
-                        d.turns[t].spans.push(Span { id: span_id, turn: t, name: name.to_string(), title: clip_head(&title, 80), input: clip_head(&body, 2500), at: ts, ..Default::default() });
+                        d.turns[t].spans.push(Span { id: span_id, turn: t, name: name.to_string(), title: clip_head(&a.title, 100), input: clip_head(&body, 2500), at: ts, kind: a.kind, target: clip(&a.target, 200), key: a.key, say: say.take().unwrap_or_default(), ..Default::default() });
                         pending.insert(id.to_string(), (t, d.turns[t].spans.len() - 1));
+                        if let Some(q) = request { d.requests[q].tools += 1 }
                     }
                     _ => {}
                 }
@@ -151,27 +245,33 @@ pub fn load(path: &Path) -> Detail {
                         let short = short_path(path, &cwd);
                         let fe = files.entry(short.clone()).or_insert_with(|| FileEdit { path: short, ..Default::default() });
                         for h in patch { for l in h.get("lines").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
-                            if l.starts_with('+') { fe.added += 1 } else if l.starts_with('-') { fe.removed += 1 }
+                            if l.starts_with('+') { fe.added += 1; sp.added += 1 } else if l.starts_with('-') { fe.removed += 1; sp.removed += 1 }
                         } }
                     }
                 }
             }
+            if o.get("isCompactSummary").and_then(Value::as_bool) == Some(true) { d.compactions.push(ts) }
             if saw_result || o.get("isMeta").and_then(Value::as_bool) == Some(true) || o.get("isCompactSummary").and_then(Value::as_bool) == Some(true) { continue }
             let Some(cleaned) = texts.iter().find_map(|t| clean_prompt(t, 6000)) else { continue };
             if let Some(i) = d.turns.len().checked_sub(1) { d.turns[i].seconds = active }
             active = 0.0; last_event = Some(ts);
+            say = None;
             let id = d.turns.len();
             d.turns.push(Turn { id, at: ts, prompt: cleaned, ..Default::default() });
         }
     }
     if let Some(i) = d.turns.len().checked_sub(1) { d.turns[i].seconds = active }
     let mut models: HashMap<String, ModelCost> = HashMap::new();
-    for u in usage.values() {
-        let c = pricing::cost(&u.model, u.i, u.o, u.cr, u.cw);
-        let t = &mut d.turns[u.turn];
-        t.cost += c; t.out_tokens += u.o; t.in_tokens += u.i + u.cr + u.cw;
-        let mc = models.entry(u.model.clone()).or_insert_with(|| ModelCost { model: u.model.clone(), ..Default::default() });
-        mc.input += u.i; mc.output += u.o; mc.cache_read += u.cr; mc.cache_write += u.cw; mc.cost += c;
+    for q in &mut d.requests {
+        let part = |i, o, r, w| pricing::cost(&q.model, i, o, r, w);
+        (q.cost_input, q.cost_output) = (part(q.input, 0, 0, 0), part(0, q.output, 0, 0));
+        (q.cost_read, q.cost_write) = (part(0, 0, q.cache_read, 0), part(0, 0, 0, q.cache_write));
+        q.cost = q.cost_input + q.cost_output + q.cost_read + q.cost_write;
+        q.saved = (part(q.cache_read, 0, 0, 0) - q.cost_read).max(0.0);
+        let t = &mut d.turns[q.turn];
+        t.cost += q.cost; t.out_tokens += q.output; t.in_tokens += q.input + q.cache_read + q.cache_write;
+        let mc = models.entry(q.model.clone()).or_insert_with(|| ModelCost { model: q.model.clone(), ..Default::default() });
+        mc.input += q.input; mc.output += q.output; mc.cache_read += q.cache_read; mc.cache_write += q.cache_write; mc.cost += q.cost;
     }
     finish(&mut d, files.into_values().collect(), models.into_values().collect());
     d
@@ -179,7 +279,8 @@ pub fn load(path: &Path) -> Detail {
 
 /// Puts every turn and tool call on one working-time axis (time you were away is left out), and totals the rest.
 fn finish(d: &mut Detail, mut files: Vec<FileEdit>, mut models: Vec<ModelCost>) {
-    d.turns.retain(|t| !(t.replies == 0 && t.spans.is_empty() && t.prompt == "Session start"));
+    let empty_start = |t: &Turn| t.replies == 0 && t.spans.is_empty() && t.prompt == "Session start";
+    if d.turns.first().is_some_and(empty_start) { d.turns.remove(0); for q in &mut d.requests { q.turn = q.turn.saturating_sub(1) } }
     for (i, t) in d.turns.iter_mut().enumerate() { t.id = i; for s in &mut t.spans { s.turn = i } }
     let mut offset = 0.0;
     for t in &mut d.turns {
@@ -228,6 +329,12 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let det = load(&fixture(d.path()));
         assert_eq!(det.turns.len(), 2);
+        assert_eq!(det.requests.len(), 3);
+        let q = &det.requests[0];
+        assert_eq!((q.turn, q.input, q.cache_read, q.output, q.tools), (0, 10, 90, 4, 1));
+        assert_eq!((q.at - q.from).num_seconds(), 10);
+        assert!(q.saved > 0.0 && (q.cost - (q.cost_input + q.cost_output + q.cost_read)).abs() < 1e-12);
+        assert_eq!((det.requests[1].turn, det.requests[2].turn), (0, 1));
         let t0 = &det.turns[0];
         assert_eq!(t0.prompt, "add retry");
         assert_eq!(t0.spans.len(), 2);
@@ -252,6 +359,33 @@ mod tests {
         assert!((t0.seconds - 25.0).abs() < 0.01);
         assert!((det.turns[1].offset - 25.0).abs() < 0.01);
         assert_eq!(det.models.len(), 1);
+    }
+
+    #[test]
+    fn steps_say_what_they_were_for_and_what_they_touched() {
+        let d = tempfile::tempdir().unwrap();
+        let det = load(&fixture(d.path()));
+        let s = &det.turns[0].spans;
+        assert_eq!((s[0].kind, s[0].target.as_str(), s[0].added, s[0].removed), ("edit", "src/a.rs", 2, 1));
+        assert_eq!((s[1].kind, s[1].key.as_str(), s[1].target.as_str()), ("shell", "cargo test", "cargo test"));
+        let a = describe("Bash", &serde_json::json!({ "command": "cd x && cargo test -q", "description": "Run the tests" }), "");
+        assert_eq!((a.title.as_str(), a.target.as_str(), a.key.as_str()), ("Run the tests", "cargo test -q", "cargo test"));
+        assert_eq!(describe("Grep", &serde_json::json!({ "pattern": "retry" }), "").title, "Search for “retry”");
+        assert_eq!(bare_command("cd /Users/you/app/.claude/worktrees/calm-otter; cat /Users/you/app/.claude/worktrees/calm-otter/src/a.rs", ""), "cat src/a.rs");
+        assert_eq!(bare_command("cd /w\ncd sub && ls /w/app/x /Users/you/notes", "/w/app"), "ls x ~/notes");
+        assert_eq!(describe("mcp__ccd_turn__update_plan", &serde_json::json!({}), "").kind, "plan");
+    }
+
+    #[test]
+    fn what_the_agent_said_goes_with_the_next_action_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("s.jsonl");
+        std::fs::write(&p, concat!(
+            r#"{"type":"user","timestamp":"2026-12-01T10:00:00Z","message":{"content":"go"}}"#, "\n",
+            r#"{"type":"assistant","timestamp":"2026-12-01T10:00:01Z","message":{"content":[{"type":"text","text":"Reading first."}]}}"#, "\n",
+            r#"{"type":"assistant","timestamp":"2026-12-01T10:00:02Z","message":{"content":[{"type":"tool_use","id":"a","name":"Read","input":{"file_path":"x.rs"}},{"type":"tool_use","id":"b","name":"Read","input":{"file_path":"y.rs"}}]}}"#, "\n")).unwrap();
+        let s = load(&p).turns.remove(0).spans;
+        assert_eq!((s[0].say.as_str(), s[1].say.as_str()), ("Reading first.", ""));
     }
 
     #[test]

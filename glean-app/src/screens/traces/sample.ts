@@ -1,5 +1,5 @@
 // Realistic sample data so `pnpm dev` in a plain browser shows every Traces screen. Deterministic, no randomness.
-import type { ChartDay, Detail, History, HistoryArgs, Live, LiveAgent, LogLine, Logs, Note, PromptRow, Prompts, SessionRow, Span, Stats, Turn } from "./types";
+import type { ChartDay, Detail, History, HistoryArgs, Live, LiveAgent, LogLine, Logs, Note, PromptRow, Prompts, SessionRow, Span, Stats, Request, Turn } from "./types";
 
 const r = (i: number, k: number) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
 const TITLES = ["Add retry with backoff to the billing webhook handler", "Add a CSV export to the orders table. Reuse the existing Table component.", "Make search faster",
@@ -56,33 +56,51 @@ export function sampleHistory(a: HistoryArgs): History {
   return { total: SAMPLE_ROWS.length, shown: all.length, bytes: all.reduce((s, x) => s + x.bytes, 0), has_more: rows.length < all.length, agents: AGENTS, chart: chart(), rows, stats: stats(a.period), tags: ["good prompt", "slow"] };
 }
 
-const SPAN_KINDS: [string, string, string, string][] = [
-  ["Read", "Read webhook.rs", "src/billing/webhook.rs", "pub fn handle(event: Event) -> Result<()> {\n    // ...\n}"],
-  ["Grep", "Grep retry", "pattern: retry", "src/billing/retry.rs:12: fn retry_with_backoff"],
-  ["Edit", "Edit retry.rs", "src/billing/retry.rs\n\n− let delay = 100;\n\n+ let delay = base.saturating_mul(2u32.pow(attempt)).min(MAX_DELAY);", "The file src/billing/retry.rs has been updated."],
-  ["Bash", "cargo test", "cargo test --all", "running 14 tests\ntest billing::retry_backs_off ... ok\ntest billing::retry_exhausts_after_five ... FAILED\n\nfailures:\n    billing::retry_exhausts_after_five\n\nleft: 6, right: 5"],
-  ["mcp__github__get_pull_request", "github get_pull_request", "{\n  \"number\": 4499,\n  \"owner\": \"acme\"\n}", "{\n  \"state\": \"open\",\n  \"checks\": \"passing\"\n}"],
+type Kind = Span["kind"];
+const SPAN_KINDS: [string, Kind, string, string, string, string, string][] = [
+  // tool, kind, title, target, input, output, key
+  ["Read", "read", "Read webhook.rs", "src/billing/webhook.rs", "src/billing/webhook.rs", "pub fn handle(event: Event) -> Result<()> {\n    // ...\n}", "Reading files"],
+  ["Grep", "search", "Search for “retry”", "src/billing", "pattern: retry", "src/billing/retry.rs:12: fn retry_with_backoff", "Searching"],
+  ["Read", "read", "Read retry.rs", "src/billing/retry.rs", "src/billing/retry.rs", "pub fn retry_with_backoff() {}", "Reading files"],
+  ["Edit", "edit", "Edit retry.rs", "src/billing/retry.rs", "src/billing/retry.rs\n\n− let delay = 100;\n\n+ let delay = base.saturating_mul(2u32.pow(attempt)).min(MAX_DELAY);", "The file src/billing/retry.rs has been updated.", "Editing files"],
+  ["Bash", "shell", "Run the billing tests", "cargo test billing", "cargo test billing", "running 14 tests\ntest billing::retry_backs_off ... ok\ntest billing::retry_exhausts_after_five ... FAILED\n\nfailures:\n    billing::retry_exhausts_after_five\n\nleft: 6, right: 5", "cargo test"],
+  ["mcp__github__get_pull_request", "mcp", "github: get pull request", "", "{\n  \"number\": 4499,\n  \"owner\": \"acme\"\n}", "{\n  \"state\": \"open\",\n  \"checks\": \"passing\"\n}", "github tools"],
 ];
+const SAYS = ["I will look at how the handler retries today before changing anything.", "", "", "The delay never grows, so I am replacing it with a capped backoff.", "Now the tests, to see whether the attempt count still holds.", ""];
 
 export function sampleDetail(file: string): Detail {
   const row = SAMPLE_ROWS.find((x) => x.id === file) ?? SAMPLE_ROWS[0];
   let id = 0, offset = 0;
   const turns: Turn[] = ["Add retry with backoff to the billing webhook handler", "That failed, try the other approach", "Looks good, open a PR"].map((prompt, t) => {
     const seconds = 90 + t * 160 + r(t, 9) * 200;
-    const spans: Span[] = Array.from({ length: 5 + t * 2 }, (_, k) => {
-      const [name, title, input, output] = SPAN_KINDS[(k + t) % SPAN_KINDS.length];
-      const failed = name === "Bash" && (k + t) % 3 === 0;
-      return { id: ++id, turn: t, name, title, input, output, at: iso(3_600_000 - (offset + k * 20) * 1000), ms: 400 + r(id, 1) * (name === "Bash" ? 38_000 : 4000), offset: offset + (k / 8) * seconds, failed, denied: false };
+    const spans: Span[] = Array.from({ length: 6 + t * 3 }, (_, k) => {
+      const [name, kind, title, target, input, output, key] = SPAN_KINDS[k % SPAN_KINDS.length];
+      const failed = name === "Bash" && (k + t) % 2 === 0;
+      return { id: ++id, turn: t, name, kind, title, target, key, input, output, say: SAYS[k % SAYS.length], added: kind === "edit" ? 12 + k : 0, removed: kind === "edit" ? 3 : 0,
+        at: iso(3_600_000 - (offset + k * 20) * 1000), ms: 400 + r(id, 1) * (name === "Bash" ? 48_000 : 4000), offset: offset + (k / 8) * seconds, failed, denied: false };
     });
     const turn: Turn = { id: t, at: iso(3_600_000 - offset * 1000), prompt, reply: t === 2 ? "Opened PR #4521. Checks are running." : "The retry policy is in place. One test failed: retry_exhausts_after_five expected 5 attempts and got 6. I will fix the counter.",
       seconds, offset, cost: 0.4 + r(t, 3) * 1.2, replies: 4 + t * 3, out_tokens: 4000 + t * 3200, in_tokens: 400_000 + t * 300_000, peak_context: 60_000 + t * 40_000, rss_peak: t === 0 ? null : 310e6 + t * 40e6, spans };
     offset += seconds;
     return turn;
   });
+  const requests: Request[] = turns.flatMap((turn, t) => Array.from({ length: turn.replies }, (_, k) => {
+    const start = new Date(turn.at).getTime() + (k / turn.replies) * turn.seconds * 1000;
+    const read = 30_000 + (t * 12 + k) * 4_100, write = k === 0 ? 18_000 : 2_000 + Math.floor(r(k, t + 2) * 5000), input = 40 + Math.floor(r(k, t + 3) * 900), output = 200 + Math.floor(r(k, t + 4) * 2400);
+    const cost = { cost_input: input * 3e-6, cost_output: output * 15e-6, cost_read: read * 3e-7, cost_write: write * 3.75e-6 };
+    return { turn: t, from: new Date(start).toISOString(), at: new Date(start + 2000 + r(k, t + 5) * 9000).toISOString(), model: "claude-sonnet-5-5", input, output, cache_read: read, cache_write: write,
+      ...cost, cost: cost.cost_input + cost.cost_output + cost.cost_read + cost.cost_write, saved: read * 2.7e-6, tools: k % 3 === 0 ? 2 : 1 };
+  }));
+  for (const t of turns) {
+    const mine = requests.filter((q) => q.turn === t.id);
+    t.cost = mine.reduce((a, q) => a + q.cost, 0);
+    t.out_tokens = mine.reduce((a, q) => a + q.output, 0);
+    t.in_tokens = mine.reduce((a, q) => a + q.input + q.cache_read + q.cache_write, 0);
+  }
   return {
     file, agent: row.agent, readable: row.agent === "Claude", title: row.title, project: row.project, cwd: row.cwd, branch: row.branch, first: row.first, last: row.last, folder_exists: row.folder_exists, cost: row.cost, usual_cost: 1.9, tokens: row.tokens, outcome: row.outcome,
     facts: { last_text: "Opened PR #4521. Checks are running.", wait_seconds: 640, peak_context: 168_000, compactions: 1, loops: [{ what: "Re-ran the same failing command 4 times", detail: "cargo test billing::retry_exhausts_after_five", count: 4 }], context: Array.from({ length: 30 }, (_, i) => 14_000 + i * 5200), model_switches: 0, cache_hit_rate: 0.93 },
-    detail: { turns, files: [{ path: "src/billing/retry.rs", edits: 3, added: 42, removed: 8 }, { path: "tests/retry_test.rs", edits: 2, added: 28, removed: 0 }], models: [{ model: "claude-sonnet-5-5", input: 40_000, output: 18_000, cache_read: 2_900_000, cache_write: 120_000, cost: row.cost }],
+    detail: { turns, requests, compactions: [requests[Math.floor(requests.length * 0.6)].at], files: [{ path: "src/billing/retry.rs", edits: 3, added: 42, removed: 8 }, { path: "tests/retry_test.rs", edits: 2, added: 28, removed: 0 }], models: [{ model: "claude-sonnet-5-5", input: 40_000, output: 18_000, cache_read: 2_900_000, cache_write: 120_000, cost: row.cost }],
       seconds: offset, cost: turns.reduce((s, t) => s + t.cost, 0), tool_calls: id, failed: turns.reduce((s, t) => s + t.spans.filter((x) => x.failed).length, 0), model_calls: turns.reduce((s, t) => s + t.replies, 0) },
     note: row.note,
   };
