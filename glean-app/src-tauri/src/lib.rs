@@ -1,3 +1,5 @@
+mod menubar;
+
 use afterward_notify::{Deliver, Note};
 use glean_core::today;
 use std::sync::Arc;
@@ -38,9 +40,16 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             glean_core::activity::start(Arc::new(Banner(app.handle().clone())));
+            menubar::setup(app.handle())?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![today_summary, call])
-        .run(tauri::generate_context!())
-        .expect("error while running Afterward");
+        .on_window_event(menubar::on_window_event)
+        .invoke_handler(tauri::generate_handler![today_summary, call, menubar::open_main, menubar::popover_height])
+        .build(tauri::generate_context!())
+        .expect("error while running Afterward")
+        .run(|app, event| {
+            // A click on the Dock icon brings back a window that was closed to the menu bar.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event { menubar::show_main(app, None) }
+        });
 }

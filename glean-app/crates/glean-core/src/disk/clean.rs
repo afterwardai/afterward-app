@@ -70,7 +70,11 @@ pub struct Plan { pub rows: Vec<Row>, pub bytes: u64, pub count: usize, pub snap
 pub struct Failure { pub id: String, pub name: String, pub why: String }
 
 #[derive(Debug, Clone, Serialize)]
-pub struct Outcome { pub dry_run: bool, pub plan: Plan, pub freed: u64, pub removed: usize, pub failures: Vec<Failure>, pub snapshots: Vec<String> }
+pub struct Outcome { pub dry_run: bool, pub plan: Plan, pub freed: u64, pub removed: usize, pub failures: Vec<Failure>, pub snapshots: Vec<String>, pub restores: Vec<Restorable> }
+
+/// A row that can be put back from the Trash: `id` is the restore record to hand to `disk.restore`.
+#[derive(Debug, Clone, Serialize)]
+pub struct Restorable { pub row: String, pub id: String }
 
 pub fn plan(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, String)]) -> Plan {
     let mut rows: Vec<Row> = vec![];
@@ -120,8 +124,9 @@ pub fn plan(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, Stri
 /// Dry run unless `confirm`. The plan inside the outcome is exactly what was (or would be) moved.
 pub fn run(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, String)], confirm: bool) -> Outcome {
     let p = plan(scan, sel, env, extra);
-    if !confirm { return Outcome { dry_run: true, plan: p, freed: 0, removed: 0, failures: vec![], snapshots: vec![] }; }
+    if !confirm { return Outcome { dry_run: true, plan: p, freed: 0, removed: 0, failures: vec![], snapshots: vec![], restores: vec![] }; }
     let (mut freed, mut removed, mut failures, mut snaps) = (0u64, 0usize, vec![], vec![]);
+    let mut restores = vec![];
     let total = p.rows.iter().filter(|r| r.refused.is_none()).count() as u32;
     for (i, r) in p.rows.iter().filter(|r| r.refused.is_none()).enumerate() {
         afterward_task::progress(i as u32, total, &r.name);
@@ -157,8 +162,10 @@ pub fn run(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, Strin
                         freed += r.bytes; removed += 1;
                         if let Some(e) = &r.entry {
                             if e.kind != "source" {
-                                log::add_restore(log::RestoreRecord { id: format!("{}-{}", chrono::Utc::now().timestamp_millis(), removed), date: now_iso(), name: e.name.clone(), bytes: r.bytes, path: e.path.clone(),
-                                    trash: log::trash_location(Path::new(&e.path), &env.home).filter(|_| !r.permanent).map(|p| p.to_string_lossy().into_owned()), repo: e.repo.clone(), branch: e.branch.clone(), restored: false });
+                                let id = format!("{}-{}", chrono::Utc::now().timestamp_millis(), removed);
+                                let trash = log::trash_location(Path::new(&e.path), &env.home).filter(|_| !r.permanent).map(|p| p.to_string_lossy().into_owned());
+                                if trash.is_some() { restores.push(Restorable { row: r.id.clone(), id: id.clone() }); }
+                                log::add_restore(log::RestoreRecord { id, date: now_iso(), name: e.name.clone(), bytes: r.bytes, path: e.path.clone(), trash, repo: e.repo.clone(), branch: e.branch.clone(), restored: false });
                             }
                             if e.kind == "workspace" { if let Some(repo) = &e.repo { let _ = git(Path::new(repo), &["worktree", "prune"]); } }
                         }
@@ -172,7 +179,7 @@ pub fn run(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, Strin
     }
     let kind = if p.rows.iter().all(|r| r.action == "purge") { "build folders" } else if p.rows.iter().all(|r| r.action == "clear") { "caches" } else { "workspaces" };
     log::record(freed, removed, kind);
-    Outcome { dry_run: false, plan: p, freed, removed, failures, snapshots: snaps }
+    Outcome { dry_run: false, plan: p, freed, removed, failures, snapshots: snaps, restores }
 }
 
 #[cfg(test)]

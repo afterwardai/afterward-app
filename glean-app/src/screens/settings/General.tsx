@@ -82,6 +82,8 @@ function GeneralTab({ p, set }: { p: Prefs; set: Set }) {
         <Row title="Scan"><Select label="Scan interval" value={p.scan_every_hours} onChange={(v) => set({ scan_every_hours: v })}
           options={[["Every hour", 1], ["Every 3 hours", 3], ["Every 6 hours", 6], ["Every 12 hours", 12], ["Every day", 24], ["Only when I ask", 0]]} /></Row>
         <Row title="Scan while on battery" off={p.scan_every_hours === 0}><Switch on={p.scan_on_battery} label="Scan while on battery" disabled={p.scan_every_hours === 0} onChange={(v) => set({ scan_on_battery: v })} /></Row>
+        <Row title="Tell me when there is at least" hint="A background scan notifies once it finds this much that is safe to clear. It never clears anything." off={p.scan_every_hours === 0}>
+          <Step label="Gigabytes before a notification" value={p.notify_min_gb} min={5} max={500} step={5} unit="GB" onChange={(v) => set({ notify_min_gb: v })} /></Row>
       </Group>
       <Group footer="A workspace with uncommitted changes is never marked safe to remove, however long it sits.">
         <Row title="Mark a workspace idle after"><Step label="Days until idle" value={p.stale_days} min={3} max={180} unit="days" onChange={(v) => set({ stale_days: v })} /></Row>

@@ -5,6 +5,7 @@ import { ago, bytes } from "../../format";
 import { atLeast, Btn, Card, CardHead, Confirm, Drawer, Empty, Page, Seg, StatStrip, Table, Tag, useLoad } from "../../kit";
 import { Removal, type Run } from "../../removal";
 import { Contribution, Stack } from "./charts";
+import { CleanResult } from "./CleanResult";
 import { sampleHistory, samplePlan, sampleScan, sampleSources } from "./samples";
 import { TIERS, tierTitle, type Entry, type History, type Item, type Outcome, type Scan, type Source, type Sources, type Tier } from "./types";
 import { Check, Notice, Pick, TierTag, useAction } from "./ui";
@@ -24,9 +25,11 @@ export function SmartScan({ go }: { go: Go }) {
   const hist = useLoad(() => call<History>("disk", "history", { weeks: 26 }, sampleHistory));
   const [review, setReview] = useState<{ entries: string[]; buildOnly: string[]; title: string } | null>(null);
   const rescan = () => { setForce((n) => n + 1); hist.reload(); };
+  const [result, setResult] = useState<Outcome | null>(null);
   const s = scan.data;
   const [item, setItem] = useParam("item"); // a linked item is always shown under Review
   const needsLook = s ? s.items.filter((i) => i.tier === "only_here").reduce((a, i) => a + i.bytes, 0) : 0;
+  if (result) return <CleanResult outcome={result} onDone={() => setResult(null)} />;
   return (
     <Page title="Smart scan" subtitle="Junk, developer clutter and agent data, sorted by what losing it would cost" state={scan}
       actions={<><Seg value={item ? "review" : mode} onChange={(m) => { setItem(null); setMode(m); }} options={[{ id: "review", label: "Review" }, { id: "agent", label: "Agent data" }, { id: "history", label: "History" }]} /><Btn icon="scan" busy={scan.loading} onClick={rescan}>{scan.loading ? "Scanning…" : "Scan again"}</Btn></>}>
@@ -41,7 +44,7 @@ export function SmartScan({ go }: { go: Go }) {
         {(mode === "review" || item) && <Review sc={sc} onReview={setReview} go={go} />}
         {mode === "agent" && !item && <AgentData go={go} onReview={setReview} onChanged={rescan} />}
         {mode === "history" && !item && <HistoryPane h={hist.data} reload={() => { hist.reload(); scan.reload(); }} />}
-        <ReviewDrawer req={review} onClose={() => setReview(null)} onDone={rescan} />
+        <ReviewDrawer req={review} onClose={() => setReview(null)} onDone={rescan} onResult={setResult} />
       </>}
     </Page>
   );
@@ -136,7 +139,7 @@ function EntryList({ item, excluded, buildOnly, toggle, toggleBuild, cost }: { i
 
 // ---- Review drawer: the exact dry run, then the confirm --------------------------------------------------------------
 
-export function ReviewDrawer({ req, onClose, onDone }: { req: { entries: string[]; buildOnly: string[]; title: string } | null; onClose: () => void; onDone: () => void }) {
+export function ReviewDrawer({ req, onClose, onDone, onResult }: { req: { entries: string[]; buildOnly: string[]; title: string } | null; onClose: () => void; onDone: () => void; onResult?: (o: Outcome) => void }) {
   // The Trash is the default every time; deleting for good is chosen again for each cleanup.
   const [erase, setErase] = useState(false);
   const [tiers, setTiers] = useState<Tier[]>(["rebuildable"]);
@@ -153,7 +156,7 @@ export function ReviewDrawer({ req, onClose, onDone }: { req: { entries: string[
   // Closing while things move only hides the drawer; the work carries on, listed in the sidebar.
   const away = useRef(false);
   useEffect(() => { if (req) away.current = false; }, [req]);
-  const close = () => { setAsk(false); if (moving) { away.current = true; onClose(); return; } if (done) onDone(); setRun(null); setDone(null); onClose(); };
+  const close = () => { setAsk(false); if (moving) { away.current = true; onClose(); return; } if (done) { onDone(); if (done.removed > 0) onResult?.(done); } setRun(null); setDone(null); onClose(); };
   const p = plan.data?.plan;
   const ok = p?.rows.filter((r) => !r.refused) ?? [], refused = p?.rows.filter((r) => r.refused) ?? [];
   const gone = ok.filter((r) => r.permanent), kept = ok.filter((r) => !r.permanent);
@@ -187,7 +190,7 @@ export function ReviewDrawer({ req, onClose, onDone }: { req: { entries: string[
           : !kept.length ? "Deleted for good. The space is free now and there is nothing in the Trash to put back."
           : `${items(gone.length)} deleted for good. ${items(kept.length)} went to the Trash: empty it to get that space back, or put them back from there.`}</p>
         {done.snapshots.length > 0 && <Notice tone="ok">{done.snapshots.length} recovery snapshot{done.snapshots.length === 1 ? "" : "s"} saved. Find them under Automations, Saved snapshots.</Notice>}
-        <div className="acts end"><Btn primary onClick={close}>Done</Btn></div>
+        <div className="acts end"><Btn primary onClick={close}>{onResult && done.removed > 0 ? "See the result" : "Done"}</Btn></div>
       </>}</Removal>
       : plan.loading && !p ? <Loading compact label="Working out exactly what would move…" /> : plan.error ? <Notice tone="warn">{plan.error}</Notice> : p && <>
         <p className="dim">This is a dry run. Nothing has moved yet.</p>

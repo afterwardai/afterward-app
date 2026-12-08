@@ -13,6 +13,27 @@ pub mod trace;
 pub mod usage;
 mod views;
 
+/// Estimated cost across every agent at list prices, for the last seven days.
+#[derive(Debug, Clone, Default, serde::Serialize)]
+pub struct Spend {
+    pub today: f64,
+    pub yesterday: f64,
+    /// Oldest first, today last.
+    pub days: Vec<DaySpend>,
+}
+
+#[derive(Debug, Clone, Default, serde::Serialize)]
+pub struct DaySpend { pub date: String, pub cost: f64 }
+
+pub fn spend_week() -> Spend {
+    // Only files touched lately are read; one spare day covers a session that crossed midnight.
+    let data = usage::load(&usage::LoadOpts { days: 8, ..Default::default() });
+    let v = views::summarize_cost(&data, 7, None, usage::today());
+    let n = |k: &str| v[k].as_f64().unwrap_or(0.0);
+    let days = v["daily"].as_array().into_iter().flatten().map(|d| DaySpend { date: d["date"].as_str().unwrap_or("").into(), cost: d["cost"].as_f64().unwrap_or(0.0) }).collect();
+    Spend { today: n("today"), yesterday: n("yesterday"), days }
+}
+
 pub fn call(method: &str, args: &Value) -> Result<Value, String> {
     match method {
         "findings" => views::findings(args),

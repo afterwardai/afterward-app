@@ -3,6 +3,7 @@ use serde_json::Value;
 
 pub mod activity;
 pub mod agents;
+pub mod background;
 pub mod disk;
 pub mod insights;
 pub mod library;
@@ -23,6 +24,7 @@ pub fn dispatch(module: &str, method: &str, args: Value) -> Result<Value, String
 fn route(module: &str, method: &str, args: &Value) -> Result<Value, String> {
     match module {
         "activity" => activity::call(method, args),
+        "background" => background::call(method),
         "traces" => traces::call(method, args),
         "insights" => insights::call(method, args),
         "disk" => disk::call(method, args),

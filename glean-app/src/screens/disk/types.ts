@@ -27,7 +27,7 @@ export interface Scan { items: Item[]; safe_bytes: number; total_bytes: number; 
 
 export interface Row { id: string; name: string; path: string; action: "purge" | "remove" | "clear"; item: string; tier: Tier; bytes: number; paths: string[]; snapshot: boolean; permanent: boolean; refused: string | null }
 export interface Plan { rows: Row[]; bytes: number; count: number; snapshots: number; refused: number }
-export interface Outcome { dry_run: boolean; plan: Plan; freed: number; removed: number; failures: { id: string; name: string; why: string }[]; snapshots: string[] }
+export interface Outcome { dry_run: boolean; plan: Plan; freed: number; removed: number; failures: { id: string; name: string; why: string }[]; snapshots: string[]; restores: { row: string; id: string }[] }
 
 export interface Source { id: string; name: string; detail: string; tier: Tier; archivable: boolean; paths: string[]; bytes: number; keep_days: number | null }
 export interface Docker { state: string; total: number | null; reclaimable: number | null; build_cache: number | null }

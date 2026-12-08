@@ -80,3 +80,10 @@
 .page .acts .btn, .page .seg button { white-space: nowrap; } .page .phead { flex-wrap: wrap; }
 .paths summary { cursor: pointer; font-size: 12px; color: var(--primary); } .paths ul { overflow-wrap: anywhere; }
 .page .tbl td.right { white-space: nowrap; }
+
+/* After a cleanup */
+.cr-disk { display: grid; gap: 14px; padding: 18px 20px; } .cr-disk div > span { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.cr-meter { display: flex; height: 14px; border-radius: 5px; overflow: hidden; background: var(--sec); } .cr-meter i { display: block; height: 100%; background: var(--faint); }
+.cr-meter i.gain { background: repeating-linear-gradient(135deg, var(--primary) 0 4px, color-mix(in srgb, var(--primary) 55%, var(--card)) 4px 8px); }
+.cr-rows { padding-bottom: 6px; } .cr-rows .row { border-top: 1px solid var(--line); min-height: 52px; } .cr-rows .row:first-child { border-top: 0; }
+.cr-end { display: flex; justify-content: flex-end; min-width: 100px; } .cr-back { opacity: .55; } .cr-back .mono { text-decoration: line-through; }

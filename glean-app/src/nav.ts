@@ -1,7 +1,7 @@
 import type { IconName } from "./icons";
 // Mirrors App/Areas.swift. `tabs` show in the page header; every page in `pages` shows in the sidebar sub-list.
 export interface PageDef { id: string; label: string; subtitle: string; action?: string }
-export interface AreaDef { id: string; label: string; icon: IconName; pages: PageDef[] }
+export interface AreaDef { id: string; label: string; icon: IconName; pages: PageDef[]; /** Where the area opens, when not its first page. */ home?: string }
 
 export const AREAS: AreaDef[] = [
   { id: "today", label: "Today", icon: "today", pages: [
@@ -28,7 +28,8 @@ export const AREAS: AreaDef[] = [
     { id: "models", label: "Models", subtitle: "Local AI models and caches: what each costs, what is duplicated, what to move off this disk" },
     { id: "optimize", label: "Optimize", subtitle: "What starts with your Mac, and routine maintenance" },
     { id: "automate", label: "Automations", subtitle: "Rules that run by themselves, and what they did" } ] },
-  { id: "agents", label: "Agents", icon: "agents", pages: [
+  { id: "agents", label: "Agents", icon: "agents", home: "tools", pages: [
+    { id: "safety", label: "Safety check", subtitle: "Skills, MCP servers and hooks your agents can run" },
     { id: "tools", label: "Agents", subtitle: "Every agent on this Mac" },
     { id: "skills", label: "Skills", subtitle: "What your agents can load, checked for risky scripts" },
     { id: "mcp", label: "MCP servers", subtitle: "What each server adds to every session, and whether it is used" },

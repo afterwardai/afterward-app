@@ -38,6 +38,8 @@ pub struct Prefs {
     pub keep_folders: Vec<String>,
     pub scan_every_hours: u32,
     pub scan_on_battery: bool,
+    /// A background scan only notifies when at least this much is safe to clear.
+    pub notify_min_gb: f64,
     pub show_menu_bar: bool,
     /// "safe" | "spend" | "icon"
     pub menu_bar_content: String,
@@ -56,7 +58,7 @@ impl Default for Prefs {
             appearance: "light".into(), units: "decimal".into(), onboarded: false, tools_enabled: None, tools_seen: vec![], repo_roots: None,
             notify: true, notify_agents: true, digest_enabled: true, rules_notify: true, last_digest_week: String::new(), alerts_paused_until: 0.0,
             guard_floor_gb: 50.0, guard_rate_gb: 10.0, vault_days: 30, stale_days: 14, reclaim_delete_now: true, keep_folders: vec![],
-            scan_every_hours: 6, scan_on_battery: true, show_menu_bar: true, menu_bar_content: "safe".into(), show_dock_icon: true,
+            scan_every_hours: 6, scan_on_battery: true, notify_min_gb: 20.0, show_menu_bar: true, menu_bar_content: "safe".into(), show_dock_icon: true,
             launch_at_login: false, budget_daily: 0.0, budget_weekly: 0.0, agent_budgets: BTreeMap::new(),
         }
     }
@@ -89,6 +91,7 @@ impl Prefs {
         self.vault_days = self.vault_days.clamp(1, 365);
         self.stale_days = self.stale_days.clamp(3, 180);
         self.scan_every_hours = self.scan_every_hours.min(168);
+        self.notify_min_gb = self.notify_min_gb.clamp(1.0, 500.0);
         self.budget_daily = self.budget_daily.clamp(0.0, 1000.0);
         self.budget_weekly = self.budget_weekly.clamp(0.0, 5000.0);
         for v in self.agent_budgets.values_mut() { *v = v.clamp(0.0, 1000.0) }

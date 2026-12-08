@@ -218,6 +218,19 @@ fn rules() -> &'static Vec<Rule> {
     })
 }
 
+/// One rule that matched one line of something that gets run.
+pub struct LineHit { pub severity: &'static str, pub finding: &'static str, pub why: &'static str, pub line: String }
+
+/// The built-in rules over a command or a script, for things that are not skill folders.
+pub fn check_text(text: &str) -> Vec<LineHit> {
+    let mut hits = vec![];
+    for line in text.lines().take(2000) {
+        for r in rules() { if r.re.is_match(line) { hits.push(LineHit { severity: r.severity, finding: r.finding, why: r.why, line: line.trim().to_string() }) } }
+        if line.chars().any(hidden_char) { hits.push(LineHit { severity: "HIGH", finding: "Contains invisible or direction-changing characters", why: "Text can be made to read differently to you than to the agent.", line: sanitize_line(line, 240) }) }
+    }
+    hits
+}
+
 fn is_prose(path: &Path) -> bool { matches!(path.extension().map(|e| e.to_string_lossy().to_lowercase()).as_deref(), Some("md") | Some("txt") | Some("rst") | None) }
 
 fn lower(sev: &str) -> &'static str { match sev { "CRITICAL" => "HIGH", "HIGH" => "MEDIUM", _ => "LOW" } }

@@ -54,6 +54,7 @@ fn plan(module: &str, method: &str, args: &Value) -> Option<Plan> {
         ("library", "docker_remove") => change("Removing from Docker", "cleanup/containers"),
         ("library", "models_remove") => change("Removing models", "cleanup/models"),
         ("library", "models_move") => change("Moving a model to a drive", "cleanup/models"),
+        ("agents", "safety") => read("Checking what your agents can run", "agents/safety"),
         ("agents", "skill_scan") => Some(("Scanning skills".into(), "agents/skills".into(), false, false)),
         ("agents", "install_scanner") => change("Installing SkillSpector", "agents/skills"),
         _ => None,
@@ -116,9 +117,11 @@ fn policy() -> Policy {
     Policy { alerts: p.notify, agents: p.notify_agents, rules: p.rules_notify, paused_until_ms: (p.alerts_paused_until * 1000.0) as u64 }
 }
 
-fn say(m: Message) { NOTES.push(m, &policy(), now_ms()); }
+pub(crate) fn say(m: Message) { NOTES.push(m, &policy(), now_ms()); }
 
 fn finished(t: &Task, ran_ms: u64) -> Option<Message> {
+    // A scan nobody asked for has its own, more useful message.
+    if t.key == "disk.scan" && crate::background::is_quiet() { return None; }
     let end = match t.status {
         Status::Failed => "failed",
         Status::Done if ran_ms >= NOTIFY_AFTER_MS => "finished",
@@ -193,6 +196,7 @@ pub fn start(out: Arc<dyn Deliver>) {
                     *AGENTS.lock().unwrap_or_else(|e| e.into_inner()) = Some(agents);
                     messages.into_iter().for_each(say);
                     if round % DISK_EVERY == 0 { check_disk() }
+                    crate::background::tick();
                 }));
                 std::thread::sleep(WATCH_EVERY);
             }
@@ -201,6 +205,11 @@ pub fn start(out: Arc<dyn Deliver>) {
 }
 
 // MARK: what the screens call
+
+pub(crate) fn running(key: &str) -> bool { TASKS.snapshot().iter().any(|t| t.key == key && t.status == Status::Running) }
+
+/// What the watcher last saw. `None` in the first seconds after the app starts.
+pub(crate) fn agents() -> Option<Agents> { AGENTS.lock().unwrap_or_else(|e| e.into_inner()).clone() }
 
 pub fn call(method: &str, args: &Value) -> Result<Value, String> {
     let id = || args.get("id").and_then(Value::as_u64).ok_or("id is required");

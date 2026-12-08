@@ -10,14 +10,14 @@ const CHANGED = "glean:route";
 export function href(a: string, page?: string, params?: Params): string {
   const def = area(a === "traces" ? "sessions" : a) ?? area("today");
   const query = new URLSearchParams(params).toString();
-  return `#/${def.id}/${page ?? def.pages[0].id}${query ? "?" + query : ""}`;
+  return `#/${def.id}/${page ?? def.home ?? def.pages[0].id}${query ? "?" + query : ""}`;
 }
 
 function parse(hash: string) {
   const [path, query] = hash.replace(/^#\/?/, "").split("?");
   const [a, p] = path.split("/");
   const def = area(a) ?? area("today");
-  return { area: def.id, page: def.pages.some((x) => x.id === p) ? p : def.pages[0].id, params: new URLSearchParams(query) };
+  return { area: def.id, page: def.pages.some((x) => x.id === p) ? p : def.home ?? def.pages[0].id, params: new URLSearchParams(query) };
 }
 
 const subscribe = (f: () => void) => {

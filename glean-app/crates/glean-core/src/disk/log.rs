@@ -93,7 +93,11 @@ pub fn restore(r: &RestoreRecord, home: &Path, keep: &[PathBuf]) -> Option<Strin
         if dest.exists() { return Some(format!("{} already exists at its old path.", r.name)); }
         if let Some(p) = dest.parent() { let _ = std::fs::create_dir_all(p); }
         if let Err(e) = std::fs::rename(t, dest) { return Some(e.to_string()); }
-        mark(&r.id); return None;
+        mark(&r.id);
+        if let (Some(repo), Some(branch)) = (&r.repo, &r.branch) {
+            if let Err(why) = relink(Path::new(repo), dest, branch) { return Some(format!("{} is back, but git does not list it as a worktree: {why}", r.name)); }
+        }
+        return None;
     }
     let (Some(repo), Some(branch)) = (&r.repo, &r.branch) else { return Some("It is no longer in the Trash, and there is no branch to recreate it from.".into()) };
     if dest.exists() { return Some(format!("{} already exists at its old path.", r.name)); }
@@ -103,6 +107,24 @@ pub fn restore(r: &RestoreRecord, home: &Path, keep: &[PathBuf]) -> Option<Strin
     if res.0 != 0 { res = run("git", &["worktree", "add", "-B", branch, &r.path, &format!("origin/{branch}")], Some(repo)); }
     if res.0 != 0 { return Some(if res.1.trim().is_empty() { "git could not recreate the worktree.".into() } else { res.1 }); }
     mark(&r.id); None
+}
+
+/// A removed worktree is pruned from its repository, so the folder put back from the Trash points at nothing. Give it a
+/// new link, borrowed from an empty worktree on the same branch. The files in the folder are not touched; only the index
+/// is rebuilt, so what was staged before shows as not staged.
+fn relink(repo: &Path, dest: &Path, branch: &str) -> Result<(), String> {
+    if !dest.join(".git").is_file() || git(dest, &["rev-parse", "--git-dir"]).0 == 0 { return Ok(()); }
+    let name = dest.file_name().ok_or("it has no folder name")?;
+    let spare = dest.with_file_name(format!(".{}.relink", name.to_string_lossy()));
+    if spare.exists() { return Err(format!("{} is in the way", spare.display())); }
+    let made = run("git", &["worktree", "add", "--force", "--no-checkout", &spare.to_string_lossy(), branch], Some(repo));
+    if made.0 != 0 { return Err(made.1.trim().to_string()); }
+    std::fs::rename(spare.join(".git"), dest.join(".git")).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_dir(&spare);
+    let fixed = run("git", &["worktree", "repair", &dest.to_string_lossy()], Some(repo));
+    if fixed.0 != 0 { return Err(fixed.1.trim().to_string()); }
+    let _ = git(dest, &["reset", "-q"]);
+    Ok(())
 }
 
 /// A grid of recent days for the contribution chart: oldest first, `weeks` columns of 7, Monday first. None for days after today.
@@ -124,6 +146,26 @@ mod tests {
         assert_eq!(s.current_streak, 3); assert_eq!(s.longest_streak, 3); assert_eq!(s.active_days, 4); assert_eq!(s.total_bytes, 18);
         let s2 = summarize(&[rec("2026-03-01", 5)], today);
         assert_eq!(s2.current_streak, 0);
+    }
+    #[test]
+    fn a_worktree_put_back_from_the_trash_is_a_worktree_again() {
+        if !have_git() { return; }
+        std::env::set_var("GLEAN_DATA", std::env::temp_dir().join(format!("glean-test-{}", std::process::id())));
+        let t = tempfile::tempdir().unwrap();
+        let home = t.path().canonicalize().unwrap();
+        let (repo, wt, trash) = (home.join("Developer/app"), home.join("Developer/app-feat"), home.join("trashed-app-feat"));
+        std::fs::create_dir_all(&repo).unwrap();
+        for a in [&["init", "-q"][..], &["config", "user.email", "t@example.com"], &["config", "user.name", "t"], &["commit", "-q", "--allow-empty", "-m", "one"]] { assert_eq!(git(&repo, a).0, 0); }
+        assert_eq!(git(&repo, &["worktree", "add", "-q", "-b", "feat", &wt.to_string_lossy()]).0, 0);
+        std::fs::write(wt.join("notes.txt"), "unsaved").unwrap();
+        std::fs::rename(&wt, &trash).unwrap();
+        assert_eq!(git(&repo, &["worktree", "prune"]).0, 0);
+        let r = RestoreRecord { id: "1".into(), date: now_iso(), name: "app-feat".into(), bytes: 1, path: wt.to_string_lossy().into_owned(), trash: Some(trash.to_string_lossy().into_owned()),
+            repo: Some(repo.to_string_lossy().into_owned()), branch: Some("feat".into()), restored: false };
+        assert_eq!(restore(&r, &home, &[]), None);
+        assert_eq!(std::fs::read_to_string(wt.join("notes.txt")).unwrap(), "unsaved");
+        let (code, status) = git(&wt, &["status", "--porcelain", "--branch"]);
+        assert!(code == 0 && status.contains("## feat") && status.contains("?? notes.txt"), "{status}");
     }
     #[test]
     fn grid_is_whole_weeks_ending_this_week() {

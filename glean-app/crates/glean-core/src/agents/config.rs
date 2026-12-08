@@ -18,6 +18,9 @@ pub struct McpServer {
     /// The program, or the host for a remote server. No arguments, no environment.
     pub target: String,
     pub source: String,
+    /// Program and arguments, or the URL, for the safety check. May hold secrets, so it is never sent anywhere.
+    #[serde(skip)]
+    pub line: String,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -50,9 +53,17 @@ fn target_of(v: &Value) -> String {
     cmd.map(|c| c.rsplit('/').next().unwrap_or(&c).to_string()).unwrap_or_default()
 }
 
+fn line_of(v: &Value) -> String {
+    if let Some(u) = v.get("url").or_else(|| v.get("httpUrl")).and_then(Value::as_str) { return u.to_string() }
+    let words = |x: Option<&Value>| match x { Some(Value::String(s)) => vec![s.clone()], Some(Value::Array(a)) => a.iter().filter_map(|w| w.as_str().map(String::from)).collect(), _ => vec![] };
+    let mut all = words(v.get("command"));
+    all.extend(words(v.get("args")));
+    all.join(" ")
+}
+
 fn servers_from(map: Option<&Value>, agent: &str, id: &str, scope: &str, source: &str, out: &mut Vec<McpServer>) {
     for (name, v) in map.and_then(Value::as_object).into_iter().flatten() {
-        out.push(McpServer { name: name.clone(), agent: agent.into(), agent_id: id.into(), scope: scope.into(), kind: kind_of(v), target: target_of(v), source: source.into() });
+        out.push(McpServer { name: name.clone(), agent: agent.into(), agent_id: id.into(), scope: scope.into(), kind: kind_of(v), target: target_of(v), source: source.into(), line: line_of(v) });
     }
 }
 
@@ -75,7 +86,7 @@ pub fn codex_mcp(home: &Path) -> Vec<McpServer> {
     let Some(servers) = t.get("mcp_servers").and_then(|v| v.as_table()) else { return vec![] };
     servers.iter().map(|(name, v)| {
         let json = serde_json::to_value(v).unwrap_or(Value::Null);
-        McpServer { name: name.clone(), agent: "Codex".into(), agent_id: "codex".into(), scope: "All projects".into(), kind: kind_of(&json), target: target_of(&json), source: p.to_string_lossy().to_string() }
+        McpServer { name: name.clone(), agent: "Codex".into(), agent_id: "codex".into(), scope: "All projects".into(), kind: kind_of(&json), target: target_of(&json), source: p.to_string_lossy().to_string(), line: line_of(&json) }
     }).collect()
 }
 

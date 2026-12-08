@@ -52,6 +52,7 @@ fn measure() -> Scan {
     let sizes = sc.items.iter().flat_map(|i| i.entries.iter()).flat_map(|e| e.artifacts.iter().map(|a| (a.path.clone(), a.bytes))).collect();
     if !sc.items.is_empty() { storage::record_snapshot(sizes, now_ts()); }
     *SCAN.lock().unwrap() = Some((now_ts(), sc.clone()));
+    crate::background::remember(&sc);
     sc
 }
 
@@ -147,7 +148,7 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             let extra = source_entries(&sel.entries, &home);
             let out = clean::run(&sc, &sel, &env, &extra, confirm);
             // What was cleaned is stale now.
-            if confirm { *SCAN.lock().unwrap() = None; }
+            if confirm { *SCAN.lock().unwrap() = None; crate::background::cleared(out.freed); }
             json(out)
         }
 
@@ -183,6 +184,11 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             let weeks = args.get("weeks").and_then(|w| w.as_u64()).unwrap_or(26).clamp(4, 53) as usize;
             let restores: Vec<Value> = log::restores().into_iter().rev().take(40).map(|r| { let can = r.can_restore(); let mut v = serde_json::to_value(&r).unwrap_or_default(); v["can_restore"] = json!(can); v }).collect();
             json(json!({ "summary": log::summarize(&recs, today), "weeks": log::weeks_grid(weeks, today), "recent": recs.iter().rev().take(20).collect::<Vec<_>>(), "restores": restores, "archives": archive::list() }))
+        }
+        "show_trash" => {
+            let bin = home.join(".Trash");
+            std::process::Command::new("open").arg(&bin).spawn().map_err(|e| e.to_string())?;
+            json(json!({ "ok": true }))
         }
         "restore" => {
             let id = s(args, "id").ok_or("id?")?;

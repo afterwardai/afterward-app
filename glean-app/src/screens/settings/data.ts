@@ -7,14 +7,14 @@ export interface Prefs {
   appearance: Look; units: Units; onboarded: boolean; tools_enabled: string[] | null; tools_seen: string[]; repo_roots: string[] | null;
   notify: boolean; notify_agents: boolean; digest_enabled: boolean; rules_notify: boolean; last_digest_week: string; alerts_paused_until: number;
   guard_floor_gb: number; guard_rate_gb: number; vault_days: number; stale_days: number; reclaim_delete_now: boolean; keep_folders: string[];
-  scan_every_hours: number; scan_on_battery: boolean; show_menu_bar: boolean; menu_bar_content: "safe" | "spend" | "icon"; show_dock_icon: boolean;
+  scan_every_hours: number; scan_on_battery: boolean; notify_min_gb: number; show_menu_bar: boolean; menu_bar_content: "safe" | "spend" | "icon"; show_dock_icon: boolean;
   launch_at_login: boolean; budget_daily: number; budget_weekly: number; agent_budgets: Record<string, number>;
 }
 export const samplePrefs = (): Prefs => ({
   appearance: "light", units: "decimal", onboarded: true, tools_enabled: ["claude", "codex"], tools_seen: ["claude", "codex"], repo_roots: ["/Users/you/Developer"],
   notify: true, notify_agents: true, digest_enabled: true, rules_notify: true, last_digest_week: "", alerts_paused_until: 0,
   guard_floor_gb: 50, guard_rate_gb: 10, vault_days: 30, stale_days: 14, reclaim_delete_now: true, keep_folders: [],
-  scan_every_hours: 6, scan_on_battery: true, show_menu_bar: true, menu_bar_content: "safe", show_dock_icon: true, launch_at_login: false,
+  scan_every_hours: 6, scan_on_battery: true, notify_min_gb: 20, show_menu_bar: true, menu_bar_content: "safe", show_dock_icon: true, launch_at_login: false,
   budget_daily: 20, budget_weekly: 100, agent_budgets: { claude: 25 },
 });
 export interface Root { path: string; repos: number }

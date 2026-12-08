@@ -10,6 +10,7 @@ pub mod catalog;
 pub mod config;
 pub mod procs;
 pub mod quarantine;
+pub mod safety;
 pub mod scanner;
 pub mod skills;
 pub mod usage;
@@ -35,6 +36,7 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         "skill_restore" => skill_restore(args),
         "skill_forget" => skill_forget(args),
         "install_scanner" => install_scanner(args),
+        "safety" => safety_page(),
         "mcp" => crate::json(mcp_page()),
         "hooks" => crate::json(hooks_page()),
         "budgets" => crate::json(budgets()),
@@ -284,6 +286,31 @@ fn skill_forget(args: &Value) -> Result<Value, String> {
     if !confirm(args) { return Ok(json!({ "dry_run": true, "would_trash": q.name, "note": "It moves to the Trash, so it can still be put back from there." })) }
     quarantine::delete(&q, &qdir, &|p| crate::safety::trash(p))?;
     Ok(json!({ "dry_run": false, "trashed": q.name }))
+}
+
+// MARK: Safety check
+
+/// Skills not scanned since they last changed get the quick check now, so the verdict covers everything.
+fn safety_page() -> Result<Value, String> {
+    let p = settings::load();
+    let h = home();
+    let dir = prefs::data_dir();
+    let all = discover_skills(&p);
+    let mut cache = scanner::load_cache(&dir);
+    let roots: Vec<PathBuf> = skills::roots(&h).into_iter().map(|r| r.path).collect();
+    let removable = quarantine::plan(&all, &h, &roots).removable;
+    let mut findings = vec![];
+    let mut scanned = false;
+    for (i, s) in all.iter().enumerate() {
+        afterward_task::progress(i as u32, all.len() as u32, &s.name);
+        if scanner::current(s, &cache).is_none() {
+            cache.insert(s.real_path.clone(), scanner::quick_scan(s));
+            scanned = true;
+        }
+        if let Some(scan) = scanner::current(s, &cache) { findings.extend(safety::skill(s, scan, removable.contains(&i))) }
+    }
+    if scanned { scanner::save_cache(&dir, &cache)? }
+    Ok(json!({ "checked_at": chrono::Utc::now().timestamp(), "skills": safety::skill_group(all.len(), findings), "mcp": safety::servers(&config::mcp_servers(&h)), "hooks": safety::hooks(&h) }))
 }
 
 // MARK: MCP servers, hooks (AgentsExtras)
