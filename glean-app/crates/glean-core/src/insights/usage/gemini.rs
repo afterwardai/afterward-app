@@ -1,6 +1,7 @@
 //! Gemini CLI: `~/.gemini/tmp/<project-hash>/chats/*.jsonl` (or `.json`). Field names drift between releases, so the
 //! reader probes the known variants and ignores lines it does not recognise.
 use super::*;
+use crate::base::project::project_from;
 use serde_json::{Map, Value};
 
 #[derive(Default)]

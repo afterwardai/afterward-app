@@ -1,5 +1,7 @@
 //! Pi: `~/.pi/agent/sessions/**/*.jsonl`. One `message` line per turn; assistant turns carry usage and Pi's own USD cost.
 use super::*;
+use crate::base::parallel::par_map;
+use crate::base::project::project_from;
 use serde_json::Value;
 
 pub fn parse_text(text: &str, path: &str, bytes: u64) -> (Vec<UsageRow>, Option<SessionRec>) {
@@ -82,7 +84,7 @@ pub fn parse_text(text: &str, path: &str, bytes: u64) -> (Vec<UsageRow>, Option<
 
 pub fn load(root: &Path, days: i64) -> (Vec<UsageRow>, Vec<SessionRec>) {
     let files = recent_jsonl(root, days);
-    let parsed = par_map(&files, |p| {
+    let parsed = par_map(&files, crate::base::parallel::cores(), |p| {
         cached("pi", p, file_sig(p), || {
             let text = std::fs::read(p).map(|b| String::from_utf8_lossy(&b).to_string()).unwrap_or_default();
             parse_text(&text, &p.to_string_lossy(), file_size(p))

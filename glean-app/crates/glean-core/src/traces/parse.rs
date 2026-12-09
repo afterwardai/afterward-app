@@ -1,7 +1,8 @@
 //! One Claude Code session log -> one summary (port of Traces/TraceIndex.swift `parse`).
 //! The summary is small and cached, so the list pages never re-read a log that has not changed.
-use super::clean::{clean_prompt, clean_title, clip, command_key, short_path};
-use super::pricing;
+use super::clean::{clean_prompt, clean_title, clip, short_path};
+use crate::base::command::command_key;
+use crate::base::pricing;
 use chrono::{DateTime, Utc};
 use regex::bytes::Regex;
 use serde::{Deserialize, Serialize};
@@ -180,7 +181,7 @@ impl Summary {
         c
     }
     pub fn project(&self) -> String {
-        super::clean::project_from(&self.cwd)
+        crate::base::project::project_from(&self.cwd)
     }
     pub fn active_seconds(&self) -> f64 {
         self.prompts.iter().map(|p| p.seconds).sum()

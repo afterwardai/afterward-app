@@ -1,7 +1,8 @@
 //! One session in full: every turn and every tool call, read from the log when it is opened.
 //! Port of Traces/TraceDetail.swift `TraceDetailLoader`, with per-prompt token use added.
-use super::clean::{clean_prompt, clip, clip_head, clip_tail, command_key, short_path};
-use super::pricing;
+use super::clean::{clean_prompt, clip, clip_head, clip_tail, short_path};
+use crate::base::command::command_key;
+use crate::base::pricing;
 use chrono::{DateTime, Utc};
 use regex::bytes::Regex;
 use serde::Serialize;

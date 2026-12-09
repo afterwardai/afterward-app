@@ -105,7 +105,7 @@ fn now() -> i64 {
 
 pub fn plans() -> Vec<Plan> {
     let now = now();
-    [claude_plan(&util::data_dir(), now), codex_plan(now)].into_iter().flatten().collect()
+    [claude_plan(&crate::base::paths::cleanup_dir(), now), codex_plan(now)].into_iter().flatten().collect()
 }
 
 // MARK: the Claude Code status line
@@ -119,7 +119,7 @@ pub struct Paths {
 
 impl Paths {
     fn real() -> Paths {
-        Paths { settings: dirs::home_dir().unwrap_or_default().join(".claude/settings.json"), dir: util::data_dir() }
+        Paths { settings: dirs::home_dir().unwrap_or_default().join(".claude/settings.json"), dir: crate::base::paths::cleanup_dir() }
     }
 }
 

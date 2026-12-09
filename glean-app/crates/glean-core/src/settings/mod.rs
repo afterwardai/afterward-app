@@ -76,7 +76,7 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
 }
 
 fn set(values: &serde_json::Map<String, Value>) -> Result<Value, String> {
-    let dir = prefs::data_dir();
+    let dir = crate::base::paths::data_dir();
     migrate_once(&dir);
     crate::json(prefs::set_values_in(&dir, values)?)
 }
@@ -153,7 +153,7 @@ struct ReadSource {
 
 /// "What it reads" for the privacy page: the real places, with whether each exists on this machine.
 fn data_info() -> DataInfo {
-    let dir = prefs::data_dir();
+    let dir = crate::base::paths::data_dir();
     let home = dirs::home_dir().unwrap_or_default();
     let bytes =
         walkdir::WalkDir::new(&dir).into_iter().flatten().filter_map(|e| e.metadata().ok()).filter(|m| m.is_file()).map(|m| m.len()).sum();
@@ -203,7 +203,7 @@ fn reveal(path: &str) -> Result<Value, String> {
         return Err("That path no longer exists.".into());
     }
     let real = p.canonicalize().map_err(|e| e.to_string())?;
-    if !(real.starts_with(&home) || real.starts_with(prefs::data_dir())) {
+    if !(real.starts_with(&home) || real.starts_with(crate::base::paths::data_dir())) {
         return Err("Only paths in your home folder can be shown.".into());
     }
     #[cfg(target_os = "macos")]

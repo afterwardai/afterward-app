@@ -1,6 +1,7 @@
 //! Cursor Agent: `~/.cursor/chats/<project>/<agentId>/store.db`. Only session metadata is on disk (title, model, time);
 //! Cursor records no token or cost accounting, so sessions show zero spend.
 use super::*;
+use crate::base::project::project_from;
 use serde_json::Value;
 
 pub fn load(home: &Path) -> (Vec<UsageRow>, Vec<SessionRec>) {

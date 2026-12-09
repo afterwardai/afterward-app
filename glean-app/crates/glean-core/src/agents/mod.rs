@@ -150,7 +150,7 @@ fn tool_detail(id: &str) -> Result<Value, String> {
     let p = settings::load();
     let all = discover_skills(&p);
     let mine: Vec<&SkillInfo> = all.iter().filter(|s| s.tools.iter().any(|t| t == spec.name || t == "Shared")).collect();
-    let cache = scanner::load_cache(&prefs::data_dir());
+    let cache = scanner::load_cache(&crate::base::paths::data_dir());
     let skills: Vec<Value> = mine.iter().map(|s| json!({ "name": s.name, "description": s.description, "real_path": s.real_path, "verdict": scanner::current(s, &cache).map(|c| c.verdict()).unwrap_or("unscanned") })).collect();
     Ok(json!({
         "id": id, "skills": skills,
@@ -201,7 +201,7 @@ struct SkillRow<'a> {
 fn skills_page() -> Value {
     let p = settings::load();
     let all = discover_skills(&p);
-    let dir = prefs::data_dir();
+    let dir = crate::base::paths::data_dir();
     let cache = scanner::load_cache(&dir);
     let h = home();
     let rows: Vec<SkillRow> = all
@@ -233,7 +233,7 @@ fn skill_scan(args: &Value) -> Result<Value, String> {
     let p = settings::load();
     let targets = find_skills(&paths, &p);
     let h = home();
-    let dir = prefs::data_dir();
+    let dir = crate::base::paths::data_dir();
     let binary = scanner::locate(&h);
     let use_ss = match engine {
         "quick" => false,
@@ -284,7 +284,7 @@ fn skill_remove(args: &Value) -> Result<Value, String> {
     let p = settings::load();
     let chosen = find_skills(&paths, &p);
     let h = home();
-    let dir = prefs::data_dir();
+    let dir = crate::base::paths::data_dir();
     let roots: Vec<PathBuf> = skills::roots(&h).into_iter().map(|r| r.path).collect();
     let plan = quarantine::plan(&chosen, &h, &roots);
     let names = |idx: &[usize]| idx.iter().map(|i| chosen[*i].name.clone()).collect::<Vec<_>>();
@@ -347,7 +347,7 @@ fn skill_remove(args: &Value) -> Result<Value, String> {
 }
 
 fn quarantined(id: &str) -> Result<(quarantine::Quarantined, PathBuf), String> {
-    let qdir = quarantine::directory(&prefs::data_dir());
+    let qdir = quarantine::directory(&crate::base::paths::data_dir());
     let q = quarantine::list(&qdir).into_iter().find(|q| q.id == id).ok_or("That removed skill is no longer in the quarantine.")?;
     Ok((q, qdir))
 }
@@ -379,7 +379,7 @@ fn skill_forget(args: &Value) -> Result<Value, String> {
 fn safety_page() -> Result<Value, String> {
     let p = settings::load();
     let h = home();
-    let dir = prefs::data_dir();
+    let dir = crate::base::paths::data_dir();
     let all = discover_skills(&p);
     let mut cache = scanner::load_cache(&dir);
     let roots: Vec<PathBuf> = skills::roots(&h).into_iter().map(|r| r.path).collect();
@@ -408,7 +408,7 @@ fn safety_page() -> Result<Value, String> {
 
 fn usage_now() -> usage::Usage {
     let root = crate::sessions::claude_root().unwrap_or_default();
-    usage::collect(&root, 30, Some(&prefs::data_dir().join("usage-cache.json")))
+    usage::collect(&root, 30, Some(&crate::base::paths::data_dir().join("usage-cache.json")))
 }
 
 fn mcp_page() -> Value {

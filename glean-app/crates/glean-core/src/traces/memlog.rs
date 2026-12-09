@@ -22,7 +22,7 @@ const MAX_BYTES: u64 = 4 << 20;
 static LAST_WRITE: Mutex<Option<Instant>> = Mutex::new(None);
 
 pub fn log_path() -> PathBuf {
-    super::index::data_dir().join("agent-memory.jsonl")
+    crate::base::paths::data_dir().join("agent-memory.jsonl")
 }
 
 /// Append samples, at most once every 8 seconds, and trim old ones when the file grows.

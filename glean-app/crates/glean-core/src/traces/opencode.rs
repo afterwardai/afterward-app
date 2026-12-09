@@ -1,11 +1,12 @@
 //! OpenCode keeps every session in one SQLite database, which is only ever opened read-only here.
 //! A session's id in the app is "<database>#<session id>", so nothing that moves or deletes log files can act on it.
-use super::clean::{clean_prompt, clean_title, clip, clip_head, clip_tail, command_key, short_path};
+use super::clean::{clean_prompt, clean_title, clip, clip_head, clip_tail, short_path};
 use super::detail::{self, Detail, FileEdit, Helper, HelperStep, ModelCost, Request, Span, Turn};
 use super::index::Session;
 use super::live::Tail;
 use super::outcome::{self, PrRef};
 use super::parse::{local_day, Event, Prompt, Summary};
+use crate::base::command::command_key;
 use crate::insights::usage::{open_ro, Agent, UsageRow};
 use chrono::{DateTime, Utc};
 use rusqlite::Connection;

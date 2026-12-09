@@ -1,8 +1,8 @@
 //! Agents running right now: process table, working or waiting state, session title and cost, git state of each folder.
 //! Port of Core/{Processes,ProcTable}.swift, Agents/Agents.swift `AgentScanner` and Traces/Sessions.swift `SessionPeek`.
 //! The process list comes from `sysinfo`, so it works on every platform; folders and state need the logs agents write.
-use super::clean::project_from;
 use super::{index, memlog};
+use crate::base::project::project_from;
 use chrono::{DateTime, Utc};
 use regex::Regex;
 use serde::Serialize;

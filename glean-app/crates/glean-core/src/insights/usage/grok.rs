@@ -1,6 +1,7 @@
 //! Grok CLI: `~/.grok/sessions/<project>/<id>/{summary.json,updates.jsonl}`. Only the running `totalTokens` is recorded,
 //! not an input/output split, so the whole total is priced as input (a stated lower bound for output-heavy sessions).
 use super::*;
+use crate::base::project::project_from;
 use serde_json::Value;
 
 fn date(v: Option<&Value>) -> Option<DateTime<Utc>> {
@@ -44,7 +45,7 @@ pub fn parse_dir(dir: &Path, session_id: &str) -> Option<(SessionRec, Option<Usa
         .unwrap_or(first);
     let total = std::fs::read_to_string(dir.join("updates.jsonl")).map(|t| last_total_tokens(&t)).unwrap_or(0);
     let project = project_from(&cwd);
-    let cost = if total > 0 { total as f64 * crate::insights::pricing::price(&model).input / 1e6 } else { 0.0 };
+    let cost = if total > 0 { total as f64 * crate::base::pricing::price(&model).input / 1e6 } else { 0.0 };
     let rec = SessionRec {
         file: dir.join("summary.json").to_string_lossy().into(),
         session_id: session_id.into(),

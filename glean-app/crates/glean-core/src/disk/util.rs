@@ -1,63 +1,12 @@
-//! Small helpers shared by the disk module: paths, JSON persistence, sizes, running tools.
-use serde::{de::DeserializeOwned, Serialize};
+//! Small helpers shared by the disk module: sizes and running tools.
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-pub fn home() -> PathBuf {
-    dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"))
-}
-
-/// Where Cleanup keeps its own files: a `cleanup` folder inside Glean's data folder, so it never shares file names with the
-/// Swift app's files (cleanups.json, rules.json, sizes.json...) in the same place. `GLEAN_DATA` redirects the base (tests, demos).
-pub fn data_dir() -> PathBuf {
-    let base = match std::env::var_os("GLEAN_DATA") {
-        Some(v) if !v.is_empty() => PathBuf::from(v),
-        // Tests never read or write the real folder.
-        _ if cfg!(test) => std::env::temp_dir().join("afterward-test-data"),
-        _ => dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("Glean"),
-    };
-    let d = base.join("cleanup");
-    let _ = std::fs::create_dir_all(&d);
-    d
-}
-
-pub fn load<T: DeserializeOwned>(name: &str) -> Option<T> {
-    let bytes = std::fs::read(data_dir().join(name)).ok()?;
-    match serde_json::from_slice(&bytes) {
-        Ok(v) => Some(v),
-        Err(e) => {
-            // Keep the unreadable file instead of letting the next save replace it with defaults.
-            let _ = std::fs::write(data_dir().join(format!("{name}.corrupt")), &bytes);
-            eprintln!("Glean: {name} could not be read ({e}). Kept a copy as {name}.corrupt.");
-            None
-        }
-    }
-}
-
-pub fn save<T: Serialize>(name: &str, v: &T) {
-    let dir = data_dir();
-    let tmp = dir.join(format!("{name}.tmp"));
-    if let Ok(bytes) = serde_json::to_vec_pretty(v) {
-        if std::fs::write(&tmp, bytes).is_ok() {
-            let _ = std::fs::rename(&tmp, dir.join(name));
-        }
-    }
-}
-
-pub fn now_iso() -> String {
-    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
-}
-pub fn parse_iso(s: &str) -> Option<chrono::DateTime<chrono::Utc>> {
-    chrono::DateTime::parse_from_rfc3339(s).ok().map(|d| d.with_timezone(&chrono::Utc))
-}
-
-pub fn tilde(p: &Path, home: &Path) -> String {
-    match p.strip_prefix(home) {
-        Ok(r) if r.as_os_str().is_empty() => "~".into(),
-        Ok(r) => format!("~/{}", r.display()),
-        Err(_) => p.display().to_string(),
-    }
-}
+pub use crate::base::{
+    cleanup_store::{load, save},
+    paths::{home, tilde},
+    time::{now_iso, parse_iso},
+};
 
 /// Run a program, return (exit status, stdout+stderr). Never panics; a missing program is status -1.
 pub fn run(prog: &str, args: &[&str], cwd: Option<&Path>) -> (i32, String) {

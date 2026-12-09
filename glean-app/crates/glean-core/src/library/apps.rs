@@ -3,6 +3,7 @@
 //! unless `confirm` is true, and only moves to the Trash.
 use super::trust::{leftover_holds_data, leftover_tier, Tier};
 use super::*;
+use crate::base::parallel::par_map;
 use base64::Engine;
 use regex::Regex;
 use std::collections::{BTreeMap, HashMap};

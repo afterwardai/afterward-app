@@ -4,6 +4,7 @@ use serde_json::Value;
 pub mod activity;
 pub mod agents;
 pub mod background;
+pub mod base;
 pub mod disk;
 pub mod insights;
 pub mod library;

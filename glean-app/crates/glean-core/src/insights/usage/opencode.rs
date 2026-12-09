@@ -1,6 +1,7 @@
 //! OpenCode: `~/.local/share/opencode/opencode.db` (SQLite, read-only).
 //! A provider-reported positive `cost` becomes the row's `cost_override`; otherwise the cost is estimated from tokens.
 use super::*;
+use crate::base::project::project_from;
 
 pub fn db_path(home: &Path) -> PathBuf {
     home.join(".local/share/opencode/opencode.db")

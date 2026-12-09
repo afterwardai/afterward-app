@@ -12,7 +12,7 @@ pub struct Plan {
 }
 
 pub fn dir() -> PathBuf {
-    let d = data_dir().join("Archive");
+    let d = crate::base::paths::cleanup_dir().join("Archive");
     let _ = std::fs::create_dir_all(&d);
     d
 }

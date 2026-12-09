@@ -301,10 +301,8 @@ pub fn load_cache(data_dir: &Path) -> HashMap<String, SkillScan> {
     std::fs::read_to_string(cache_path(data_dir)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
 }
 pub fn save_cache(data_dir: &Path, c: &HashMap<String, SkillScan>) -> Result<(), String> {
-    std::fs::create_dir_all(data_dir).map_err(|e| e.to_string())?;
-    let tmp = data_dir.join("skill-scans.json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec(c).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    std::fs::rename(tmp, cache_path(data_dir)).map_err(|e| e.to_string())
+    let bytes = serde_json::to_vec(c).map_err(|e| e.to_string())?;
+    crate::base::store::write_atomic(&cache_path(data_dir), &bytes).map_err(|e| e.to_string())
 }
 /// A saved result only counts while the skill's files are unchanged.
 pub fn current<'a>(skill: &SkillInfo, cache: &'a HashMap<String, SkillScan>) -> Option<&'a SkillScan> {

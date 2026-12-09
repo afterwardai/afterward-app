@@ -1,6 +1,7 @@
 //! Large and old files, and the folder map. Port of Cleanup/LargeFiles.swift (and the folder view of DiskView.swift).
 use super::trust::{file_regret, file_tier, Tier};
 use super::*;
+use crate::base::parallel::par_map;
 use std::time::UNIX_EPOCH;
 
 #[derive(Serialize, Clone, Debug)]

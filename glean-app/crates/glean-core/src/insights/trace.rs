@@ -3,7 +3,10 @@
 //! event lists, which only the session inspector needs.
 //!
 //! Days in per-day tables are local calendar days, keyed by `num_days_from_ce`.
-use super::usage::{cached, clean_title, file_sig, par_map, project_from};
+use super::usage::{cached, clean_title, file_sig};
+use crate::base::command::command_key;
+use crate::base::parallel::par_map;
+use crate::base::project::project_from;
 use chrono::{DateTime, Datelike, Local, Utc};
 use regex::Regex;
 use serde::Serialize;
@@ -95,54 +98,6 @@ pub fn day_key(dt: DateTime<Utc>) -> i32 {
 }
 pub fn today_key() -> i32 {
     Local::now().date_naive().num_days_from_ce()
-}
-
-const MULTI_WORD: [&str; 22] = [
-    "npm",
-    "pnpm",
-    "yarn",
-    "bun",
-    "cargo",
-    "git",
-    "swift",
-    "go",
-    "make",
-    "docker",
-    "npx",
-    "uv",
-    "gh",
-    "kubectl",
-    "brew",
-    "pip",
-    "pip3",
-    "python",
-    "python3",
-    "node",
-    "xcodebuild",
-    "deno",
-];
-
-/// "cd x && cargo test --all" becomes "cargo test": what the command is, without its arguments.
-pub fn command_key(cmd: &str) -> String {
-    let mut c = cmd.to_string();
-    for sep in ["&&", ";", "|"] {
-        if let Some(i) = c.find(sep) {
-            if c[..i].trim().starts_with("cd ") {
-                c = c[i + sep.len()..].to_string();
-            }
-        }
-    }
-    let words: Vec<&str> = c.split([' ', '\n']).filter(|w| !w.is_empty()).filter(|w| !w.contains('=') || w.starts_with('-')).collect();
-    let Some(first) = words.first() else { return "shell".into() };
-    let head = first.trim_end_matches('/').rsplit('/').next().unwrap_or("");
-    let cut = |s: String| -> String { s.chars().take(40).collect() };
-    if !MULTI_WORD.contains(&head) || words.len() < 2 || words[1].starts_with('-') {
-        return cut(head.to_string());
-    }
-    if matches!(head, "npm" | "pnpm" | "yarn" | "bun") && words[1] == "run" && words.len() > 2 {
-        return cut(format!("{head} run {}", words[2]));
-    }
-    cut(format!("{head} {}", words[1]))
 }
 
 fn clip(s: &str, n: usize) -> String {
@@ -493,7 +448,7 @@ pub fn files(root: &Path) -> Vec<PathBuf> {
 pub fn load(home: &Path) -> Vec<TraceSummary> {
     let list = files(&home.join(".claude").join("projects"));
     let h = home.to_string_lossy().to_string();
-    let parsed = par_map(&list, |p| cached("trace", p, file_sig(p), || parse_file(p, &h)));
+    let parsed = par_map(&list, crate::base::parallel::cores(), |p| cached("trace", p, file_sig(p), || parse_file(p, &h)));
     parsed.into_iter().map(|a| (*a).clone()).filter(|t| t.first.is_some() && (!t.prompts.is_empty() || t.tool_calls > 0)).collect()
 }
 
@@ -687,37 +642,15 @@ pub fn clean_prompt(t: &str) -> String {
     }
 }
 
-pub fn percentile(a: &[f64], p: f64) -> f64 {
-    if a.is_empty() {
-        return 0.0;
-    }
-    let mut s = a.to_vec();
-    s.sort_by(|x, y| x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal));
-    s[((s.len() - 1) as f64 * p + 0.5) as usize].min(*s.last().unwrap())
-}
-pub fn median(a: &[f64]) -> f64 {
-    percentile(a, 0.5)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::base::stats::{median, percentile};
 
     #[test]
     fn prompts_lose_added_tags() {
         assert_eq!(clean_prompt("<system-reminder> keep   going </system-reminder>"), "keep going");
         assert_eq!(clean_prompt("<a></a>"), "Automated message");
-    }
-
-    #[test]
-    fn command_keys() {
-        assert_eq!(command_key("cd x && cargo test --all"), "cargo test");
-        assert_eq!(command_key("pnpm run build"), "pnpm run build");
-        assert_eq!(command_key("npm install left-pad"), "npm install");
-        assert_eq!(command_key("git --no-pager log"), "git");
-        assert_eq!(command_key("FOO=1 /usr/bin/ls -la"), "ls");
-        assert_eq!(command_key("  "), "shell");
-        assert_eq!(command_key("psql -f x.sql"), "psql");
     }
 
     fn j(v: Value) -> String {

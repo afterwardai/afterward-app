@@ -2,6 +2,7 @@
 //! copies into APFS clones; this one lists the copies and lets you move all but one to the Trash. It never picks for
 //! you: the reply carries a suggested copy to keep, and a removal is refused unless a verified identical copy stays.
 use super::*;
+use crate::base::parallel::par_map;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::io::Read;

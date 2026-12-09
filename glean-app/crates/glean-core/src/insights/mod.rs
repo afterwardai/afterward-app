@@ -8,7 +8,6 @@ pub mod advice;
 pub mod config;
 pub mod csv;
 pub mod machine;
-pub mod pricing;
 pub mod trace;
 pub mod usage;
 mod views;

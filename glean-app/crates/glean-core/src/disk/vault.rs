@@ -21,7 +21,7 @@ pub struct VaultItem {
 }
 
 pub fn root() -> PathBuf {
-    let r = data_dir().join("Vault");
+    let r = crate::base::paths::cleanup_dir().join("Vault");
     let _ = std::fs::create_dir_all(&r);
     r
 }

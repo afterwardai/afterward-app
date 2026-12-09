@@ -57,12 +57,8 @@ impl NoteStore {
         Ok(n)
     }
     fn save(&self) -> Result<(), String> {
-        if let Some(d) = self.path.parent() {
-            std::fs::create_dir_all(d).map_err(|e| e.to_string())?
-        }
-        let tmp = self.path.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec(&self.notes).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &self.path).map_err(|e| e.to_string())
+        crate::base::store::write_atomic(&self.path, &serde_json::to_vec(&self.notes).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())
     }
     pub fn all_tags(&self) -> Vec<String> {
         let mut t: Vec<String> =
@@ -74,7 +70,7 @@ impl NoteStore {
 
 fn global() -> &'static Mutex<NoteStore> {
     static G: OnceLock<Mutex<NoteStore>> = OnceLock::new();
-    G.get_or_init(|| Mutex::new(NoteStore::open(&super::index::data_dir().join("trace-notes.json"))))
+    G.get_or_init(|| Mutex::new(NoteStore::open(&crate::base::paths::data_dir().join("trace-notes.json"))))
 }
 
 pub fn with<R>(f: impl FnOnce(&mut NoteStore) -> R) -> R {

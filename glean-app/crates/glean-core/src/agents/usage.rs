@@ -201,10 +201,7 @@ pub fn collect(root: &Path, days: u32, cache_file: Option<&Path>) -> Usage {
     }
     if let Some(p) = cache_file {
         if let Ok(s) = serde_json::to_vec(&next) {
-            let tmp = p.with_extension("tmp");
-            if std::fs::write(&tmp, s).is_ok() {
-                let _ = std::fs::rename(tmp, p);
-            }
+            let _ = crate::base::store::write_atomic(p, &s);
         }
     }
     total

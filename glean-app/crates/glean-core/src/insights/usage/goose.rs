@@ -1,5 +1,6 @@
 //! Goose: `~/.local/share/goose/sessions/sessions.db`. Its `usage_ledger` has one row per LLM call, with cost when known.
 use super::*;
+use crate::base::project::project_from;
 use serde_json::Value;
 
 pub fn db_path(home: &Path) -> PathBuf {

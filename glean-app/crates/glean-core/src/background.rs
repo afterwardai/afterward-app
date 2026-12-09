@@ -26,7 +26,7 @@ fn now() -> i64 {
 }
 
 pub fn last() -> Option<Last> {
-    disk::util::load(FILE)
+    crate::base::cleanup_store::load(FILE)
 }
 
 fn digest(sc: &Scan, at: i64) -> Last {
@@ -38,14 +38,14 @@ fn digest(sc: &Scan, at: i64) -> Last {
 
 /// Every scan, whoever asked for it, updates the number.
 pub fn remember(sc: &Scan) {
-    disk::util::save(FILE, &digest(sc, now()));
+    crate::base::cleanup_store::save(FILE, &digest(sc, now()));
 }
 
 /// After a cleanup the old number would promise space that is already gone.
 pub fn cleared(bytes: u64) {
     if let Some(mut l) = last() {
         l.safe_bytes = l.safe_bytes.saturating_sub(bytes);
-        disk::util::save(FILE, &l);
+        crate::base::cleanup_store::save(FILE, &l);
     }
 }
 

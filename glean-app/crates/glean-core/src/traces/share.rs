@@ -213,7 +213,7 @@ pub fn save_download(dir: &Path, name: &str, text: &str) -> Result<PathBuf, Stri
 }
 
 pub fn downloads_dir() -> PathBuf {
-    dirs::download_dir().unwrap_or_else(super::index::data_dir)
+    dirs::download_dir().unwrap_or_else(crate::base::paths::data_dir)
 }
 
 // MARK: resume, reveal
@@ -241,7 +241,7 @@ pub fn resume_script(agent: &str, session_id: &str, file: &str, cwd: &str) -> Op
 #[cfg(target_os = "macos")]
 pub fn open_resume(script: &str, session_id: &str) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
-    let dir = super::index::data_dir();
+    let dir = crate::base::paths::data_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(format!("resume-{}.command", session_id.chars().take(8).collect::<String>()));
     std::fs::write(&path, script).map_err(|e| e.to_string())?;

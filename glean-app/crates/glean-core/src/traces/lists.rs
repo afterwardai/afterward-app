@@ -1,6 +1,7 @@
 //! The Prompts and Logs pages. Port of Traces/SessionsExtras.swift (the numbers are worked out here, not in the window).
 use super::index::Session;
 use super::parse::Prompt;
+use crate::base::stats::median;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -8,18 +9,6 @@ use serde_json::{json, Value};
 pub const DAYS: i64 = 30;
 pub const MAX_PROMPTS: usize = 20_000;
 pub const MAX_LOGS: usize = 5000;
-
-pub fn median(a: &[f64]) -> f64 {
-    percentile(a, 0.5)
-}
-pub fn percentile(a: &[f64], p: f64) -> f64 {
-    if a.is_empty() {
-        return 0.0;
-    }
-    let mut s = a.to_vec();
-    s.sort_by(|x, y| x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal));
-    s[(((s.len() - 1) as f64 * p + 0.5) as usize).min(s.len() - 1)]
-}
 
 fn recent(all: &[Session]) -> impl Iterator<Item = &Session> {
     let cutoff = Utc::now() - chrono::Duration::days(DAYS);
@@ -428,14 +417,6 @@ mod tests {
     }
     fn prompt(text: &str, words: u32, turns: u32, secs: f64, file: bool) -> Prompt {
         Prompt { at: Utc::now(), text: text.into(), words, turns, seconds: secs, names_file: file, ..Default::default() }
-    }
-
-    #[test]
-    fn median_matches_the_swift_rounding() {
-        assert_eq!(median(&[]), 0.0);
-        assert_eq!(median(&[5.0]), 5.0);
-        assert_eq!(median(&[1.0, 2.0, 3.0, 4.0]), 3.0); // index (3*0.5+0.5) = 2
-        assert_eq!(median(&[9.0, 1.0, 5.0]), 5.0);
     }
 
     #[test]

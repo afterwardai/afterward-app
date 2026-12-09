@@ -9,8 +9,8 @@ const KEEP_FILE: &str = "keep-folders.json";
 /// Folders the user wants left out of every cleanup list, rule and basket. Settings keeps them in prefs.json; the older
 /// keep-folders.json still counts, so no folder ever loses its protection by being stored in the other place.
 pub fn keep_folders() -> Vec<PathBuf> {
-    let older = crate::disk::util::load::<Vec<String>>(KEEP_FILE).unwrap_or_default();
-    kept_list(&crate::settings::load().keep_folders, &older, &crate::disk::util::home())
+    let older = crate::base::cleanup_store::load::<Vec<String>>(KEEP_FILE).unwrap_or_default();
+    kept_list(&crate::settings::load().keep_folders, &older, &crate::base::paths::home())
 }
 
 /// Both lists as paths, once each. "~/x" means a folder in the home folder, as people type it.
@@ -32,7 +32,7 @@ fn kept_list(settings: &[String], older: &[String], home: &Path) -> Vec<PathBuf>
 pub fn set_keep_folders(list: &[String]) -> Result<(), String> {
     let clean: Vec<String> = list.iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
     crate::settings::prefs::update(|p| p.keep_folders = clean)?;
-    crate::disk::util::save(KEEP_FILE, &Vec::<String>::new());
+    crate::base::cleanup_store::save(KEEP_FILE, &Vec::<String>::new());
     Ok(())
 }
 

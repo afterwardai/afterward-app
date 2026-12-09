@@ -3,6 +3,7 @@
 //! Ollama's, which go through `ollama rm` so layers other models share are kept.
 use super::trust::{model_tier, Tier};
 use super::*;
+use crate::base::parallel::par_map;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;

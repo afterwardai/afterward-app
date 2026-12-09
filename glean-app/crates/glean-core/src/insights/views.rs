@@ -1,9 +1,11 @@
 //! JSON shapes for each Insights page. Every function reads the real logs, never fails on a missing agent, and returns
 //! plain numbers; the UI owns formatting.
 use super::advice::{self, Advice};
-use super::trace::{self, median, percentile, TraceAgg, TraceSummary};
+use super::trace::{self, TraceAgg, TraceSummary};
 use super::usage::{self, today, Agent, CostParts, LoadOpts, SessionRec, UsageData, UsageRow};
 use super::{config, csv, machine};
+use crate::base::stats::median;
+use crate::base::stats::percentile;
 use chrono::{Datelike, Duration, Local, NaiveDate, Utc};
 use serde_json::{json, Value};
 use std::{
@@ -469,16 +471,13 @@ fn context_json(w: &Windows, traces: &[TraceSummary], rows: &[UsageRow], today: 
 // Findings and advisor
 
 fn dismissals_path() -> PathBuf {
-    dirs::data_dir().unwrap_or_else(|| home().join(".local/share")).join("Glean").join("insights-dismissed.json")
+    crate::base::paths::data_dir().join("insights-dismissed.json")
 }
 fn read_dismissals(p: &std::path::Path) -> BTreeMap<String, String> {
     std::fs::read_to_string(p).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 fn write_dismissals(p: &std::path::Path, d: &BTreeMap<String, String>) -> Result<(), String> {
-    if let Some(dir) = p.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    std::fs::write(p, serde_json::to_string_pretty(d).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    crate::base::store::write_atomic(p, serde_json::to_string_pretty(d).map_err(|e| e.to_string())?.as_bytes()).map_err(|e| e.to_string())
 }
 
 /// A finding comes back when its wording changes, because the numbers in it did.

@@ -8,13 +8,10 @@ use std::{
     any::Any,
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::{
-        atomic::{AtomicUsize, Ordering},
-        Arc, Mutex, OnceLock,
-    },
+    sync::{Arc, Mutex, OnceLock},
 };
 
-use super::pricing;
+use crate::base::pricing;
 
 pub mod aider;
 pub mod claude;
@@ -268,25 +265,6 @@ pub fn from_secs(s: i64) -> Option<DateTime<Utc>> {
     DateTime::from_timestamp(s, 0)
 }
 
-fn last_component(s: &str) -> &str {
-    s.trim_end_matches('/').rsplit('/').next().unwrap_or("")
-}
-
-/// The project a working directory belongs to: worktrees and Conductor workspaces map back to their repository name.
-pub fn project_from(cwd: &str) -> String {
-    if let Some(i) = cwd.find("/.claude/worktrees/") {
-        return last_component(&cwd[..i]).to_string();
-    }
-    if let Some(i) = cwd.find("/conductor/workspaces/") {
-        return cwd[i + "/conductor/workspaces/".len()..].split('/').next().unwrap_or("").to_string();
-    }
-    if cwd.is_empty() {
-        "unknown".into()
-    } else {
-        last_component(cwd).to_string()
-    }
-}
-
 /// Skill and slash-command expansions bury the real request after `ARGUMENTS:`; pasted images lead with `[Image: ...]`.
 pub fn clean_title(t: &str) -> Option<String> {
     let mut t = t.to_string();
@@ -346,30 +324,6 @@ pub fn cached<T: Send + Sync + 'static>(kind: &'static str, key: &Path, sig: Str
     let v = Arc::new(parse());
     cache().lock().unwrap().insert(k, (sig, v.clone() as Arc<dyn Any + Send + Sync>));
     v
-}
-
-/// Run `f` over `items` on a few threads, keeping the order of the results.
-pub fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
-    let n = items.len();
-    if n == 0 {
-        return Vec::new();
-    }
-    let next = AtomicUsize::new(0);
-    let out: Mutex<Vec<Option<R>>> = Mutex::new((0..n).map(|_| None).collect());
-    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8).min(n);
-    std::thread::scope(|s| {
-        for _ in 0..threads {
-            s.spawn(|| loop {
-                let i = next.fetch_add(1, Ordering::Relaxed);
-                if i >= n {
-                    break;
-                }
-                let r = f(&items[i]);
-                out.lock().unwrap()[i] = Some(r);
-            });
-        }
-    });
-    out.into_inner().unwrap().into_iter().map(|x| x.unwrap()).collect()
 }
 
 /// Every `*.jsonl` file under `root` modified within `days` days.
@@ -463,13 +417,6 @@ pub fn load(opts: &LoadOpts) -> UsageData {
 mod tests {
     use super::*;
     #[test]
-    fn project_names() {
-        assert_eq!(project_from("/Users/x/Developer/glean"), "glean");
-        assert_eq!(project_from("/Users/x/Developer/glean/.claude/worktrees/feat-a"), "glean");
-        assert_eq!(project_from("/Users/x/conductor/workspaces/glean/lima"), "glean");
-        assert_eq!(project_from(""), "unknown");
-    }
-    #[test]
     fn titles() {
         assert_eq!(clean_title("Base directory for this skill: /x"), None);
         assert_eq!(clean_title("/skill ARGUMENTS: fix the retry loop\n"), Some("fix the retry loop".into()));
@@ -493,10 +440,5 @@ mod tests {
         z.cost_override = Some(0.5);
         assert_eq!(z.cost_parts().input, 0.5);
         assert_eq!(z.family(), "Pi");
-    }
-    #[test]
-    fn par_map_keeps_order() {
-        let v: Vec<u32> = (0..100).collect();
-        assert_eq!(par_map(&v, |x| x * 2), (0..100).map(|x| x * 2).collect::<Vec<_>>());
     }
 }

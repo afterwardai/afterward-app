@@ -1,0 +1,33 @@
+# Formatting, lint and tests for the Rust app. The same checks run locally with: sh glean-app/scripts/check.sh
+name: Rust
+
+on:
+  push:
+    branches: [main]
+    paths: ["glean-app/**", ".github/workflows/rust.yml"]
+  pull_request:
+    paths: ["glean-app/**", ".github/workflows/rust.yml"]
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: rustup toolchain install 1.91 --profile minimal --component rustfmt,clippy && rustup default 1.91
+
+      # The app shell needs the built screens before it compiles.
+      - name: Screens
+        working-directory: glean-app
+        run: npm install -g pnpm && pnpm install && pnpm build
+
+      - name: Format, lint, test
+        run: sh glean-app/scripts/check.sh

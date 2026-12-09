@@ -1,5 +1,7 @@
 //! Claude Code: `~/.claude/projects/**/*.jsonl`.
 use super::*;
+use crate::base::parallel::par_map;
+use crate::base::project::project_from;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -113,7 +115,8 @@ pub fn parse_file(path: &Path) -> FileResult {
 
 pub fn load(root: &Path, days: i64) -> (Vec<UsageRow>, Vec<SessionRec>) {
     let files = recent_jsonl(root, days);
-    let parsed: Vec<Arc<FileResult>> = par_map(&files, |p| cached("claude", p, file_sig(p), || parse_file(p)));
+    let parsed: Vec<Arc<FileResult>> =
+        par_map(&files, crate::base::parallel::cores(), |p| cached("claude", p, file_sig(p), || parse_file(p)));
     combine(&files, &parsed)
 }
 

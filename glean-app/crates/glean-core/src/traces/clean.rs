@@ -1,5 +1,4 @@
 //! Small text helpers shared by the parsers: prompt cleaning, shell command keys, project names.
-use std::path::Path;
 
 /// One line, cut to `n` characters with an ellipsis.
 pub fn clip(s: &str, n: usize) -> String {
@@ -137,69 +136,6 @@ pub fn clean_title(raw: &str) -> Option<String> {
     clean_prompt(t, 100)
 }
 
-const MULTI_WORD: [&str; 22] = [
-    "npm",
-    "pnpm",
-    "yarn",
-    "bun",
-    "cargo",
-    "git",
-    "swift",
-    "go",
-    "make",
-    "docker",
-    "npx",
-    "uv",
-    "gh",
-    "kubectl",
-    "brew",
-    "pip",
-    "pip3",
-    "python",
-    "python3",
-    "node",
-    "xcodebuild",
-    "deno",
-];
-
-/// "cd x && cargo test --all" becomes "cargo test": what the command is, without its arguments.
-pub fn command_key(cmd: &str) -> String {
-    let mut c: &str = cmd;
-    for sep in ["&&", ";", "|"] {
-        if let Some(i) = c.find(sep) {
-            if c[..i].trim().starts_with("cd ") {
-                c = &c[i + sep.len()..]
-            }
-        }
-    }
-    let words: Vec<&str> = c.split([' ', '\n']).filter(|w| !w.is_empty()).filter(|w| !w.contains('=') || w.starts_with('-')).collect();
-    let Some(first) = words.first() else { return "shell".into() };
-    let head = Path::new(first).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| first.to_string());
-    if !(MULTI_WORD.contains(&head.as_str()) && words.len() > 1 && !words[1].starts_with('-')) {
-        return head.chars().take(40).collect();
-    }
-    if matches!(head.as_str(), "npm" | "pnpm" | "yarn" | "bun") && words[1] == "run" && words.len() > 2 {
-        return format!("{head} run {}", words[2]).chars().take(40).collect();
-    }
-    format!("{head} {}", words[1]).chars().take(40).collect()
-}
-
-/// The project a working folder belongs to: worktree and Conductor folders map to their repo.
-pub fn project_from(cwd: &str) -> String {
-    let last = |s: &str| Path::new(s).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    if let Some(i) = cwd.find("/.claude/worktrees/") {
-        return last(&cwd[..i]);
-    }
-    if let Some(i) = cwd.find("/conductor/workspaces/") {
-        return cwd[i + "/conductor/workspaces/".len()..].split('/').next().unwrap_or("").to_string();
-    }
-    if cwd.is_empty() {
-        "unknown".into()
-    } else {
-        last(cwd)
-    }
-}
-
 /// Replace the working folder and home prefix so paths read short.
 pub fn short_path(p: &str, cwd: &str) -> String {
     let home = dirs::home_dir().map(|h| h.to_string_lossy().to_string()).unwrap_or_default();
@@ -213,15 +149,6 @@ pub fn short_path(p: &str, cwd: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn command_keys() {
-        assert_eq!(command_key("cd x && cargo test --all"), "cargo test");
-        assert_eq!(command_key("pnpm run build"), "pnpm run build");
-        assert_eq!(command_key("FOO=1 /usr/bin/ls -la"), "ls");
-        assert_eq!(command_key("git -C x status"), "git");
-        assert_eq!(command_key(""), "shell");
-        assert_eq!(command_key("npm install"), "npm install");
-    }
     #[test]
     fn prompts() {
         assert_eq!(clean_prompt("[Image: a.png] fix the thing", 100).as_deref(), Some("fix the thing"));
@@ -244,13 +171,6 @@ mod tests {
             Some("One PR each please")
         );
         assert_eq!(clean_prompt("Background (from another session): Fix it", 100).as_deref(), Some("Fix it"));
-    }
-    #[test]
-    fn projects() {
-        assert_eq!(project_from("/Users/x/repo/.claude/worktrees/foo"), "repo");
-        assert_eq!(project_from("/Users/x/conductor/workspaces/acme/city"), "acme");
-        assert_eq!(project_from(""), "unknown");
-        assert_eq!(project_from("/a/b"), "b");
     }
     #[test]
     fn clips() {

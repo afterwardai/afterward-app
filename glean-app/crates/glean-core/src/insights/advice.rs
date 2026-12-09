@@ -1,8 +1,9 @@
 //! What your own history suggests changing: which agent was cheapest for each kind of task, which servers and hooks earn
 //! their place, and which habits cost time. Port of Insights/Advice.swift.
 use super::config::McpServer;
-use super::trace::{median, TraceAgg, TraceSummary};
+use super::trace::{TraceAgg, TraceSummary};
 use super::usage::{Agent, SessionRec};
+use crate::base::stats::median;
 use chrono::{Duration, Utc};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};

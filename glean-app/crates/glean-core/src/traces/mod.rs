@@ -20,7 +20,6 @@ pub mod notes;
 pub mod opencode;
 pub mod outcome;
 pub mod parse;
-pub mod pricing;
 mod recent;
 pub mod share;
 
@@ -248,7 +247,7 @@ fn detail_of(file: &Path, sum: &parse::Summary, mut det: detail::Detail) -> Resu
     let usual = {
         let mut costs: Vec<f64> = sessions().iter().take(200).map(|s| s.cost()).filter(|c| *c > 0.0).collect();
         costs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        lists::median(&costs)
+        crate::base::stats::median(&costs)
     };
     let note = notes::with(|n| n.get(&file.to_string_lossy()));
     // Asking GitHub takes seconds, and the trace must not wait for it: show what is known and ask for next time.

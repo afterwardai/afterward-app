@@ -1,5 +1,7 @@
 //! Codex: `~/.codex/sessions/**/*.jsonl`. Token counts are running totals, so a day's usage is the difference.
 use super::*;
+use crate::base::parallel::par_map;
+use crate::base::project::project_from;
 use serde_json::Value;
 
 type Parsed = (Vec<UsageRow>, Option<SessionRec>, Option<(DateTime<Utc>, CodexLimits)>);
@@ -92,7 +94,7 @@ pub fn parse_text(text: &str, path: &str, bytes: u64) -> Parsed {
 
 pub fn load(root: &Path, days: i64) -> (Vec<UsageRow>, Vec<SessionRec>, Option<CodexLimits>) {
     let files = recent_jsonl(root, days);
-    let parsed = par_map(&files, |p| {
+    let parsed = par_map(&files, crate::base::parallel::cores(), |p| {
         cached("codex", p, file_sig(p), || {
             let text = std::fs::read(p).map(|b| String::from_utf8_lossy(&b).to_string()).unwrap_or_default();
             parse_text(&text, &p.to_string_lossy(), file_size(p))

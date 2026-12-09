@@ -83,7 +83,7 @@ pub struct TraceFacts {
 /// "Running" while the log is fresh, then what the session left behind. Logs of other agents say only that they ended.
 /// A link names a project by its repository ("app") or by one folder of it, such as a worktree.
 pub fn in_project(cwd: &str, name: &str) -> bool {
-    super::clean::project_from(cwd) == name
+    crate::base::project::project_from(cwd) == name
         || cwd.trim_end_matches('/').rsplit('/').next() == Some(name)
         || ["/.claude/worktrees/", "/.worktrees/"]
             .iter()

@@ -145,18 +145,6 @@ impl Prefs {
     }
 }
 
-/// Where Glean keeps its own data. `GLEAN_DATA_DIR` or `GLEAN_DATA` replaces it (tests and the example binaries use that).
-pub fn data_dir() -> PathBuf {
-    if let Some(p) = ["GLEAN_DATA_DIR", "GLEAN_DATA"].iter().find_map(|v| std::env::var_os(v).filter(|p| !p.is_empty())) {
-        return PathBuf::from(p);
-    }
-    // Tests never read or write the real folder.
-    if cfg!(test) {
-        return std::env::temp_dir().join("afterward-test-data");
-    }
-    dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("Glean")
-}
-
 pub fn prefs_path(dir: &Path) -> PathBuf {
     dir.join("prefs.json")
 }
@@ -166,14 +154,12 @@ pub fn load_from(dir: &Path) -> Prefs {
 }
 
 pub fn save_to(dir: &Path, p: &Prefs) -> Result<(), String> {
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let tmp = dir.join("prefs.json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(p).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, prefs_path(dir)).map_err(|e| e.to_string())
+    let bytes = serde_json::to_vec_pretty(p).map_err(|e| e.to_string())?;
+    crate::base::store::write_atomic(&prefs_path(dir), &bytes).map_err(|e| e.to_string())
 }
 
 pub fn load() -> Prefs {
-    let d = data_dir();
+    let d = crate::base::paths::data_dir();
     super::migrate::run(&d);
     load_from(&d)
 }
@@ -188,7 +174,7 @@ pub fn update_in(dir: &Path, f: impl FnOnce(&mut Prefs)) -> Result<Prefs, String
     Ok(p)
 }
 pub fn update(f: impl FnOnce(&mut Prefs)) -> Result<Prefs, String> {
-    let d = data_dir();
+    let d = crate::base::paths::data_dir();
     super::migrate::run(&d);
     update_in(&d, f)
 }

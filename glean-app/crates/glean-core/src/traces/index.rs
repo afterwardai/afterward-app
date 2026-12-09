@@ -1,8 +1,12 @@
 //! Finds every agent session log, summarises each once, and remembers the result by file size and date.
 //! Claude Code logs get the full summary; Codex and Pi logs get the basics (title, folder, tokens, cost).
-use super::clean::{clean_title, project_from};
+use super::clean::clean_title;
 use super::parse::{local_day, parse_file, Summary};
-use super::pricing;
+use crate::base::project::project_from;
+use crate::base::{
+    parallel::{cores, par_map},
+    pricing,
+};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -11,10 +15,7 @@ use std::{
     fs::File,
     io::{BufRead, BufReader},
     path::{Path, PathBuf},
-    sync::{
-        atomic::{AtomicUsize, Ordering},
-        Arc, Mutex, OnceLock,
-    },
+    sync::{Arc, Mutex, OnceLock},
     time::{Duration, SystemTime},
 };
 
@@ -97,16 +98,8 @@ struct DiskItem {
     s: Summary,
 }
 
-pub fn data_dir() -> PathBuf {
-    if let Ok(c) = std::env::var("GLEAN_DATA") {
-        if !c.is_empty() {
-            return PathBuf::from(c);
-        }
-    }
-    dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("Glean")
-}
 fn disk_file() -> PathBuf {
-    data_dir().join("traces-index-v1.json")
+    crate::base::paths::data_dir().join("traces-index-v1.json")
 }
 
 fn restore() {
@@ -130,7 +123,7 @@ fn save(keep: &std::collections::HashSet<String>) {
         c.retain(|k, _| keep.contains(k));
         c.iter().map(|(k, (sig, s))| (k.clone(), DiskItem { sig: sig.clone(), s: (**s).clone() })).collect()
     };
-    let dir = data_dir();
+    let dir = crate::base::paths::data_dir();
     if std::fs::create_dir_all(&dir).is_err() {
         return;
     }
@@ -351,27 +344,14 @@ fn counts(s: &Summary) -> bool {
 }
 
 fn parse_many(todo: Vec<(PathBuf, Kind, String)>) -> Vec<(String, String, Arc<Summary>)> {
-    if todo.is_empty() {
-        return vec![];
-    }
-    let next = AtomicUsize::new(0);
-    let out: Mutex<Vec<(String, String, Arc<Summary>)>> = Mutex::new(Vec::with_capacity(todo.len()));
-    let n = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 8).min(todo.len());
-    std::thread::scope(|sc| {
-        for _ in 0..n {
-            sc.spawn(|| loop {
-                let i = next.fetch_add(1, Ordering::Relaxed);
-                let Some((p, kind, sig)) = todo.get(i) else { break };
-                let sum = match kind {
-                    Kind::Claude => parse_file(p),
-                    Kind::Codex => parse_codex(p),
-                    Kind::Pi => parse_pi(p),
-                };
-                out.lock().unwrap().push((p.to_string_lossy().to_string(), sig.clone(), Arc::new(sum)));
-            });
-        }
-    });
-    out.into_inner().unwrap()
+    par_map(&todo, cores(), |(p, kind, sig)| {
+        let sum = match kind {
+            Kind::Claude => parse_file(p),
+            Kind::Codex => parse_codex(p),
+            Kind::Pi => parse_pi(p),
+        };
+        (p.to_string_lossy().to_string(), sig.clone(), Arc::new(sum))
+    })
 }
 
 /// Parse one log right now, through the cache. Used when a single session is opened.
