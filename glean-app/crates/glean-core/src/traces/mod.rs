@@ -6,6 +6,8 @@
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 
 pub mod clean;
 pub mod detail;
@@ -18,13 +20,25 @@ pub mod notes;
 pub mod opencode;
 pub mod outcome;
 pub mod parse;
+mod recent;
 pub mod pricing;
 pub mod share;
 
 /// How far back sessions are listed. The longest period the Sessions page can show is 90 days.
 const SESSION_DAYS: u64 = 90;
 
-fn sessions() -> Vec<index::Session> { index::load(&index::Roots::real(), SESSION_DAYS) }
+/// How old a reading of the logs may be and still be handed out without reading again.
+const FRESH: Duration = Duration::from_secs(3);
+/// Up to this age it is handed out at once while a newer one is read behind it.
+const USABLE: Duration = Duration::from_secs(90);
+
+fn sessions() -> Arc<Vec<index::Session>> {
+    static LOGS: LazyLock<recent::Recent<Vec<index::Session>>> = LazyLock::new(|| recent::Recent::new(FRESH, USABLE));
+    LOGS.get(|| index::load(&index::Roots::real(), SESSION_DAYS))
+}
+
+/// Reads the logs before the first screen asks for them.
+pub fn warm() { sessions(); }
 
 fn args<T: for<'de> Deserialize<'de> + Default>(v: &Value) -> Result<T, String> {
     if v.is_null() { return Ok(T::default()) }
@@ -156,6 +170,7 @@ pub fn call(method: &str, a: &Value) -> Result<Value, String> {
                 return Ok(json!({ "dry_run": true, "path": f, "bytes": bytes, "note": "Pass confirm: true to move this log to the Trash." }));
             }
             crate::safety::trash(&f)?;
+            recent::forget_all();
             Ok(json!({ "dry_run": false, "trashed": f, "bytes": bytes }))
         }
         _ => Err(format!("traces.{method} is not implemented")),
@@ -185,8 +200,9 @@ fn detail_of(file: &Path, sum: &parse::Summary, mut det: detail::Detail) -> Resu
         lists::median(&costs)
     };
     let note = notes::with(|n| n.get(&file.to_string_lossy()));
-    // One session was asked for, so it is worth a moment to ask GitHub where its pull requests stand.
-    let states = outcome::refresh(&sum.made.prs.iter().map(|p| p.url.clone()).collect::<Vec<_>>());
+    // Asking GitHub takes seconds, and the trace must not wait for it: show what is known and ask for next time.
+    let states = outcome::states();
+    outcome::refresh_later(sum.made.prs.iter().map(|p| p.url.clone()).collect());
     let cache_total = det.models.iter().map(|m| m.input + m.cache_read + m.cache_write).sum::<u64>();
     let cache_read = det.models.iter().map(|m| m.cache_read).sum::<u64>();
     Ok(json!({

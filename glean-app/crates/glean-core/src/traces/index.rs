@@ -91,6 +91,15 @@ fn save(keep: &std::collections::HashSet<String>) {
     }
 }
 
+/// Running agents change their logs constantly; writing the index once a minute is enough for the next start.
+fn due_to_save() -> bool {
+    static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap();
+    if last.is_some_and(|t| t.elapsed() < Duration::from_secs(60)) { return false }
+    *last = Some(std::time::Instant::now());
+    true
+}
+
 fn signature(p: &Path) -> String {
     let m = std::fs::metadata(p).ok();
     let t = m.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).map(|d| d.as_millis()).unwrap_or(0);
@@ -164,7 +173,7 @@ pub fn load(roots: &Roots, days: u64) -> Vec<Session> {
         let mut c = cache().lock().unwrap();
         for (key, sig, sum) in &parsed { c.insert(key.clone(), (sig.clone(), sum.clone())); }
     }
-    if changed { save(&files.iter().map(|f| f.0.to_string_lossy().to_string()).collect()); }
+    if changed && due_to_save() { save(&files.iter().map(|f| f.0.to_string_lossy().to_string()).collect()); }
     let mut all: Vec<Arc<Summary>> = have.into_iter().map(|h| h.1).collect();
     all.extend(parsed.into_iter().map(|p| p.2));
     let mut out = assemble(all);

@@ -116,7 +116,7 @@ fn update(all: &mut States, urls: &[String], now: i64, list: impl Fn(&str) -> Ha
 static ASKING: Mutex<()> = Mutex::new(());
 
 /// Bring the states of these pull requests up to date. Slow: it talks to GitHub.
-pub fn refresh(urls: &[String]) -> States {
+fn refresh(urls: &[String]) -> States {
     let _one = ASKING.lock().unwrap_or_else(|e| e.into_inner());
     let mut all = states();
     if update(&mut all, urls, chrono::Utc::now().timestamp(), list, ask) { util::save(FILE, &all) }

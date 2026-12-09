@@ -3,6 +3,7 @@ import { Loading } from "./brand";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Ico, iconFor, type IconName } from "./icons";
 import { Spark } from "./Spark";
+import { read, remembered } from "./api";
 
 export const Card = ({ children, pad, className = "" }: { children: ReactNode; pad?: boolean; className?: string }) =>
   <section className={`card ${pad ? "pad" : ""} ${className}`}>{children}</section>;
@@ -119,12 +120,24 @@ export function useLoad<T>(load: () => Promise<{ data: T; sample: boolean }>, de
   const [s, set] = useState<{ data: T | null; sample: boolean; error: string | null; loading: boolean }>({ data: null, sample: false, error: null, loading: true });
   const [n, setN] = useState(0);
   const asked = useRef(false); // true when the person pressed a button, so the reading state stays long enough to be seen
+  const shown = useRef<string | null>(null); // which reading is on screen
   useEffect(() => {
-    let live = true;
+    let live = true, busy = false;
     const hold = asked.current ? 700 : 0; asked.current = false;
     set((p) => (p.loading ? p : { ...p, loading: true })); // polls below do not set this, so they stay quiet
-    const run = (ms = 0) => atLeast(ms, load()).then((r) => live && set({ data: r.data, sample: r.sample, error: null, loading: false })).catch((e) => live && set((p) => ({ ...p, error: String(e), loading: false })));
-    run(hold); const t = pollMs ? setInterval(() => run(), pollMs) : undefined;
+    const run = (ms = 0, poll = false) => {
+      if (poll && busy) return; // a poll never queues up behind a slow read
+      busy = true;
+      const [work, key] = read(load, ms > 0);
+      // Something not on screen yet that was read before shows at once; the fresh reading replaces it.
+      const old = !poll && key && key !== shown.current ? remembered<{ data: T; sample: boolean }>(key) : undefined;
+      if (old) { shown.current = key; set({ data: old.data, sample: old.sample, error: null, loading: true }); }
+      atLeast(ms, work)
+        .then((r) => { if (!live) return; shown.current = key; set({ data: r.data, sample: r.sample, error: null, loading: false }); })
+        .catch((e) => live && set((p) => ({ ...p, error: String(e), loading: false })))
+        .finally(() => { busy = false; });
+    };
+    run(hold); const t = pollMs ? setInterval(() => run(0, true), pollMs) : undefined;
     return () => { live = false; if (t) clearInterval(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, n]);

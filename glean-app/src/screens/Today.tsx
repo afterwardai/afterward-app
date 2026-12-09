@@ -1,6 +1,6 @@
 // Today: both halves of the job on one screen. What you can clear from this Mac, and what your agents are doing.
 import { useEffect, useRef, useState } from "react";
-import { call, todaySummary } from "../api";
+import { call, read, remembered, todaySummary } from "../api";
 import { Loading } from "../brand";
 import { ago, bytes, percent, tokens } from "../format";
 import { Ico, type IconName } from "../icons";
@@ -36,8 +36,15 @@ export function Today({ go }: { go: Go }) {
   const [scanning, setScanning] = useState(true);
   const pick = (r: Range) => { localStorage.setItem("today.range", r); setRange(r) };
   useEffect(() => {
-    let live = true;
-    const load = () => todaySummary(+range).then((r) => { if (live) { setState(r); setShown(range); setErr(null) } }).catch((e) => live && setErr(String(e)));
+    let live = true, busy = false;
+    const load = () => {
+      if (busy) return;
+      busy = true;
+      const [work, key] = read(() => todaySummary(+range));
+      const old = key ? remembered<{ data: Summary; sample: boolean }>(key) : undefined;
+      if (old) { setState((now) => now ?? old); }
+      work.then((r) => { if (live) { setState(r); setShown(range); setErr(null) } }).catch((e) => live && setErr(String(e))).finally(() => { busy = false });
+    };
     load(); const t = setInterval(load, 30_000);
     return () => { live = false; clearInterval(t); };
   }, [range, tick]);

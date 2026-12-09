@@ -41,6 +41,8 @@ pub fn run() {
         .setup(|app| {
             glean_core::activity::start(Arc::new(Banner(app.handle().clone())));
             menubar::setup(app.handle())?;
+            // Read the session logs now, so the first screen that needs them does not wait.
+            std::thread::spawn(glean_core::traces::warm);
             Ok(())
         })
         .on_window_event(menubar::on_window_event)
