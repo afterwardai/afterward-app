@@ -3,9 +3,6 @@ contact_links:
   - name: Report a security problem
     url: https://github.com/chungquantin/glean/security/advisories/new
     about: Please report vulnerabilities privately. See SECURITY.md.
-  - name: Command reference
-    url: https://github.com/chungquantin/glean/blob/main/docs/CLI.md
-    about: Every afterward command, the skills scanner and the MCP server.
   - name: Website
     url: https://after-ward.com/
-    about: A short tour of the app and the command line.
+    about: A short tour of the app.

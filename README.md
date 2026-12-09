@@ -22,7 +22,6 @@ There is no public build yet. To hear about the first one, choose **Watch → Cu
 - **Disk.** A storage map, large and duplicate files, Docker and OrbStack data, and apps removed together with what they leave in your Library.
 - **Local models.** Ollama, LM Studio, Hugging Face, llama.cpp, ComfyUI and Whisper downloads in one list.
 - **Budgets.** Daily and weekly spending limits, a limit for each agent, and how close each plan is to running out.
-- **Command line.** An `afterward` command for what the app does, with a terminal dashboard and an MCP server. See the [command reference](docs/CLI.md).
 
 ## Supported tools
 
@@ -70,7 +69,7 @@ No. Without it you just do not get pull request status beside each workspace. In
 
 ### Is the source code here?
 
-Yes. This repository holds both versions of the app, described under [What is in this repository](#what-is-in-this-repository).
+Yes. The app is in [`afterward-app`](afterward-app).
 
 ## Similar projects
 
@@ -84,16 +83,13 @@ Afterward is built for the mess coding agents make. These cover neighbouring gro
 
 | Folder | What is in it |
 |---|---|
-| `afterward-app` | The current app, in Rust and React with Tauri. Start with its [README](afterward-app/README.md). |
-| `Sources`, `Tests`, `Previews`, `Package.swift` | The earlier SwiftUI app and the `afterward` command line tool. |
-| `Casks`, `scripts`, `.github` | Homebrew cask, build and release scripts, and the workflows. |
-| `site`, `docs`, `video`, `assets` | The website, the command reference, the launch film and the app's artwork. |
-
-Build the SwiftUI app with `swift build`, test it with `./scripts/test.sh`, and bundle it with `./scripts/bundle.sh`. Build the Tauri app as described in [afterward-app/README.md](afterward-app/README.md).
+| `afterward-app` | The app, in Rust and React with Tauri. Build and run it as described in its [README](afterward-app/README.md). |
+| `site`, `video`, `assets` | The website, the launch film and the app's artwork. |
+| `scripts`, `.github` | Helper scripts for the site and the artwork, and the workflows. |
 
 ## Help out
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) and follow the [Code of conduct](CODE_OF_CONDUCT.md). To report a security problem, follow [SECURITY.md](SECURITY.md). Releases are signed as described in [docs/SIGNING.md](docs/SIGNING.md).
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and follow the [Code of conduct](CODE_OF_CONDUCT.md). To report a security problem, follow [SECURITY.md](SECURITY.md).
 
 Issues are public. Remove project names, paths, prompts and keys from anything you paste.
 

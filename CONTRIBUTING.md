@@ -4,66 +4,51 @@ Thanks for helping. Bug reports, tool support, documentation and code are all we
 
 ## Before you start
 
-- **Found a bug?** Search the [issues](https://github.com/chungquantin/glean/issues) first, then use the [bug report form](https://github.com/chungquantin/glean/issues/new?template=bug_report.yml). Say which version you run: `afterward version`, or the app's About box.
-- **Want a feature or a new tool supported?** Use the [feature request form](https://github.com/chungquantin/glean/issues/new?template=feature_request.yml). For a new agent tool, tell us where it keeps its worktrees, sessions and logs.
+- **Found a bug?** Search the [issues](https://github.com/afterwardai/afterward/issues) first, then use the [bug report form](https://github.com/afterwardai/afterward/issues/new?template=bug_report.yml). Say which version you run: the app's About box shows it.
+- **Want a feature or a new tool supported?** Use the [feature request form](https://github.com/afterwardai/afterward/issues/new?template=feature.yml). For a new agent tool, tell us where it keeps its worktrees, sessions and logs.
 - **Planning a larger change?** Open an issue first so we can agree on the approach before you spend time on it.
 - Please read the [Code of Conduct](CODE_OF_CONDUCT.md). It includes how we treat AI-assisted contributions.
 
 ## Set up
 
-You need macOS 14 or later and Swift 5.9 or later (Xcode or the command line tools). There are no other dependencies.
+You need a Mac with Apple silicon, Rust 1.91, Node and pnpm. The app lives in [`afterward-app`](afterward-app).
 
 ```bash
-git clone https://github.com/chungquantin/glean
-cd afterward
-swift build                    # debug build
-.build/debug/Afterward          # run the app (use "afterward" commands through a symlink named afterward)
+cd afterward-app
+pnpm install
+pnpm tauri dev          # run the app with live reload
 ```
 
-Useful while developing:
+`pnpm dev` runs only the screens, in a browser, on example data. Nothing from your disk appears.
 
-- `AFTERWARD_DEMO=1` shows invented data instead of scanning your Mac, and `AFTERWARD_DATA=<folder>` keeps caches and the vault out of your real ones.
-- `AFTERWARD_NOSPLASH=1` skips the loading screen.
-- `.build/debug/Afterward ui --snapshot home --size 100x24` prints one frame of the terminal dashboard.
+If a dependency needs a newer Rust than yours, prefix `cargo` and `pnpm tauri` commands with `CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback`.
 
-## Tests
+## Checks
 
 ```bash
-./scripts/test.sh              # unit tests (Swift Testing); also works with only the Command Line Tools installed
-./scripts/check-previews.sh    # the Xcode previews still type-check
-./scripts/test-cli.sh          # the afterward command end to end, against a throwaway repo
-./scripts/test-launch.sh       # builds the app and checks that it opens and stays running
+sh afterward-app/scripts/check.sh    # rustfmt, clippy with warnings denied, and the Rust tests
+cd afterward-app && pnpm typecheck   # TypeScript
 ```
 
-If you change behaviour, add a check to `scripts/test-cli.sh`. A change that deletes, moves or restores files must be covered by one, and by a unit test in `Tests/AfterwardKitTests`.
+If you change behaviour, add a test. A change that deletes, moves or restores files must be covered by one, and the test must run on a temporary folder, never on your own files.
+
+The screens and saved files are recorded in `afterward-app/crates/afterward-core/tests/wire.json`. If a change should alter them, run `UPDATE_WIRE=1 cargo test -p afterward-core --test wire` and read the diff before keeping it.
 
 ## Safety comes first
 
 Afterward deletes things, so these rules are not negotiable and a change must not weaken them:
 
-- Anything that deletes is a preview until the user confirms (`--yes` in the CLI, a confirmation in the app).
+- Anything that deletes is a preview until the user confirms.
+- The Trash is the default. Permanent delete is a choice made for one cleanup.
 - Unsaved work (uncommitted files, unpushed commits) is saved to the vault before a workspace is removed.
 - A workspace with a running agent is skipped. Main checkouts are never removed.
 - Paths are validated before anything is removed (a removal refuses a path outside your home folder), and the skills scanner refuses symlinks.
-- The app makes no network requests of its own. `afterward update` is the one exception, and it only runs when the user types it; it must keep verifying the published checksum and the signature before it replaces anything.
+- The app makes no network requests of its own.
 
 ## Pull requests
 
 - Keep a pull request to one change. Describe what it does and why, and how you tested it. The template has the rest.
 - Match the style of the surrounding code. Names should say what a thing is, and comments should say why, not what.
-- Use [conventional commit](https://www.conventionalcommits.org) messages (`feat:`, `fix:`, `chore:`, and a scope such as `feat(cli):`), as the history does.
-- Do not commit build output or `dist/`. Generated files have a script: tool logos (`scripts/gen-tool-logos.py`), the app icon (`assets/icon.swift`), the landing page's terminal frames (`scripts/site-terminal.sh`) and the launch film (`scripts/make-launch-video.sh`).
+- Use [conventional commit](https://www.conventionalcommits.org) messages (`feat:`, `fix:`, `chore:`, and a scope such as `feat(traces):`), as the history does.
+- Do not commit build output (`dist`, `target`, `node_modules`).
 - Fonts, logos and other assets must be open-licensed or the owner's own mark, and are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
-
-## Releases
-
-Maintainers cut releases by pushing a `v*` tag. See the Releasing section of the [README](README.md).
-
-## Previews
-
-Every component and page has an Xcode preview, on invented demo data. Run `open Previews/Package.swift`, pick a file in `Previews/Sources/AfterwardPreviews`, and use the canvas.
-Without Xcode, `./scripts/check-previews.sh` type-checks them. Add a `#Preview` when you add a view.
-
-## Working on the app
-
-`./scripts/dev.sh` rebuilds and relaunches the app each time you save a Swift file, on demo data, and reopens the page you were on. Add `--real` to use your own data.
