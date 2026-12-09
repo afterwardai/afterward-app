@@ -28,8 +28,12 @@ const fn p(family: &'static str, input: f64, output: f64, cr: f64, cw: f64, esti
 /// Strip provider prefixes like `openrouter/anthropic/`, `byok-anthropic/` and `provider:model`.
 pub fn normalize(model: &str) -> String {
     let mut s = model.to_lowercase();
-    if let Some(i) = s.rfind('/') { s = s[i + 1..].to_string(); }
-    if let Some(i) = s.rfind(':') { s = s[i + 1..].to_string(); }
+    if let Some(i) = s.rfind('/') {
+        s = s[i + 1..].to_string();
+    }
+    if let Some(i) = s.rfind(':') {
+        s = s[i + 1..].to_string();
+    }
     s.trim().to_string()
 }
 
@@ -39,30 +43,66 @@ pub fn price(model: &str) -> ModelPrice {
     let has = |s: &str| m.contains(s);
 
     // Anthropic.
-    if has("opus") { return p("Opus", 15.0, 75.0, 0.1, 1.25, false); }
-    if has("haiku") { return p("Haiku", 0.8, 4.0, 0.1, 1.25, false); }
-    if has("sonnet") { return p("Sonnet", 3.0, 15.0, 0.1, 1.25, false); }
+    if has("opus") {
+        return p("Opus", 15.0, 75.0, 0.1, 1.25, false);
+    }
+    if has("haiku") {
+        return p("Haiku", 0.8, 4.0, 0.1, 1.25, false);
+    }
+    if has("sonnet") {
+        return p("Sonnet", 3.0, 15.0, 0.1, 1.25, false);
+    }
 
     // OpenAI.
-    if has("gpt-5") || has("gpt5") { return p("GPT-5", 1.25, 10.0, 0.1, 0.0, false); }
-    if has("o4-mini") || has("o3-mini") || has("o1-mini") { return p("o-mini", 1.1, 4.4, 0.25, 0.0, false); }
-    if has("o4") || has("o3") || has("o1") { return p("o-series", 15.0, 60.0, 0.25, 0.0, false); }
-    if has("gpt-4o-mini") || has("4o-mini") { return p("GPT-4o mini", 0.15, 0.6, 0.5, 0.0, false); }
-    if has("gpt-4o") || has("4o") { return p("GPT-4o", 2.5, 10.0, 0.5, 0.0, false); }
-    if has("gpt-4") || has("codex") { return p("GPT-4", 10.0, 30.0, 0.5, 0.0, false); }
+    if has("gpt-5") || has("gpt5") {
+        return p("GPT-5", 1.25, 10.0, 0.1, 0.0, false);
+    }
+    if has("o4-mini") || has("o3-mini") || has("o1-mini") {
+        return p("o-mini", 1.1, 4.4, 0.25, 0.0, false);
+    }
+    if has("o4") || has("o3") || has("o1") {
+        return p("o-series", 15.0, 60.0, 0.25, 0.0, false);
+    }
+    if has("gpt-4o-mini") || has("4o-mini") {
+        return p("GPT-4o mini", 0.15, 0.6, 0.5, 0.0, false);
+    }
+    if has("gpt-4o") || has("4o") {
+        return p("GPT-4o", 2.5, 10.0, 0.5, 0.0, false);
+    }
+    if has("gpt-4") || has("codex") {
+        return p("GPT-4", 10.0, 30.0, 0.5, 0.0, false);
+    }
 
     // Google Gemini.
-    if has("gemini-2.5-pro") || has("gemini-2-5-pro") || (has("gemini") && has("pro")) { return p("Gemini Pro", 1.25, 10.0, 0.25, 0.0, false); }
-    if has("gemini") && has("flash") { return p("Gemini Flash", 0.3, 2.5, 0.25, 0.0, false); }
-    if has("gemini") { return p("Gemini", 1.25, 10.0, 0.25, 0.0, false); }
+    if has("gemini-2.5-pro") || has("gemini-2-5-pro") || (has("gemini") && has("pro")) {
+        return p("Gemini Pro", 1.25, 10.0, 0.25, 0.0, false);
+    }
+    if has("gemini") && has("flash") {
+        return p("Gemini Flash", 0.3, 2.5, 0.25, 0.0, false);
+    }
+    if has("gemini") {
+        return p("Gemini", 1.25, 10.0, 0.25, 0.0, false);
+    }
 
     // Open-weights and challengers.
-    if has("deepseek") { return p("DeepSeek", 0.27, 1.1, 0.37, 0.0, true); }
-    if has("grok") { return p("Grok", 3.0, 15.0, 0.25, 0.0, false); }
-    if has("qwen") { return p("Qwen", 0.4, 1.2, 0.25, 0.0, true); }
-    if has("llama") { return p("Llama", 0.9, 0.9, 1.0, 0.0, true); }
-    if has("mistral") || has("mixtral") { return p("Mistral", 2.0, 6.0, 0.25, 0.0, true); }
-    if has("kimi") { return p("Kimi", 0.6, 2.5, 0.25, 0.0, true); }
+    if has("deepseek") {
+        return p("DeepSeek", 0.27, 1.1, 0.37, 0.0, true);
+    }
+    if has("grok") {
+        return p("Grok", 3.0, 15.0, 0.25, 0.0, false);
+    }
+    if has("qwen") {
+        return p("Qwen", 0.4, 1.2, 0.25, 0.0, true);
+    }
+    if has("llama") {
+        return p("Llama", 0.9, 0.9, 1.0, 0.0, true);
+    }
+    if has("mistral") || has("mixtral") {
+        return p("Mistral", 2.0, 6.0, 0.25, 0.0, true);
+    }
+    if has("kimi") {
+        return p("Kimi", 0.6, 2.5, 0.25, 0.0, true);
+    }
 
     p("Unknown", 3.0, 15.0, 0.1, 0.0, true)
 }
@@ -89,7 +129,7 @@ mod tests {
         assert_eq!(price("gpt-4-turbo").family, "GPT-4");
         assert_eq!(price("gemini-2.5-flash").family, "Gemini Flash");
         assert_eq!(price("gemini-3-pro-preview").family, "Gemini Pro");
-        assert_eq!(price("deepseek-v3").estimated, true);
+        assert!(price("deepseek-v3").estimated);
         assert_eq!(price("grok-4").family, "Grok");
         let u = price("some-new-model");
         assert_eq!((u.family, u.input, u.output, u.estimated), ("Unknown", 3.0, 15.0, true));

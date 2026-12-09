@@ -8,6 +8,9 @@ fn main() {
     let (m, f) = target.split_once('.').expect("module.method");
     match glean_core::dispatch(m, f, args) {
         Ok(v) => println!("{}", serde_json::to_string_pretty(&v).unwrap()),
-        Err(e) => { eprintln!("error: {e}"); std::process::exit(1) }
+        Err(e) => {
+            eprintln!("error: {e}");
+            std::process::exit(1)
+        }
     }
 }

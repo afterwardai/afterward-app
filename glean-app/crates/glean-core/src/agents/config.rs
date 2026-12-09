@@ -36,10 +36,21 @@ pub struct Hook {
     pub source: String,
 }
 
-fn read_json(p: &Path) -> Option<Value> { serde_json::from_str(&std::fs::read_to_string(p).ok()?).ok() }
+fn read_json(p: &Path) -> Option<Value> {
+    serde_json::from_str(&std::fs::read_to_string(p).ok()?).ok()
+}
 
 fn kind_of(v: &Value) -> String {
-    v.get("type").and_then(Value::as_str).map(|t| match t { "local" => "stdio", "remote" => "http", o => o }.to_string())
+    v.get("type")
+        .and_then(Value::as_str)
+        .map(|t| {
+            match t {
+                "local" => "stdio",
+                "remote" => "http",
+                o => o,
+            }
+            .to_string()
+        })
         .unwrap_or_else(|| if v.get("url").is_some() || v.get("httpUrl").is_some() { "http".into() } else { "stdio".into() })
 }
 
@@ -49,13 +60,23 @@ fn target_of(v: &Value) -> String {
         let rest = u.split("://").nth(1).unwrap_or(u);
         return rest.split(['/', '?', '#']).next().unwrap_or("").rsplit('@').next().unwrap_or("").to_string();
     }
-    let cmd = match v.get("command") { Some(Value::String(s)) => Some(s.clone()), Some(Value::Array(a)) => a.first().and_then(Value::as_str).map(String::from), _ => None };
+    let cmd = match v.get("command") {
+        Some(Value::String(s)) => Some(s.clone()),
+        Some(Value::Array(a)) => a.first().and_then(Value::as_str).map(String::from),
+        _ => None,
+    };
     cmd.map(|c| c.rsplit('/').next().unwrap_or(&c).to_string()).unwrap_or_default()
 }
 
 fn line_of(v: &Value) -> String {
-    if let Some(u) = v.get("url").or_else(|| v.get("httpUrl")).and_then(Value::as_str) { return u.to_string() }
-    let words = |x: Option<&Value>| match x { Some(Value::String(s)) => vec![s.clone()], Some(Value::Array(a)) => a.iter().filter_map(|w| w.as_str().map(String::from)).collect(), _ => vec![] };
+    if let Some(u) = v.get("url").or_else(|| v.get("httpUrl")).and_then(Value::as_str) {
+        return u.to_string();
+    }
+    let words = |x: Option<&Value>| match x {
+        Some(Value::String(s)) => vec![s.clone()],
+        Some(Value::Array(a)) => a.iter().filter_map(|w| w.as_str().map(String::from)).collect(),
+        _ => vec![],
+    };
     let mut all = words(v.get("command"));
     all.extend(words(v.get("args")));
     all.join(" ")
@@ -63,7 +84,16 @@ fn line_of(v: &Value) -> String {
 
 fn servers_from(map: Option<&Value>, agent: &str, id: &str, scope: &str, source: &str, out: &mut Vec<McpServer>) {
     for (name, v) in map.and_then(Value::as_object).into_iter().flatten() {
-        out.push(McpServer { name: name.clone(), agent: agent.into(), agent_id: id.into(), scope: scope.into(), kind: kind_of(v), target: target_of(v), source: source.into(), line: line_of(v) });
+        out.push(McpServer {
+            name: name.clone(),
+            agent: agent.into(),
+            agent_id: id.into(),
+            scope: scope.into(),
+            kind: kind_of(v),
+            target: target_of(v),
+            source: source.into(),
+            line: line_of(v),
+        });
     }
 }
 
@@ -84,16 +114,30 @@ pub fn codex_mcp(home: &Path) -> Vec<McpServer> {
     let p = home.join(".codex/config.toml");
     let Some(t) = std::fs::read_to_string(&p).ok().and_then(|s| s.parse::<toml::Table>().ok()) else { return vec![] };
     let Some(servers) = t.get("mcp_servers").and_then(|v| v.as_table()) else { return vec![] };
-    servers.iter().map(|(name, v)| {
-        let json = serde_json::to_value(v).unwrap_or(Value::Null);
-        McpServer { name: name.clone(), agent: "Codex".into(), agent_id: "codex".into(), scope: "All projects".into(), kind: kind_of(&json), target: target_of(&json), source: p.to_string_lossy().to_string(), line: line_of(&json) }
-    }).collect()
+    servers
+        .iter()
+        .map(|(name, v)| {
+            let json = serde_json::to_value(v).unwrap_or(Value::Null);
+            McpServer {
+                name: name.clone(),
+                agent: "Codex".into(),
+                agent_id: "codex".into(),
+                scope: "All projects".into(),
+                kind: kind_of(&json),
+                target: target_of(&json),
+                source: p.to_string_lossy().to_string(),
+                line: line_of(&json),
+            }
+        })
+        .collect()
 }
 
 fn json_mcp(home: &Path, rel: &str, key: &str, agent: &str, id: &str) -> Vec<McpServer> {
     let p = home.join(rel);
     let mut out = vec![];
-    if let Some(o) = read_json(&p) { servers_from(o.get(key), agent, id, "All projects", &p.to_string_lossy(), &mut out) }
+    if let Some(o) = read_json(&p) {
+        servers_from(o.get(key), agent, id, "All projects", &p.to_string_lossy(), &mut out)
+    }
     out
 }
 
@@ -117,7 +161,17 @@ fn nested_hooks(hooks: Option<&Value>, agent: &str, id: &str, source: &str, out:
             for h in g.get("hooks").and_then(Value::as_array).into_iter().flatten() {
                 let kind = h.get("type").and_then(Value::as_str).unwrap_or("command").to_string();
                 let text = h.get("command").or_else(|| h.get("prompt")).or_else(|| h.get("url")).and_then(Value::as_str);
-                if let Some(c) = text { out.push(Hook { agent: agent.into(), agent_id: id.into(), event: event.clone(), matcher: matcher.clone(), command: c.into(), kind, source: source.into() }) }
+                if let Some(c) = text {
+                    out.push(Hook {
+                        agent: agent.into(),
+                        agent_id: id.into(),
+                        event: event.clone(),
+                        matcher: matcher.clone(),
+                        command: c.into(),
+                        kind,
+                        source: source.into(),
+                    })
+                }
             }
         }
     }
@@ -126,7 +180,9 @@ fn nested_hooks(hooks: Option<&Value>, agent: &str, id: &str, source: &str, out:
 pub fn claude_hooks(home: &Path) -> Vec<Hook> {
     let p = home.join(".claude/settings.json");
     let mut out = vec![];
-    if let Some(o) = read_json(&p) { nested_hooks(o.get("hooks"), "Claude Code", "claude", &p.to_string_lossy(), &mut out) }
+    if let Some(o) = read_json(&p) {
+        nested_hooks(o.get("hooks"), "Claude Code", "claude", &p.to_string_lossy(), &mut out)
+    }
     out
 }
 
@@ -134,14 +190,24 @@ pub fn claude_hooks(home: &Path) -> Vec<Hook> {
 pub fn hooks(home: &Path) -> Vec<Hook> {
     let mut v = claude_hooks(home);
     let g = home.join(".gemini/settings.json");
-    if let Some(o) = read_json(&g) { nested_hooks(o.get("hooks"), "Gemini CLI", "gemini", &g.to_string_lossy(), &mut v) }
+    if let Some(o) = read_json(&g) {
+        nested_hooks(o.get("hooks"), "Gemini CLI", "gemini", &g.to_string_lossy(), &mut v)
+    }
     // Cursor: { "hooks": { "beforeShellExecution": [ { "command": "…" } ] } }
     let c = home.join(".cursor/hooks.json");
     if let Some(o) = read_json(&c) {
         for (event, list) in o.get("hooks").and_then(Value::as_object).into_iter().flatten() {
             for h in list.as_array().into_iter().flatten() {
                 if let Some(cmd) = h.get("command").and_then(Value::as_str) {
-                    v.push(Hook { agent: "Cursor".into(), agent_id: "cursor".into(), event: event.clone(), matcher: h.get("matcher").and_then(Value::as_str).unwrap_or("").into(), command: cmd.into(), kind: "command".into(), source: c.to_string_lossy().to_string() });
+                    v.push(Hook {
+                        agent: "Cursor".into(),
+                        agent_id: "cursor".into(),
+                        event: event.clone(),
+                        matcher: h.get("matcher").and_then(Value::as_str).unwrap_or("").into(),
+                        command: cmd.into(),
+                        kind: "command".into(),
+                        source: c.to_string_lossy().to_string(),
+                    });
                 }
             }
         }
@@ -153,14 +219,20 @@ pub fn hooks(home: &Path) -> Vec<Hook> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn w(p: &Path, s: &str) { std::fs::create_dir_all(p.parent().unwrap()).unwrap(); std::fs::write(p, s).unwrap(); }
+    fn w(p: &Path, s: &str) {
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, s).unwrap();
+    }
 
     #[test]
     fn reads_claude_global_and_project_servers_without_secrets() {
         let h = tempfile::tempdir().unwrap();
-        w(&h.path().join(".claude.json"), r#"{"mcpServers":{"github":{"command":"/opt/bin/npx","args":["-y","pkg","--token","SECRET"],"env":{"GITHUB_TOKEN":"SECRET"}},
+        w(
+            &h.path().join(".claude.json"),
+            r#"{"mcpServers":{"github":{"command":"/opt/bin/npx","args":["-y","pkg","--token","SECRET"],"env":{"GITHUB_TOKEN":"SECRET"}},
             "linear":{"type":"http","url":"https://user:pw@mcp.linear.app/mcp?key=SECRET"}},
-            "projects":{"/Users/x/api-server":{"mcpServers":{"postgres":{"command":"psql-mcp"}}},"/Users/x/none":{}}}"#);
+            "projects":{"/Users/x/api-server":{"mcpServers":{"postgres":{"command":"psql-mcp"}}},"/Users/x/none":{}}}"#,
+        );
         let s = claude_mcp(h.path());
         assert_eq!(s.len(), 3);
         let gh = s.iter().find(|x| x.name == "github").unwrap();
@@ -186,24 +258,35 @@ mod tests {
     fn reads_other_agents_and_tolerates_bad_files() {
         let h = tempfile::tempdir().unwrap();
         w(&h.path().join(".cursor/mcp.json"), r#"{"mcpServers":{"fs":{"command":"fs-mcp"}}}"#);
-        w(&h.path().join(".config/opencode/opencode.json"), r#"{"mcp":{"remote1":{"type":"remote","url":"https://r.example"},"loc":{"type":"local","command":["/x/y","a"]}}}"#);
+        w(
+            &h.path().join(".config/opencode/opencode.json"),
+            r#"{"mcp":{"remote1":{"type":"remote","url":"https://r.example"},"loc":{"type":"local","command":["/x/y","a"]}}}"#,
+        );
         w(&h.path().join(".gemini/settings.json"), "{ not json");
         let s = mcp_servers(h.path());
-        assert_eq!(s.iter().map(|x| (x.agent_id.as_str(), x.name.as_str(), x.kind.as_str(), x.target.as_str())).collect::<Vec<_>>(),
-            vec![("cursor", "fs", "stdio", "fs-mcp"), ("opencode", "loc", "stdio", "y"), ("opencode", "remote1", "http", "r.example")]);
+        assert_eq!(
+            s.iter().map(|x| (x.agent_id.as_str(), x.name.as_str(), x.kind.as_str(), x.target.as_str())).collect::<Vec<_>>(),
+            vec![("cursor", "fs", "stdio", "fs-mcp"), ("opencode", "loc", "stdio", "y"), ("opencode", "remote1", "http", "r.example")]
+        );
         assert!(mcp_servers(Path::new("/definitely/not/here")).is_empty());
     }
 
     #[test]
     fn reads_hooks_with_matchers_and_other_kinds() {
         let h = tempfile::tempdir().unwrap();
-        w(&h.path().join(".claude/settings.json"), r#"{"hooks":{"PostToolUse":[{"matcher":"Edit|Write","hooks":[{"type":"command","command":"prettier --check \"$FILE\""},{"type":"command"}]}],
-            "Stop":[{"hooks":[{"type":"command","command":"~/bin/notify.sh done"}]}],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"prompt","prompt":"Is this safe?"}]}]}}"#);
+        w(
+            &h.path().join(".claude/settings.json"),
+            r#"{"hooks":{"PostToolUse":[{"matcher":"Edit|Write","hooks":[{"type":"command","command":"prettier --check \"$FILE\""},{"type":"command"}]}],
+            "Stop":[{"hooks":[{"type":"command","command":"~/bin/notify.sh done"}]}],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"prompt","prompt":"Is this safe?"}]}]}}"#,
+        );
         w(&h.path().join(".cursor/hooks.json"), r#"{"version":1,"hooks":{"beforeShellExecution":[{"command":"./guard.sh"}]}}"#);
         let hooks = hooks(h.path());
         assert_eq!(hooks.len(), 4);
         let post = hooks.iter().find(|x| x.event == "PostToolUse").unwrap();
-        assert_eq!((post.matcher.as_str(), post.command.as_str(), post.agent_id.as_str()), ("Edit|Write", "prettier --check \"$FILE\"", "claude"));
+        assert_eq!(
+            (post.matcher.as_str(), post.command.as_str(), post.agent_id.as_str()),
+            ("Edit|Write", "prettier --check \"$FILE\"", "claude")
+        );
         assert_eq!(hooks.iter().find(|x| x.event == "Stop").unwrap().matcher, "");
         assert_eq!(hooks.iter().find(|x| x.event == "PreToolUse").unwrap().kind, "prompt");
         assert_eq!(hooks.iter().find(|x| x.agent_id == "cursor").unwrap().command, "./guard.sh");

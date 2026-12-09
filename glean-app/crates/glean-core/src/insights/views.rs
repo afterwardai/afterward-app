@@ -11,30 +11,55 @@ use std::{
     path::PathBuf,
 };
 
-fn arg_i64(a: &Value, k: &str, d: i64) -> i64 { a.get(k).and_then(Value::as_i64).unwrap_or(d) }
-fn arg_str<'a>(a: &'a Value, k: &str) -> Option<&'a str> { a.get(k).and_then(Value::as_str).filter(|s| !s.is_empty() && *s != "all") }
-fn arg_bool(a: &Value, k: &str) -> bool { a.get(k).and_then(Value::as_bool).unwrap_or(false) }
-fn home() -> PathBuf { dirs::home_dir().unwrap_or_default() }
+fn arg_i64(a: &Value, k: &str, d: i64) -> i64 {
+    a.get(k).and_then(Value::as_i64).unwrap_or(d)
+}
+fn arg_str<'a>(a: &'a Value, k: &str) -> Option<&'a str> {
+    a.get(k).and_then(Value::as_str).filter(|s| !s.is_empty() && *s != "all")
+}
+fn arg_bool(a: &Value, k: &str) -> bool {
+    a.get(k).and_then(Value::as_bool).unwrap_or(false)
+}
+fn home() -> PathBuf {
+    dirs::home_dir().unwrap_or_default()
+}
 
-fn agent_arg(a: &Value) -> Option<Agent> { arg_str(a, "agent").and_then(Agent::from_id) }
-fn load_usage() -> UsageData { usage::load(&LoadOpts::default()) }
-fn load_traces() -> Vec<TraceSummary> { trace::load(&home()) }
+fn agent_arg(a: &Value) -> Option<Agent> {
+    arg_str(a, "agent").and_then(Agent::from_id)
+}
+fn load_usage() -> UsageData {
+    usage::load(&LoadOpts::default())
+}
+fn load_traces() -> Vec<TraceSummary> {
+    trace::load(&home())
+}
 /// Usage logs and session traces are independent reads, so do them side by side.
 fn load_both() -> (UsageData, Vec<TraceSummary>) {
-    std::thread::scope(|s| { let t = s.spawn(load_traces); (load_usage(), t.join().unwrap_or_default()) })
+    std::thread::scope(|s| {
+        let t = s.spawn(load_traces);
+        (load_usage(), t.join().unwrap_or_default())
+    })
 }
 
 /// "-14%" and whether that is good, for a number where lower is better (or higher, with `higher_is_better`).
 /// `None` when there is too little history to compare.
 pub fn change(now: f64, prev: f64, higher_is_better: bool, enough: bool) -> (Option<f64>, Option<bool>) {
-    if !enough || prev <= 0.0 || now <= 0.0 { return (None, None); }
+    if !enough || prev <= 0.0 || now <= 0.0 {
+        return (None, None);
+    }
     let d = (now - prev) / prev * 100.0;
-    if d.abs() < 1.0 { return (Some(0.0), None); }
+    if d.abs() < 1.0 {
+        return (Some(0.0), None);
+    }
     (Some(d.round()), Some(if higher_is_better { d > 0.0 } else { d < 0.0 }))
 }
 
-fn r4(v: f64) -> f64 { (v * 10_000.0).round() / 10_000.0 }
-fn parts_json(p: &CostParts) -> Value { json!({"input": r4(p.input), "output": r4(p.output), "cache_read": r4(p.cache_read), "cache_write": r4(p.cache_write)}) }
+fn r4(v: f64) -> f64 {
+    (v * 10_000.0).round() / 10_000.0
+}
+fn parts_json(p: &CostParts) -> Value {
+    json!({"input": r4(p.input), "output": r4(p.output), "cache_read": r4(p.cache_read), "cache_write": r4(p.cache_write)})
+}
 
 /// "claude-sonnet-5-5" reads better as "Claude Sonnet 5.5".
 pub fn model_name(id: &str) -> String {
@@ -45,15 +70,28 @@ pub fn model_name(id: &str) -> String {
     let (mut words, mut nums): (Vec<String>, Vec<String>) = (vec![], vec![]);
     for p in parts {
         // GPT names keep their order ("GPT-5 Codex"); the number belongs to the name.
-        if gpt && p.chars().all(|c| c.is_ascii_digit()) { words.push(p.into()); continue; }
-        if p.chars().all(|c| c.is_ascii_digit()) { nums.push(p.into()); }
-        else if p.chars().next().map_or(false, |c| c.is_ascii_digit()) { words.push(p.into()); }
-        else if p.eq_ignore_ascii_case("gpt") { words.push("GPT".into()); }
-        else { let mut c = p.chars(); words.push(c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()); }
+        if gpt && p.chars().all(|c| c.is_ascii_digit()) {
+            words.push(p.into());
+            continue;
+        }
+        if p.chars().all(|c| c.is_ascii_digit()) {
+            nums.push(p.into());
+        } else if p.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+            words.push(p.into());
+        } else if p.eq_ignore_ascii_case("gpt") {
+            words.push("GPT".into());
+        } else {
+            let mut c = p.chars();
+            words.push(c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default());
+        }
     }
-    if gpt && words.len() >= 2 { return format!("{}-{}", words[0], words[1..].join(" ")); }
+    if gpt && words.len() >= 2 {
+        return format!("{}-{}", words[0], words[1..].join(" "));
+    }
     let mut all = words;
-    if !nums.is_empty() { all.push(nums.join(".")); }
+    if !nums.is_empty() {
+        all.push(nums.join("."));
+    }
     all.join(" ")
 }
 
@@ -65,10 +103,13 @@ pub fn agents(_a: &Value) -> Result<Value, String> {
     Ok(agents_json(&d))
 }
 fn agents_json(d: &UsageData) -> Value {
-    let list: Vec<Value> = Agent::ALL.iter().filter_map(|a| {
-        let (rows, sessions) = (d.rows.iter().filter(|r| r.agent == *a).count(), d.sessions.iter().filter(|s| s.agent == *a).count());
-        (rows + sessions > 0).then(|| json!({"id": a.id(), "name": a.name(), "rows": rows, "sessions": sessions}))
-    }).collect();
+    let list: Vec<Value> = Agent::ALL
+        .iter()
+        .filter_map(|a| {
+            let (rows, sessions) = (d.rows.iter().filter(|r| r.agent == *a).count(), d.sessions.iter().filter(|s| s.agent == *a).count());
+            (rows + sessions > 0).then(|| json!({"id": a.id(), "name": a.name(), "rows": rows, "sessions": sessions}))
+        })
+        .collect();
     json!(list)
 }
 
@@ -81,38 +122,75 @@ pub fn cost(a: &Value) -> Result<Value, String> {
     Ok(summarize_cost(&data, days, agent_arg(a), today()))
 }
 
+/// One day of the cost chart: money, tokens, money by agent, money by model.
+type DayBucket = (f64, u64, BTreeMap<&'static str, f64>, BTreeMap<&'static str, f64>);
+
 pub fn summarize_cost(data: &UsageData, days: i64, agent: Option<Agent>, today: NaiveDate) -> Value {
     let from = today - Duration::days((days - 1).max(0));
     let yesterday = today - Duration::days(1);
-    let scoped: Vec<&UsageRow> = data.rows.iter().filter(|r| agent.map_or(true, |a| r.agent == a)).collect();
+    let scoped: Vec<&UsageRow> = data.rows.iter().filter(|r| agent.is_none_or(|a| r.agent == a)).collect();
     let rows: Vec<&UsageRow> = scoped.iter().copied().filter(|r| r.day >= from && r.day <= today).collect();
 
     let (mut t_today, mut t_yday, mut total, mut tokens) = (0.0, 0.0, 0.0, 0u64);
     let (mut parts, mut tp) = (CostParts::default(), [0u64; 4]);
     let (mut cache_read, mut prompt, mut saved) = (0u64, 0u64, 0.0);
     let mut seen: HashSet<&str> = HashSet::new();
-    let mut daily: Vec<(f64, u64, BTreeMap<&'static str, f64>, BTreeMap<&'static str, f64>)> = (0..days).map(|_| (0.0, 0, BTreeMap::new(), BTreeMap::new())).collect();
-    struct M { agent: Agent, model: String, sessions: HashSet<String>, tokens: u64, cost: f64, parts: CostParts }
+    let mut daily: Vec<DayBucket> = (0..days).map(|_| (0.0, 0, BTreeMap::new(), BTreeMap::new())).collect();
+    struct M {
+        agent: Agent,
+        model: String,
+        sessions: HashSet<String>,
+        tokens: u64,
+        cost: f64,
+        parts: CostParts,
+    }
     let mut by_model: HashMap<(Agent, String), M> = HashMap::new();
     let mut by_project: HashMap<&str, (f64, u64)> = HashMap::new();
     let mut by_family: HashMap<&'static str, (f64, u64)> = HashMap::new();
     for r in &rows {
         let (cp, c) = (r.cost_parts(), r.cost());
-        if r.day == today { t_today += c; } else if r.day == yesterday { t_yday += c; }
-        total += c; tokens += r.tokens(); seen.insert(&r.session);
+        if r.day == today {
+            t_today += c;
+        } else if r.day == yesterday {
+            t_yday += c;
+        }
+        total += c;
+        tokens += r.tokens();
+        seen.insert(&r.session);
         parts += cp;
-        tp[0] += r.input; tp[1] += r.output; tp[2] += r.cache_read; tp[3] += r.cache_write;
-        cache_read += r.cache_read; prompt += r.input + r.cache_read + r.cache_write; saved += r.cache_saved();
+        tp[0] += r.input;
+        tp[1] += r.output;
+        tp[2] += r.cache_read;
+        tp[3] += r.cache_write;
+        cache_read += r.cache_read;
+        prompt += r.input + r.cache_read + r.cache_write;
+        saved += r.cache_saved();
         let i = (r.day - from).num_days();
         if i >= 0 && (i as usize) < daily.len() {
             let d = &mut daily[i as usize];
-            d.0 += c; d.1 += r.tokens();
-            *d.2.entry(r.agent.id()).or_default() += c; *d.3.entry(r.family()).or_default() += c;
+            d.0 += c;
+            d.1 += r.tokens();
+            *d.2.entry(r.agent.id()).or_default() += c;
+            *d.3.entry(r.family()).or_default() += c;
         }
-        let m = by_model.entry((r.agent, r.model.clone())).or_insert_with(|| M { agent: r.agent, model: r.model.clone(), sessions: HashSet::new(), tokens: 0, cost: 0.0, parts: CostParts::default() });
-        m.sessions.insert(r.session.clone()); m.tokens += r.tokens(); m.cost += c; m.parts += cp;
-        let p = by_project.entry(&r.project).or_default(); p.0 += c; p.1 += r.tokens();
-        let f = by_family.entry(r.family()).or_default(); f.0 += c; f.1 += r.tokens();
+        let m = by_model.entry((r.agent, r.model.clone())).or_insert_with(|| M {
+            agent: r.agent,
+            model: r.model.clone(),
+            sessions: HashSet::new(),
+            tokens: 0,
+            cost: 0.0,
+            parts: CostParts::default(),
+        });
+        m.sessions.insert(r.session.clone());
+        m.tokens += r.tokens();
+        m.cost += c;
+        m.parts += cp;
+        let p = by_project.entry(&r.project).or_default();
+        p.0 += c;
+        p.1 += r.tokens();
+        let f = by_family.entry(r.family()).or_default();
+        f.0 += c;
+        f.1 += r.tokens();
     }
     let mut models: Vec<&M> = by_model.values().collect();
     models.sort_by(|a, b| b.cost.partial_cmp(&a.cost).unwrap_or(std::cmp::Ordering::Equal).then(a.model.cmp(&b.model)));
@@ -121,15 +199,24 @@ pub fn summarize_cost(data: &UsageData, days: i64, agent: Option<Agent>, today: 
     let mut families: Vec<(&&str, &(f64, u64))> = by_family.iter().collect();
     families.sort_by(|a, b| b.1 .0.partial_cmp(&a.1 .0).unwrap_or(std::cmp::Ordering::Equal).then(a.0.cmp(b.0)));
 
-    let cut = from.and_hms_opt(0, 0, 0).and_then(|d| d.and_local_timezone(Local).earliest()).map(|d| d.with_timezone(&Utc)).unwrap_or_else(Utc::now);
-    let mut top: Vec<&SessionRec> = data.sessions.iter().filter(|s| s.last >= cut && agent.map_or(true, |a| s.agent == a)).collect();
+    let cut = from
+        .and_hms_opt(0, 0, 0)
+        .and_then(|d| d.and_local_timezone(Local).earliest())
+        .map(|d| d.with_timezone(&Utc))
+        .unwrap_or_else(Utc::now);
+    let mut top: Vec<&SessionRec> = data.sessions.iter().filter(|s| s.last >= cut && agent.is_none_or(|a| s.agent == a)).collect();
     top.sort_by(|a, b| b.cost.partial_cmp(&a.cost).unwrap_or(std::cmp::Ordering::Equal));
 
     // Month-to-date, projected at the pace so far. Uses the whole month even when the range is shorter.
     let month_start = NaiveDate::from_ymd_opt(today.year(), today.month(), 1).unwrap_or(today);
     let mtd: f64 = scoped.iter().filter(|r| r.day >= month_start && r.day <= today).map(|r| r.cost()).sum();
-    let dim = (if today.month() == 12 { NaiveDate::from_ymd_opt(today.year() + 1, 1, 1) } else { NaiveDate::from_ymd_opt(today.year(), today.month() + 1, 1) })
-        .map(|n| (n - month_start).num_days()).unwrap_or(30);
+    let dim = (if today.month() == 12 {
+        NaiveDate::from_ymd_opt(today.year() + 1, 1, 1)
+    } else {
+        NaiveDate::from_ymd_opt(today.year(), today.month() + 1, 1)
+    })
+    .map(|n| (n - month_start).num_days())
+    .unwrap_or(30);
     let projected = mtd / today.day() as f64 * dim as f64;
 
     json!({
@@ -157,14 +244,18 @@ pub fn cost_csv(a: &Value) -> Result<Value, String> {
 }
 pub fn csv_for(data: &UsageData, days: i64, agent: Option<Agent>, today: NaiveDate) -> Value {
     let from = today - Duration::days((days - 1).max(0));
-    let rows: Vec<&UsageRow> = data.rows.iter().filter(|r| agent.map_or(true, |a| r.agent == a) && r.day >= from && r.day <= today).collect();
+    let rows: Vec<&UsageRow> = data.rows.iter().filter(|r| agent.is_none_or(|a| r.agent == a) && r.day >= from && r.day <= today).collect();
     json!({"filename": format!("glean-cost-{days}d-{today}.csv"), "csv": csv::export(&rows), "rows": rows.len()})
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Windows of traces: this period and the one before it
 
-struct Windows { now: TraceAgg, prev: TraceAgg, days: i64 }
+struct Windows {
+    now: TraceAgg,
+    prev: TraceAgg,
+    days: i64,
+}
 fn windows(traces: &[TraceSummary], days: i64) -> Windows {
     let end = Utc::now() + Duration::hours(1);
     let mid = Utc::now() - Duration::days(days);
@@ -181,14 +272,35 @@ fn kpi(id: &str, label: &str, value: f64, prev: f64, enough: bool, higher: bool,
 fn series(a: &TraceAgg, days: i64, pick: impl Fn(&trace::DayAgg) -> Option<f64>) -> Vec<f64> {
     let today = trace::today_key();
     let mut last = 0.0;
-    ((today - days as i32 + 1)..=today).map(|d| { if let Some(v) = a.per_day.get(&d).and_then(&pick) { last = v; } last }).collect()
+    ((today - days as i32 + 1)..=today)
+        .map(|d| {
+            if let Some(v) = a.per_day.get(&d).and_then(&pick) {
+                last = v;
+            }
+            last
+        })
+        .collect()
 }
 
-const BUCKETS: [(&str, f64, f64); 7] = [("under 30 s", 0.0, 30.0), ("30 s to 1 min", 30.0, 60.0), ("1 to 2 min", 60.0, 120.0), ("2 to 5 min", 120.0, 300.0), ("5 to 10 min", 300.0, 600.0), ("10 to 20 min", 600.0, 1200.0), ("over 20 min", 1200.0, f64::MAX)];
+const BUCKETS: [(&str, f64, f64); 7] = [
+    ("under 30 s", 0.0, 30.0),
+    ("30 s to 1 min", 30.0, 60.0),
+    ("1 to 2 min", 60.0, 120.0),
+    ("2 to 5 min", 120.0, 300.0),
+    ("5 to 10 min", 300.0, 600.0),
+    ("10 to 20 min", 600.0, 1200.0),
+    ("over 20 min", 1200.0, f64::MAX),
+];
 fn histogram(v: &[f64]) -> Value {
-    json!(BUCKETS.iter().map(|(l, lo, hi)| json!({"label": l, "lo": lo, "count": v.iter().filter(|x| **x >= *lo && **x < *hi).count()})).collect::<Vec<_>>())
+    json!(BUCKETS
+        .iter()
+        .map(|(l, lo, hi)| json!({"label": l, "lo": lo, "count": v.iter().filter(|x| **x >= *lo && **x < *hi).count()}))
+        .collect::<Vec<_>>())
 }
-fn day_labels(days: i64) -> Vec<String> { let t = today(); (0..days).map(|i| (t - Duration::days(days - 1 - i)).to_string()).collect() }
+fn day_labels(days: i64) -> Vec<String> {
+    let t = today();
+    (0..days).map(|i| (t - Duration::days(days - 1 - i)).to_string()).collect()
+}
 
 pub fn speed(a: &Value) -> Result<Value, String> {
     let days = arg_i64(a, "days", 7).clamp(1, 14);
@@ -205,7 +317,10 @@ fn speed_json(w: &Windows) -> Value {
     let tools = a.tool_seconds;
     let writing = (a.active_seconds - thinking - tools).max(0.0);
     let total = (thinking + tools + writing + a.wait_seconds).max(1.0);
-    let cmp = |label: &str, now: f64, prev: f64, n: usize, pn: usize| { let (c, g) = change(now, prev, false, enough); json!({"label": label, "now": now, "prev": if enough { json!(prev) } else { Value::Null }, "n": n, "prev_n": pn, "change": c, "good": g}) };
+    let cmp = |label: &str, now: f64, prev: f64, n: usize, pn: usize| {
+        let (c, g) = change(now, prev, false, enough);
+        json!({"label": label, "now": now, "prev": if enough { json!(prev) } else { Value::Null }, "n": n, "prev_n": pn, "change": c, "good": g})
+    };
     json!({
         "days": days, "sessions": a.sessions, "prev_sessions": b.sessions, "enough": enough,
         "session_median": sess, "session_prev": sess_prev,
@@ -248,8 +363,18 @@ fn reliability_json(w: &Windows) -> Value {
     let today = trace::today_key();
     let per_day: Vec<[u32; 4]> = ((today - days as i32 + 1)..=today).map(|d| a.error_days.get(&d).copied().unwrap_or([0; 4])).collect();
     let totals: Vec<u32> = (0..4).map(|k| a.error_days.values().map(|v| v[k]).sum()).collect();
-    let kind = |id: &str, label: &str, v: f64, p: f64, note: String, ratio: Option<f64>| { let (c, g) = change(v, p, false, enough); json!({"id": id, "label": label, "value": v, "ratio": ratio, "note": note, "change": c, "good": g}) };
-    let mut failing: Vec<(&String, usize, usize)> = a.cmd_fails.iter().filter_map(|(k, f)| { let r = *a.cmd_runs.get(k)?; (r >= 5).then(|| (k, r, f * 100 / r)) }).collect();
+    let kind = |id: &str, label: &str, v: f64, p: f64, note: String, ratio: Option<f64>| {
+        let (c, g) = change(v, p, false, enough);
+        json!({"id": id, "label": label, "value": v, "ratio": ratio, "note": note, "change": c, "good": g})
+    };
+    let mut failing: Vec<(&String, usize, usize)> = a
+        .cmd_fails
+        .iter()
+        .filter_map(|(k, f)| {
+            let r = *a.cmd_runs.get(k)?;
+            (r >= 5).then(|| (k, r, f * 100 / r))
+        })
+        .collect();
     failing.sort_by(|x, y| (y.2, y.1, x.0).cmp(&(x.2, x.1, y.0)));
     json!({
         "days": days, "sessions": a.sessions, "enough": enough, "dates": day_labels(days),
@@ -281,9 +406,12 @@ pub fn cache_stats(rows: &[UsageRow], days: i64, today: NaiveDate) -> Vec<Value>
     let mut acc: BTreeMap<Agent, (u64, u64, f64)> = BTreeMap::new();
     for r in rows.iter().filter(|r| r.day >= from) {
         let x = acc.entry(r.agent).or_default();
-        x.0 += r.cache_read; x.1 += r.input + r.cache_read + r.cache_write; x.2 += r.cache_saved();
+        x.0 += r.cache_read;
+        x.1 += r.input + r.cache_read + r.cache_write;
+        x.2 += r.cache_saved();
     }
-    let mut v: Vec<(Agent, u64, f64, u64)> = acc.into_iter().filter(|(_, x)| x.1 > 0).map(|(a, x)| (a, x.0 * 100 / x.1, x.2, x.1)).collect();
+    let mut v: Vec<(Agent, u64, f64, u64)> =
+        acc.into_iter().filter(|(_, x)| x.1 > 0).map(|(a, x)| (a, x.0 * 100 / x.1, x.2, x.1)).collect();
     v.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(std::cmp::Ordering::Equal));
     v.into_iter().map(|(a, pct, saved, prompt)| json!({"agent": a.id(), "name": a.name(), "hit_pct": pct, "saved": r4(saved), "prompt_tokens": prompt})).collect()
 }
@@ -294,19 +422,30 @@ fn context_json(w: &Windows, traces: &[TraceSummary], rows: &[UsageRow], today: 
     let peaks: Vec<f64> = a.peak.iter().map(|p| *p as f64).collect();
     let peaks_prev: Vec<f64> = b.peak.iter().map(|p| *p as f64).collect();
     let cache = cache_stats(rows, days, today);
-    let hit = if cache.is_empty() { Value::Null } else { json!(cache.iter().map(|c| c["hit_pct"].as_u64().unwrap_or(0)).sum::<u64>() / cache.len() as u64) };
+    let hit = if cache.is_empty() {
+        Value::Null
+    } else {
+        json!(cache.iter().map(|c| c["hit_pct"].as_u64().unwrap_or(0)).sum::<u64>() / cache.len() as u64)
+    };
     let from = Utc::now() - Duration::days(days);
-    let mut long: Vec<&TraceSummary> = traces.iter().filter(|t| t.context.len() >= 8 && t.last.map_or(false, |l| l >= from)).collect();
+    let mut long: Vec<&TraceSummary> = traces.iter().filter(|t| t.context.len() >= 8 && t.last.is_some_and(|l| l >= from)).collect();
     long.sort_by(|x, y| y.context.len().cmp(&x.context.len()).then(y.peak_context.cmp(&x.peak_context)));
     long.truncate(4);
     let top = long.iter().map(|t| t.peak_context).max().unwrap_or(1).max(1) as f64;
     let hist_edges = [25_000u64, 50_000, 100_000, 150_000, 200_000];
     let labels = ["under 25K", "25K to 50K", "50K to 100K", "100K to 150K", "150K to 200K", "over 200K"];
-    let hist: Vec<Value> = labels.iter().enumerate().map(|(i, l)| {
-        let (lo, hi) = (if i == 0 { 0 } else { hist_edges[i - 1] }, if i < 5 { hist_edges[i] } else { u64::MAX });
-        json!({"label": l, "lo": lo, "count": a.peak.iter().filter(|p| **p >= lo && **p < hi).count()})
-    }).collect();
-    let k = |id: &str, label: &str, v: f64, p: f64, note: &str| { let (c, g) = change(v, p, false, enough); json!({"id": id, "label": label, "value": v, "note": note, "change": c, "good": g}) };
+    let hist: Vec<Value> = labels
+        .iter()
+        .enumerate()
+        .map(|(i, l)| {
+            let (lo, hi) = (if i == 0 { 0 } else { hist_edges[i - 1] }, if i < 5 { hist_edges[i] } else { u64::MAX });
+            json!({"label": l, "lo": lo, "count": a.peak.iter().filter(|p| **p >= lo && **p < hi).count()})
+        })
+        .collect();
+    let k = |id: &str, label: &str, v: f64, p: f64, note: &str| {
+        let (c, g) = change(v, p, false, enough);
+        json!({"id": id, "label": label, "value": v, "note": note, "change": c, "good": g})
+    };
     json!({
         "days": days, "sessions": a.sessions, "enough": enough,
         "kpis": [
@@ -329,23 +468,38 @@ fn context_json(w: &Windows, traces: &[TraceSummary], rows: &[UsageRow], today: 
 // ---------------------------------------------------------------------------------------------------------------------
 // Findings and advisor
 
-fn dismissals_path() -> PathBuf { dirs::data_dir().unwrap_or_else(|| home().join(".local/share")).join("Glean").join("insights-dismissed.json") }
-fn read_dismissals(p: &std::path::Path) -> BTreeMap<String, String> { std::fs::read_to_string(p).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default() }
+fn dismissals_path() -> PathBuf {
+    dirs::data_dir().unwrap_or_else(|| home().join(".local/share")).join("Glean").join("insights-dismissed.json")
+}
+fn read_dismissals(p: &std::path::Path) -> BTreeMap<String, String> {
+    std::fs::read_to_string(p).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
 fn write_dismissals(p: &std::path::Path, d: &BTreeMap<String, String>) -> Result<(), String> {
-    if let Some(dir) = p.parent() { std::fs::create_dir_all(dir).map_err(|e| e.to_string())?; }
+    if let Some(dir) = p.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
     std::fs::write(p, serde_json::to_string_pretty(d).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }
 
 /// A finding comes back when its wording changes, because the numbers in it did.
-pub fn dismiss_in(path: &std::path::Path, id: &str, body: &str) -> Result<(), String> { let mut d = read_dismissals(path); d.insert(id.into(), body.into()); write_dismissals(path, &d) }
-pub fn restore_in(path: &std::path::Path) -> Result<(), String> { write_dismissals(path, &BTreeMap::new()) }
+pub fn dismiss_in(path: &std::path::Path, id: &str, body: &str) -> Result<(), String> {
+    let mut d = read_dismissals(path);
+    d.insert(id.into(), body.into());
+    write_dismissals(path, &d)
+}
+pub fn restore_in(path: &std::path::Path) -> Result<(), String> {
+    write_dismissals(path, &BTreeMap::new())
+}
 
 pub fn dismiss(a: &Value) -> Result<Value, String> {
     let (id, body) = (arg_str(a, "id").ok_or("id is required")?, a.get("body").and_then(Value::as_str).unwrap_or(""));
     dismiss_in(&dismissals_path(), id, body)?;
     Ok(json!({"ok": true}))
 }
-pub fn restore(_a: &Value) -> Result<Value, String> { restore_in(&dismissals_path())?; Ok(json!({"ok": true})) }
+pub fn restore(_a: &Value) -> Result<Value, String> {
+    restore_in(&dismissals_path())?;
+    Ok(json!({"ok": true}))
+}
 
 fn compute_advice(data: &UsageData, traces: &[TraceSummary]) -> (Advice, Vec<config::McpServer>) {
     let servers = config::mcp_servers(&home());
@@ -407,7 +561,9 @@ mod tests {
     use super::*;
     use usage::{Agent, UsageRow};
 
-    fn d(s: &str) -> NaiveDate { s.parse().unwrap() }
+    fn d(s: &str) -> NaiveDate {
+        s.parse().unwrap()
+    }
 
     #[test]
     fn change_semantics() {
@@ -428,18 +584,28 @@ mod tests {
 
     fn data() -> UsageData {
         let t = d("2026-12-06");
-        let mk = |agent, day: &str, model: &str, session: &str, i, o, cr| UsageRow::new(agent, d(day), model, "glean", session, i, o, cr, 0);
+        let mk =
+            |agent, day: &str, model: &str, session: &str, i, o, cr| UsageRow::new(agent, d(day), model, "glean", session, i, o, cr, 0);
         UsageData {
             rows: vec![
                 mk(Agent::Claude, "2026-12-06", "claude-sonnet-5-5", "a", 1_000_000, 100_000, 4_000_000), // 3 + 1.5 + 1.2 = 5.7
-                mk(Agent::Claude, "2026-12-05", "claude-opus-5", "b", 100_000, 10_000, 0),                  // 1.5 + 0.75 = 2.25
-                mk(Agent::Codex, "2026-12-06", "gpt-5", "c", 1_000_000, 0, 0),                              // 1.25
-                mk(Agent::Codex, "2026-10-01", "gpt-5", "old", 1_000_000, 0, 0),                            // outside the window
+                mk(Agent::Claude, "2026-12-05", "claude-opus-5", "b", 100_000, 10_000, 0),                // 1.5 + 0.75 = 2.25
+                mk(Agent::Codex, "2026-12-06", "gpt-5", "c", 1_000_000, 0, 0),                            // 1.25
+                mk(Agent::Codex, "2026-10-01", "gpt-5", "old", 1_000_000, 0, 0),                          // outside the window
             ],
-            sessions: vec![], codex: None,
-        }.tap(|_| { let _ = t; })
+            sessions: vec![],
+            codex: None,
+        }
+        .tap(|_| {
+            let _ = t;
+        })
     }
-    trait Tap: Sized { fn tap(self, f: impl FnOnce(&Self)) -> Self { f(&self); self } }
+    trait Tap: Sized {
+        fn tap(self, f: impl FnOnce(&Self)) -> Self {
+            f(&self);
+            self
+        }
+    }
     impl Tap for UsageData {}
 
     #[test]
@@ -454,7 +620,7 @@ mod tests {
         assert!((v["daily"][6]["by_agent"]["codex"].as_f64().unwrap() - 1.25).abs() < 1e-6);
         assert_eq!(v["models"][0]["label"], "Claude Sonnet 5.5");
         assert_eq!(v["cache_rate"], 65); // 4M cached of 6.1M prompt tokens
-        // 4M cache read tokens at Sonnet's $3 input: a tenth of the price paid, 90% saved.
+                                         // 4M cache read tokens at Sonnet's $3 input: a tenth of the price paid, 90% saved.
         assert!((v["cache_saved"].as_f64().unwrap() - 10.8).abs() < 1e-6);
         let only_codex = summarize_cost(&data(), 7, Some(Agent::Codex), d("2026-12-06"));
         assert!((only_codex["total"].as_f64().unwrap() - 1.25).abs() < 1e-6);
@@ -478,7 +644,18 @@ mod tests {
         let m = read_dismissals(&p);
         assert_eq!(m.get("T").map(String::as_str), Some("old body"));
         let mut adv = Advice::default();
-        let tip = |body: &str| advice::Tip { group: "habit", title: "T".into(), body: body.into(), save: None, action: "x", goto: advice::Goto { area: "insights", page: "cost" }, value: String::new(), caption: String::new(), fraction: 0.0, why: String::new() };
+        let tip = |body: &str| advice::Tip {
+            group: "habit",
+            title: "T".into(),
+            body: body.into(),
+            save: None,
+            action: "x",
+            goto: advice::Goto { area: "insights", page: "cost" },
+            value: String::new(),
+            caption: String::new(),
+            fraction: 0.0,
+            why: String::new(),
+        };
         adv.tips = vec![tip("old body")];
         let hidden = findings_json(&UsageData::default(), &adv, &m);
         assert_eq!((hidden["tips"].as_array().unwrap().len(), hidden["dismissed"].as_u64()), (0, Some(1)));

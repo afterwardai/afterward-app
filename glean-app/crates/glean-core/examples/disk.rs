@@ -4,10 +4,19 @@ fn main() {
     let mut a = std::env::args().skip(1);
     let method = a.next().unwrap_or_else(|| "storage".into());
     let args: serde_json::Value = a.next().map(|s| serde_json::from_str(&s).expect("args must be JSON")).unwrap_or(serde_json::Value::Null);
-    if args.get("confirm").and_then(|c| c.as_bool()).unwrap_or(false) { eprintln!("this example only runs dry runs"); std::process::exit(2); }
+    if args.get("confirm").and_then(|c| c.as_bool()).unwrap_or(false) {
+        eprintln!("this example only runs dry runs");
+        std::process::exit(2);
+    }
     let t = std::time::Instant::now();
     match glean_core::dispatch("disk", &method, args) {
-        Ok(v) => { println!("{}", serde_json::to_string_pretty(&v).unwrap()); eprintln!("{method}: {:.1}s", t.elapsed().as_secs_f32()); }
-        Err(e) => { eprintln!("error: {e}"); std::process::exit(1); }
+        Ok(v) => {
+            println!("{}", serde_json::to_string_pretty(&v).unwrap());
+            eprintln!("{method}: {:.1}s", t.elapsed().as_secs_f32());
+        }
+        Err(e) => {
+            eprintln!("error: {e}");
+            std::process::exit(1);
+        }
     }
 }

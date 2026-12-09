@@ -20,27 +20,40 @@ static HIDDEN: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// Show the main window, on a screen when one is named ("area/page?key=value").
 pub fn show_main(app: &AppHandle, route: Option<&str>) {
-    if let Some(p) = app.get_webview_window(POPOVER) { let _ = p.hide(); }
+    if let Some(p) = app.get_webview_window(POPOVER) {
+        let _ = p.hide();
+    }
     let Some(w) = app.get_webview_window("main") else { return };
     let _ = w.show();
     let _ = w.unminimize();
     let _ = w.set_focus();
-    if let Some(r) = route.and_then(|r| serde_json::to_string(&format!("#/{r}")).ok()) { let _ = w.eval(format!("location.hash = {r}")); }
+    if let Some(r) = route.and_then(|r| serde_json::to_string(&format!("#/{r}")).ok()) {
+        let _ = w.eval(format!("location.hash = {r}"));
+    }
 }
 
 #[tauri::command]
-pub fn open_main(app: AppHandle, route: Option<String>) { show_main(&app, route.as_deref()) }
+pub fn open_main(app: AppHandle, route: Option<String>) {
+    show_main(&app, route.as_deref())
+}
 
 /// The popover is as tall as what it has to say.
 #[tauri::command]
 pub fn popover_height(app: AppHandle, height: f64) {
-    if let Some(p) = app.get_webview_window(POPOVER) { let _ = p.set_size(LogicalSize::new(WIDTH, height.clamp(120.0, 800.0))); }
+    if let Some(p) = app.get_webview_window(POPOVER) {
+        let _ = p.set_size(LogicalSize::new(WIDTH, height.clamp(120.0, 800.0)));
+    }
 }
 
 fn toggle(app: &AppHandle, item: Rect) {
     let Some(p) = app.get_webview_window(POPOVER) else { return };
-    if p.is_visible().unwrap_or(false) { let _ = p.hide(); return; }
-    if HIDDEN.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|at| at.elapsed() < Duration::from_millis(250)) { return; }
+    if p.is_visible().unwrap_or(false) {
+        let _ = p.hide();
+        return;
+    }
+    if HIDDEN.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|at| at.elapsed() < Duration::from_millis(250)) {
+        return;
+    }
     let scale = p.scale_factor().unwrap_or(2.0);
     let (at, size) = (item.position.to_physical::<f64>(scale), item.size.to_physical::<f64>(scale));
     let width = WIDTH * scale;
@@ -84,10 +97,13 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         .visible_on_all_workspaces(true)
         .visible(false)
         .build()?;
-    let menu = Menu::with_items(app, &[
-        &MenuItem::with_id(app, "open", "Open Afterward", true, None::<&str>)?,
-        &MenuItem::with_id(app, "quit", "Quit Afterward", true, None::<&str>)?,
-    ])?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &MenuItem::with_id(app, "open", "Open Afterward", true, None::<&str>)?,
+            &MenuItem::with_id(app, "quit", "Quit Afterward", true, None::<&str>)?,
+        ],
+    )?;
     TrayIconBuilder::with_id(TRAY)
         .icon(Image::from_bytes(include_bytes!("../icons/menubar.png"))?)
         .icon_as_template(true)
@@ -100,7 +116,9 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
             _ => {}
         })
         .on_tray_icon_event(|tray, e| {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = e { toggle(tray.app_handle(), rect) }
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = e {
+                toggle(tray.app_handle(), rect)
+            }
         })
         .build(app)?;
     follow(app.clone());

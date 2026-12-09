@@ -29,9 +29,7 @@ async fn today_summary(days: u32) -> today::Summary {
 #[tauri::command]
 async fn call(module: String, method: String, args: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
     let args = args.unwrap_or(serde_json::Value::Null);
-    tauri::async_runtime::spawn_blocking(move || glean_core::dispatch(&module, &method, args))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || glean_core::dispatch(&module, &method, args)).await.map_err(|e| e.to_string())?
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -52,6 +50,8 @@ pub fn run() {
         .run(|app, event| {
             // A click on the Dock icon brings back a window that was closed to the menu bar.
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Reopen { .. } = event { menubar::show_main(app, None) }
+            if let tauri::RunEvent::Reopen { .. } = event {
+                menubar::show_main(app, None)
+            }
         });
 }

@@ -11,48 +11,90 @@ pub fn parse_text(text: &str, path: &str, bytes: u64) -> (Vec<UsageRow>, Option<
         let is_usage = line.contains("\"usage\"");
         let is_user = title.is_empty() && line.contains("\"role\":\"user\"");
         let is_session = cwd.is_empty() && line.contains("\"type\":\"session\"");
-        if !(is_usage || is_user || is_session) { continue; }
+        if !(is_usage || is_user || is_session) {
+            continue;
+        }
         let Ok(o) = serde_json::from_str::<Value>(line) else { continue };
         if is_session {
             cwd = o.get("cwd").and_then(Value::as_str).unwrap_or("").into();
-            if let Some(i) = o.get("id").and_then(Value::as_str) { sid = i.into(); }
+            if let Some(i) = o.get("id").and_then(Value::as_str) {
+                sid = i.into();
+            }
         }
         let Some(m) = o.get("message") else { continue };
         if is_user && m.get("role").and_then(Value::as_str) == Some("user") {
             let t = match m.get("content") {
                 Some(Value::String(s)) => Some(s.clone()),
-                Some(Value::Array(a)) => a.iter().find(|b| b.get("type").and_then(Value::as_str) == Some("text")).and_then(|b| b.get("text")?.as_str().map(String::from)),
+                Some(Value::Array(a)) => a
+                    .iter()
+                    .find(|b| b.get("type").and_then(Value::as_str) == Some("text"))
+                    .and_then(|b| b.get("text")?.as_str().map(String::from)),
                 _ => None,
             };
-            if let Some(t) = t { let t = t.trim().to_string(); if !t.is_empty() { if let Some(c) = clean_title(&t) { title = c; } } }
+            if let Some(t) = t {
+                let t = t.trim().to_string();
+                if !t.is_empty() {
+                    if let Some(c) = clean_title(&t) {
+                        title = c;
+                    }
+                }
+            }
         }
-        if m.get("role").and_then(Value::as_str) != Some("assistant") { continue; }
+        if m.get("role").and_then(Value::as_str) != Some("assistant") {
+            continue;
+        }
         let (Some(u), Some(ms)) = (m.get("usage"), m.get("timestamp").and_then(Value::as_f64)) else { continue };
         let Some(d) = from_ms(ms) else { continue };
         first = Some(first.map_or(d, |f| f.min(d)));
         last = Some(last.map_or(d, |f| f.max(d)));
         let cost = u.pointer("/cost/total").and_then(Value::as_f64).unwrap_or(0.0);
         let n = |k: &str| u.get(k).and_then(Value::as_u64).unwrap_or(0);
-        let mut row = UsageRow::new(Agent::Pi, local_day(d), m.get("model").and_then(Value::as_str).unwrap_or("pi"), &project_from(&cwd), &sid, n("input"), n("output"), n("cacheRead"), n("cacheWrite"));
+        let mut row = UsageRow::new(
+            Agent::Pi,
+            local_day(d),
+            m.get("model").and_then(Value::as_str).unwrap_or("pi"),
+            &project_from(&cwd),
+            &sid,
+            n("input"),
+            n("output"),
+            n("cacheRead"),
+            n("cacheWrite"),
+        );
         row.cost_override = Some(cost);
         rows.push(row);
     }
     let (Some(first), Some(last)) = (first, last) else { return (vec![], None) };
     let info = SessionRec {
-        file: path.into(), session_id: sid.clone(), agent: Agent::Pi, title: if title.is_empty() { "Pi session".into() } else { title }, cwd: cwd.clone(), project: project_from(&cwd),
-        first, last, cost: rows.iter().map(|r| r.cost()).sum(), tokens: rows.iter().map(|r| r.tokens()).sum(), bytes,
+        file: path.into(),
+        session_id: sid.clone(),
+        agent: Agent::Pi,
+        title: if title.is_empty() { "Pi session".into() } else { title },
+        cwd: cwd.clone(),
+        project: project_from(&cwd),
+        first,
+        last,
+        cost: rows.iter().map(|r| r.cost()).sum(),
+        tokens: rows.iter().map(|r| r.tokens()).sum(),
+        bytes,
     };
     (rows, Some(info))
 }
 
 pub fn load(root: &Path, days: i64) -> (Vec<UsageRow>, Vec<SessionRec>) {
     let files = recent_jsonl(root, days);
-    let parsed = par_map(&files, |p| cached("pi", p, file_sig(p), || {
-        let text = std::fs::read(p).map(|b| String::from_utf8_lossy(&b).to_string()).unwrap_or_default();
-        parse_text(&text, &p.to_string_lossy(), file_size(p))
-    }));
+    let parsed = par_map(&files, |p| {
+        cached("pi", p, file_sig(p), || {
+            let text = std::fs::read(p).map(|b| String::from_utf8_lossy(&b).to_string()).unwrap_or_default();
+            parse_text(&text, &p.to_string_lossy(), file_size(p))
+        })
+    });
     let (mut rows, mut sessions) = (Vec::new(), Vec::new());
-    for p in parsed { rows.extend(p.0.iter().cloned()); if let Some(i) = &p.1 { sessions.push(i.clone()); } }
+    for p in parsed {
+        rows.extend(p.0.iter().cloned());
+        if let Some(i) = &p.1 {
+            sessions.push(i.clone());
+        }
+    }
     (rows, sessions)
 }
 

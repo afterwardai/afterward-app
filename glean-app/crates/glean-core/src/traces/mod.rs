@@ -20,8 +20,8 @@ pub mod notes;
 pub mod opencode;
 pub mod outcome;
 pub mod parse;
-mod recent;
 pub mod pricing;
+mod recent;
 pub mod share;
 
 /// How far back sessions are listed. The longest period the Sessions page can show is 90 days.
@@ -38,17 +38,25 @@ fn sessions() -> Arc<Vec<index::Session>> {
 }
 
 /// Reads the logs before the first screen asks for them.
-pub fn warm() { sessions(); }
+pub fn warm() {
+    sessions();
+}
 
 fn args<T: for<'de> Deserialize<'de> + Default>(v: &Value) -> Result<T, String> {
-    if v.is_null() { return Ok(T::default()) }
+    if v.is_null() {
+        return Ok(T::default());
+    }
     serde_json::from_value(v.clone()).map_err(|e| format!("bad arguments: {e}"))
 }
 
-fn text<'a>(v: &'a Value, k: &str) -> Result<&'a str, String> { v.get(k).and_then(Value::as_str).ok_or_else(|| format!("missing {k}")) }
+fn text<'a>(v: &'a Value, k: &str) -> Result<&'a str, String> {
+    v.get(k).and_then(Value::as_str).ok_or_else(|| format!("missing {k}"))
+}
 
 /// A session log the UI named, checked to be a real session log in an agent's folder before anything reads or acts on it.
-fn log_file(v: &Value) -> Result<PathBuf, String> { share::trash_plan(text(v, "file")?, &share::session_roots()) }
+fn log_file(v: &Value) -> Result<PathBuf, String> {
+    share::trash_plan(text(v, "file")?, &share::session_roots())
+}
 
 /// The OpenCode database and session a file argument names, if it names one.
 fn opencode_session(v: &Value) -> Option<(PathBuf, String)> {
@@ -72,20 +80,26 @@ fn export(file: &Path, sum: &parse::Summary, det: &detail::Detail) -> Result<Val
     let note = notes::with(|n| n.get(&file.to_string_lossy()));
     let agent = if sum.agent.is_empty() { "Claude" } else { &sum.agent };
     let md = share::session_markdown(if sum.title.is_empty() { &sum.cwd } else { &sum.title }, agent, &sum.project(), "", det, &note);
-    let p = share::save_download(&share::downloads_dir(), &format!("trace-{}.md", sum.session_id.chars().take(12).collect::<String>()), &md)?;
+    let p =
+        share::save_download(&share::downloads_dir(), &format!("trace-{}.md", sum.session_id.chars().take(12).collect::<String>()), &md)?;
     Ok(json!({ "path": p }))
 }
 
 fn resume(file: &Path, sum: &parse::Summary) -> Result<Value, String> {
-    let script = share::resume_script(&sum.agent, &sum.session_id, &file.to_string_lossy(), &sum.cwd).ok_or("This session cannot be resumed from here.")?;
-    if !history::folder_exists(&sum.cwd) { return Err("The session's folder is gone, so there is nothing to resume in.".into()) }
+    let script = share::resume_script(&sum.agent, &sum.session_id, &file.to_string_lossy(), &sum.cwd)
+        .ok_or("This session cannot be resumed from here.")?;
+    if !history::folder_exists(&sum.cwd) {
+        return Err("The session's folder is gone, so there is nothing to resume in.".into());
+    }
     share::open_resume(&script, &sum.session_id)?;
     Ok(json!({ "ok": true }))
 }
 
 pub fn call(method: &str, a: &Value) -> Result<Value, String> {
     if matches!(method, "detail" | "export_markdown" | "resume" | "reveal" | "trash_log" | "share_scan" | "share_save") {
-        if let Some(done) = opencode_session(a).and_then(|(db, id)| opencode_call(method, &db, &id)) { return done }
+        if let Some(done) = opencode_session(a).and_then(|(db, id)| opencode_call(method, &db, &id)) {
+            return done;
+        }
     }
     match method {
         "history" => {
@@ -97,17 +111,29 @@ pub fn call(method: &str, a: &Value) -> Result<Value, String> {
         "detail" => detail_call(&log_file(a)?),
         "prompts" => crate::json(lists::prompts(&sessions(), &args(a)?)),
         "logs" => crate::json(lists::logs(&sessions(), &args(a)?)),
-        "timeline" => Ok(lists::timeline(&sessions(), a.get("hours").and_then(Value::as_i64).unwrap_or(24), chrono::Utc::now(), &outcome::states())),
+        "timeline" => {
+            Ok(lists::timeline(&sessions(), a.get("hours").and_then(Value::as_i64).unwrap_or(24), chrono::Utc::now(), &outcome::states()))
+        }
         "live" => crate::json(live::live(a.get("record").and_then(Value::as_bool).unwrap_or(false))),
         "notes" => Ok(notes::with(|n| json!({ "notes": n.notes, "tags": n.all_tags() }))),
         "note_set" => {
             let id = text(a, "id")?.to_string();
-            let n = notes::with(|s| s.update(&id, |n| {
-                if let Some(b) = a.get("starred").and_then(Value::as_bool) { n.starred = b }
-                if let Some(v) = a.get("verdict").and_then(Value::as_i64) { n.verdict = v as i32 }
-                if let Some(t) = a.get("tags").and_then(Value::as_array) { n.tags = t.iter().filter_map(Value::as_str).map(|s| s.trim().to_string()).collect() }
-                if let Some(t) = a.get("text").and_then(Value::as_str) { n.text = t.to_string() }
-            }))?;
+            let n = notes::with(|s| {
+                s.update(&id, |n| {
+                    if let Some(b) = a.get("starred").and_then(Value::as_bool) {
+                        n.starred = b
+                    }
+                    if let Some(v) = a.get("verdict").and_then(Value::as_i64) {
+                        n.verdict = v as i32
+                    }
+                    if let Some(t) = a.get("tags").and_then(Value::as_array) {
+                        n.tags = t.iter().filter_map(Value::as_str).map(|s| s.trim().to_string()).collect()
+                    }
+                    if let Some(t) = a.get("text").and_then(Value::as_str) {
+                        n.text = t.to_string()
+                    }
+                })
+            })?;
             crate::json(n)
         }
         "share_scan" => {
@@ -117,13 +143,29 @@ pub fn call(method: &str, a: &Value) -> Result<Value, String> {
         }
         "share_save" => {
             let f = log_file(a)?;
-            let on: Vec<String> = a.get("kinds").and_then(Value::as_array).map(|v| v.iter().filter_map(Value::as_str).map(String::from).collect()).unwrap_or_default();
+            let on: Vec<String> = a
+                .get("kinds")
+                .and_then(Value::as_array)
+                .map(|v| v.iter().filter_map(Value::as_str).map(String::from).collect())
+                .unwrap_or_default();
             let sum = index::summary_of(&f);
             let t = share::transcript(&f);
-            if t.is_empty() { return Err("Sharing is built for Claude Code sessions so far, and this log has no conversation in it.".into()) }
-            let head = format!("# {}\n\n{} · {} · {}\n", if sum.title.is_empty() { "Session" } else { &sum.title }, sum.agent, sum.project(), sum.first.map(|d| d.format("%b %e, %Y %H:%M").to_string()).unwrap_or_default());
+            if t.is_empty() {
+                return Err("Sharing is built for Claude Code sessions so far, and this log has no conversation in it.".into());
+            }
+            let head = format!(
+                "# {}\n\n{} · {} · {}\n",
+                if sum.title.is_empty() { "Session" } else { &sum.title },
+                sum.agent,
+                sum.project(),
+                sum.first.map(|d| d.format("%b %e, %Y %H:%M").to_string()).unwrap_or_default()
+            );
             let body = format!("{head}{}", share::apply(&t, &on));
-            let p = share::save_download(&share::downloads_dir(), &format!("session-{}.md", sum.session_id.chars().take(8).collect::<String>()), &body)?;
+            let p = share::save_download(
+                &share::downloads_dir(),
+                &format!("session-{}.md", sum.session_id.chars().take(8).collect::<String>()),
+                &body,
+            )?;
             Ok(json!({ "path": p }))
         }
         "export_markdown" => {
@@ -134,7 +176,9 @@ pub fn call(method: &str, a: &Value) -> Result<Value, String> {
             let all = sessions();
             let map = notes::with(|n| n.notes.clone());
             let good: Vec<&index::Session> = all.iter().filter(|s| map.get(s.id()).is_some_and(|n| n.verdict == 1)).collect();
-            if good.is_empty() { return Err("No runs are marked good yet. Press the thumbs-up on a trace first.".into()) }
+            if good.is_empty() {
+                return Err("No runs are marked good yet. Press the thumbs-up on a trace first.".into());
+            }
             let lines: Vec<String> = good.iter().map(|s| {
                 let det = match opencode_session(&json!({ "file": s.id() })) {
                     Some((db, id)) => opencode::detail(&db, &id),
@@ -158,16 +202,23 @@ pub fn call(method: &str, a: &Value) -> Result<Value, String> {
             let f = log_file(a)?;
             let url = text(a, "url")?;
             let sum = index::summary_of(&f);
-            if !url.starts_with("https://github.com/") || !sum.made.prs.iter().any(|p| p.url == url) { return Err("That pull request is not from this session.".into()) }
+            if !url.starts_with("https://github.com/") || !sum.made.prs.iter().any(|p| p.url == url) {
+                return Err("That pull request is not from this session.".into());
+            }
             std::process::Command::new("open").arg(url).status().map_err(|e| e.to_string())?;
             Ok(json!({ "ok": true }))
         }
-        "reveal" => { share::reveal(&log_file(a)?)?; Ok(json!({ "ok": true })) }
+        "reveal" => {
+            share::reveal(&log_file(a)?)?;
+            Ok(json!({ "ok": true }))
+        }
         "trash_log" => {
             let f = log_file(a)?;
             let bytes = std::fs::metadata(&f).map(|m| m.len()).unwrap_or(0);
             if a.get("confirm").and_then(Value::as_bool) != Some(true) {
-                return Ok(json!({ "dry_run": true, "path": f, "bytes": bytes, "note": "Pass confirm: true to move this log to the Trash." }));
+                return Ok(
+                    json!({ "dry_run": true, "path": f, "bytes": bytes, "note": "Pass confirm: true to move this log to the Trash." }),
+                );
             }
             crate::safety::trash(&f)?;
             recent::forget_all();
@@ -206,7 +257,9 @@ fn detail_of(file: &Path, sum: &parse::Summary, mut det: detail::Detail) -> Resu
     let cache_total = det.models.iter().map(|m| m.input + m.cache_read + m.cache_write).sum::<u64>();
     let cache_read = det.models.iter().map(|m| m.cache_read).sum::<u64>();
     // The header counts what the trace below it counts, helpers included.
-    let (cost, tokens) = if det.models.is_empty() { (sum.cost, sum.tokens()) } else {
+    let (cost, tokens) = if det.models.is_empty() {
+        (sum.cost, sum.tokens())
+    } else {
         (det.models.iter().map(|m| m.cost).sum(), det.models.iter().map(|m| m.input + m.output + m.cache_read + m.cache_write).sum())
     };
     Ok(json!({

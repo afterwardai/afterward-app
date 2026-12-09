@@ -4,7 +4,12 @@
 //! what would happen. Removal only moves things (into the quarantine) or goes to the Trash via `crate::safety::trash`.
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::{collections::HashMap, path::{Path, PathBuf}, sync::Mutex, time::Duration};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::Duration,
+};
 
 pub mod catalog;
 pub mod config;
@@ -18,9 +23,15 @@ pub mod usage;
 use crate::settings::{self, prefs};
 use skills::SkillInfo;
 
-fn home() -> PathBuf { dirs::home_dir().unwrap_or_default() }
-fn confirm(args: &Value) -> bool { args.get("confirm").and_then(Value::as_bool).unwrap_or(false) }
-fn strings(v: Option<&Value>) -> Vec<String> { v.and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default() }
+fn home() -> PathBuf {
+    dirs::home_dir().unwrap_or_default()
+}
+fn confirm(args: &Value) -> bool {
+    args.get("confirm").and_then(Value::as_bool).unwrap_or(false)
+}
+fn strings(v: Option<&Value>) -> Vec<String> {
+    v.and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default()
+}
 
 pub fn call(method: &str, args: &Value) -> Result<Value, String> {
     match method {
@@ -31,7 +42,10 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         "stop" => stop(args),
         "skills" => crate::json(skills_page()),
         "skill_scan" => skill_scan(args),
-        "skill_scan_stop" => { scanner::request_stop(); Ok(json!({ "ok": true })) }
+        "skill_scan_stop" => {
+            scanner::request_stop();
+            Ok(json!({ "ok": true }))
+        }
         "skill_remove" => skill_remove(args),
         "skill_restore" => skill_restore(args),
         "skill_forget" => skill_forget(args),
@@ -68,7 +82,10 @@ fn detect() -> Vec<catalog::Detection> {
     let mut d = catalog::detect_in(&h, &std::env::var("PATH").unwrap_or_default(), &catalog::app_dirs(&h));
     let p = settings::load();
     let known = VERSIONS.lock().unwrap_or_else(|e| e.into_inner());
-    for x in d.iter_mut() { x.enabled = p.tool_enabled(&x.id); x.version = known.as_ref().and_then(|m| m.get(&x.id).cloned().flatten()); }
+    for x in d.iter_mut() {
+        x.enabled = p.tool_enabled(&x.id);
+        x.version = known.as_ref().and_then(|m| m.get(&x.id).cloned().flatten());
+    }
     d
 }
 
@@ -85,10 +102,17 @@ fn versions() -> HashMap<String, Option<String>> {
 }
 
 #[derive(Serialize)]
-struct ToolsPage { tools: Vec<ToolRow>, not_found: Vec<catalog::Detection>, running: Vec<procs::AgentProc>, onboarded: bool }
+struct ToolsPage {
+    tools: Vec<ToolRow>,
+    not_found: Vec<catalog::Detection>,
+    running: Vec<procs::AgentProc>,
+    onboarded: bool,
+}
 
 fn tools(refresh: bool) -> ToolsPage {
-    if refresh { *VERSIONS.lock().unwrap_or_else(|e| e.into_inner()) = None }
+    if refresh {
+        *VERSIONS.lock().unwrap_or_else(|e| e.into_inner()) = None
+    }
     let det = detect();
     let procs = procs::scan();
     let h = home();
@@ -96,17 +120,29 @@ fn tools(refresh: bool) -> ToolsPage {
     let hooks = config::hooks(&h);
     let p = settings::load();
     let (found, not_found): (Vec<_>, Vec<_>) = det.into_iter().partition(|d| d.found);
-    let mut rows: Vec<ToolRow> = found.into_iter().map(|d| {
-        let mine: Vec<&procs::AgentProc> = procs.iter().filter(|x| x.kind == d.id).collect();
-        ToolRow { running: mine.len(), rss: mine.iter().map(|x| x.rss).sum(), mcp_servers: mcp.iter().filter(|m| m.agent_id == d.id).count(), hooks: hooks.iter().filter(|x| x.agent_id == d.id).count(),
-            daily_budget: p.agent_budgets.get(&d.id).copied(), spend_today: None, det: d }
-    }).collect();
+    let mut rows: Vec<ToolRow> = found
+        .into_iter()
+        .map(|d| {
+            let mine: Vec<&procs::AgentProc> = procs.iter().filter(|x| x.kind == d.id).collect();
+            ToolRow {
+                running: mine.len(),
+                rss: mine.iter().map(|x| x.rss).sum(),
+                mcp_servers: mcp.iter().filter(|m| m.agent_id == d.id).count(),
+                hooks: hooks.iter().filter(|x| x.agent_id == d.id).count(),
+                daily_budget: p.agent_budgets.get(&d.id).copied(),
+                spend_today: None,
+                det: d,
+            }
+        })
+        .collect();
     // Busiest first, as in FleetView.
     rows.sort_by(|a, b| b.running.cmp(&a.running).then(a.det.name.cmp(&b.det.name)));
     ToolsPage { tools: rows, not_found, running: procs, onboarded: p.onboarded }
 }
 
-fn running() -> Vec<procs::AgentProc> { procs::scan() }
+fn running() -> Vec<procs::AgentProc> {
+    procs::scan()
+}
 
 fn tool_detail(id: &str) -> Result<Value, String> {
     let spec = catalog::spec(id).ok_or("unknown agent")?;
@@ -129,7 +165,9 @@ fn stop(args: &Value) -> Result<Value, String> {
     let force = args.get("force").and_then(Value::as_bool).unwrap_or(false);
     let target = procs::scan().into_iter().find(|p| p.pid == pid).ok_or("That agent has already ended.")?;
     if !confirm(args) {
-        return Ok(json!({ "dry_run": true, "would_stop": target, "signal": if force { "kill" } else { "terminate" }, "warning": "Unsaved agent work in this session will be lost." }));
+        return Ok(
+            json!({ "dry_run": true, "would_stop": target, "signal": if force { "kill" } else { "terminate" }, "warning": "Unsaved agent work in this session will be lost." }),
+        );
     }
     procs::stop(pid, force)?;
     Ok(json!({ "dry_run": false, "stopped": pid }))
@@ -141,7 +179,13 @@ fn discover_skills(p: &prefs::Prefs) -> Vec<SkillInfo> {
     let h = home();
     let enabled = |id: &str| p.tool_enabled(id);
     let projects = skills::local_repos(&p.roots(&h));
-    skills::discover(&skills::Sources { home: &h, roots: skills::roots(&h), plugins_file: Some(h.join(".claude/plugins/installed_plugins.json")), projects, enabled: &enabled })
+    skills::discover(&skills::Sources {
+        home: &h,
+        roots: skills::roots(&h),
+        plugins_file: Some(h.join(".claude/plugins/installed_plugins.json")),
+        projects,
+        enabled: &enabled,
+    })
 }
 
 #[derive(Serialize)]
@@ -160,11 +204,14 @@ fn skills_page() -> Value {
     let dir = prefs::data_dir();
     let cache = scanner::load_cache(&dir);
     let h = home();
-    let rows: Vec<SkillRow> = all.iter().map(|s| {
-        let scan = scanner::current(s, &cache);
-        let v = scan.map(|c| c.verdict()).unwrap_or("unscanned");
-        SkillRow { info: s, verdict: v, verdict_label: scanner::verdict_label(v), scan }
-    }).collect();
+    let rows: Vec<SkillRow> = all
+        .iter()
+        .map(|s| {
+            let scan = scanner::current(s, &cache);
+            let v = scan.map(|c| c.verdict()).unwrap_or("unscanned");
+            SkillRow { info: s, verdict: v, verdict_label: scanner::verdict_label(v), scan }
+        })
+        .collect();
     let binary = scanner::locate(&h);
     json!({
         "skills": rows,
@@ -188,13 +235,21 @@ fn skill_scan(args: &Value) -> Result<Value, String> {
     let h = home();
     let dir = prefs::data_dir();
     let binary = scanner::locate(&h);
-    let use_ss = match engine { "quick" => false, "skillspector" => true, _ => binary.is_some() };
-    if use_ss && binary.is_none() { return Err("SkillSpector is not installed. Install it first, or use the quick check.".into()) }
+    let use_ss = match engine {
+        "quick" => false,
+        "skillspector" => true,
+        _ => binary.is_some(),
+    };
+    if use_ss && binary.is_none() {
+        return Err("SkillSpector is not installed. Install it first, or use the quick check.".into());
+    }
     // Starting a new scan clears an earlier stop.
     scanner::clear_stop();
     let mut results = vec![];
     for (i, s) in targets.iter().enumerate() {
-        if afterward_task::cancelled() { break }
+        if afterward_task::cancelled() {
+            break;
+        }
         afterward_task::progress(i as u32, targets.len() as u32, &s.name);
         let r = if use_ss { scanner::scan_with_skillspector(s, binary.as_ref().unwrap(), &h) } else { Ok(scanner::quick_scan(s)) };
         match r {
@@ -239,8 +294,10 @@ fn skill_remove(args: &Value) -> Result<Value, String> {
         json!({ "name": s.name, "scope": s.scope, "reason": s.reason, "uninstall_command": (s.scope == "plugin").then(|| format!("claude plugin uninstall {}", sk.plugin.clone().unwrap_or_default())) })
     }).collect();
     if !confirm(args) {
-        return Ok(json!({ "dry_run": true, "mode": mode, "would_remove": names(&plan.removable), "would_trash_project": names(&project), "skipped": skipped_json,
-            "reversible": mode == "quarantine", "note": "Scanner findings are heuristics, so check the ones you are unsure about first." }));
+        return Ok(
+            json!({ "dry_run": true, "mode": mode, "would_remove": names(&plan.removable), "would_trash_project": names(&project), "skipped": skipped_json,
+            "reversible": mode == "quarantine", "note": "Scanner findings are heuristics, so check the ones you are unsure about first." }),
+        );
     }
     let (mut done, mut failed) = (vec![], vec![]);
     let cache = scanner::load_cache(&dir);
@@ -249,19 +306,41 @@ fn skill_remove(args: &Value) -> Result<Value, String> {
     for i in &plan.removable {
         let s = &chosen[*i];
         let res = if mode == "trash" {
-            let links: Vec<PathBuf> = s.locations.iter().filter(|l| **l != s.real_path).map(PathBuf::from).filter(|l| std::fs::symlink_metadata(l).map(|m| m.file_type().is_symlink()).unwrap_or(false)).collect();
-            crate::safety::trash(Path::new(&s.real_path)).map(|_| { for l in links { let _ = crate::safety::trash(&l); } })
+            let links: Vec<PathBuf> = s
+                .locations
+                .iter()
+                .filter(|l| **l != s.real_path)
+                .map(PathBuf::from)
+                .filter(|l| std::fs::symlink_metadata(l).map(|m| m.file_type().is_symlink()).unwrap_or(false))
+                .collect();
+            crate::safety::trash(Path::new(&s.real_path)).map(|_| {
+                for l in links {
+                    let _ = crate::safety::trash(&l);
+                }
+            })
         } else {
-            let sc = scanner::current(s, &cache).map(|c| (c.verdict().to_string(), c.score, c.issues.first().map(|i| if i.finding.is_empty() { i.category.clone() } else { i.finding.clone() })));
+            let sc = scanner::current(s, &cache).map(|c| {
+                (
+                    c.verdict().to_string(),
+                    c.score,
+                    c.issues.first().map(|i| if i.finding.is_empty() { i.category.clone() } else { i.finding.clone() }),
+                )
+            });
             quarantine::remove(s, sc.as_ref().map(|(v, sc, f)| (v.as_str(), *sc, f.clone())), &qdir, &trash).map(|_| ())
         };
-        match res { Ok(()) => done.push(s.name.clone()), Err(e) => failed.push(json!({ "name": s.name, "error": e })) }
+        match res {
+            Ok(()) => done.push(s.name.clone()),
+            Err(e) => failed.push(json!({ "name": s.name, "error": e })),
+        }
     }
     let mut trashed_projects = vec![];
     if include_project {
         for i in &project {
             let s = &chosen[*i];
-            match crate::safety::trash(Path::new(&s.real_path)) { Ok(()) => trashed_projects.push(s.name.clone()), Err(e) => failed.push(json!({ "name": s.name, "error": e })) }
+            match crate::safety::trash(Path::new(&s.real_path)) {
+                Ok(()) => trashed_projects.push(s.name.clone()),
+                Err(e) => failed.push(json!({ "name": s.name, "error": e })),
+            }
         }
     }
     Ok(json!({ "dry_run": false, "removed": done, "trashed_project": trashed_projects, "failed": failed, "skipped": skipped_json }))
@@ -275,7 +354,9 @@ fn quarantined(id: &str) -> Result<(quarantine::Quarantined, PathBuf), String> {
 
 fn skill_restore(args: &Value) -> Result<Value, String> {
     let (q, qdir) = quarantined(args.get("id").and_then(Value::as_str).ok_or("id is required")?)?;
-    if !confirm(args) { return Ok(json!({ "dry_run": true, "would_restore_to": q.original_path, "links": q.links })) }
+    if !confirm(args) {
+        return Ok(json!({ "dry_run": true, "would_restore_to": q.original_path, "links": q.links }));
+    }
     quarantine::restore(&q, &qdir, &home())?;
     Ok(json!({ "dry_run": false, "restored": q.name }))
 }
@@ -283,7 +364,11 @@ fn skill_restore(args: &Value) -> Result<Value, String> {
 /// Forget a quarantined skill: its folder goes to the Trash, not deleted.
 fn skill_forget(args: &Value) -> Result<Value, String> {
     let (q, qdir) = quarantined(args.get("id").and_then(Value::as_str).ok_or("id is required")?)?;
-    if !confirm(args) { return Ok(json!({ "dry_run": true, "would_trash": q.name, "note": "It moves to the Trash, so it can still be put back from there." })) }
+    if !confirm(args) {
+        return Ok(
+            json!({ "dry_run": true, "would_trash": q.name, "note": "It moves to the Trash, so it can still be put back from there." }),
+        );
+    }
     quarantine::delete(&q, &qdir, &|p| crate::safety::trash(p))?;
     Ok(json!({ "dry_run": false, "trashed": q.name }))
 }
@@ -307,10 +392,16 @@ fn safety_page() -> Result<Value, String> {
             cache.insert(s.real_path.clone(), scanner::quick_scan(s));
             scanned = true;
         }
-        if let Some(scan) = scanner::current(s, &cache) { findings.extend(safety::skill(s, scan, removable.contains(&i))) }
+        if let Some(scan) = scanner::current(s, &cache) {
+            findings.extend(safety::skill(s, scan, removable.contains(&i)))
+        }
     }
-    if scanned { scanner::save_cache(&dir, &cache)? }
-    Ok(json!({ "checked_at": chrono::Utc::now().timestamp(), "skills": safety::skill_group(all.len(), findings), "mcp": safety::servers(&config::mcp_servers(&h)), "hooks": safety::hooks(&h) }))
+    if scanned {
+        scanner::save_cache(&dir, &cache)?
+    }
+    Ok(
+        json!({ "checked_at": chrono::Utc::now().timestamp(), "skills": safety::skill_group(all.len(), findings), "mcp": safety::servers(&config::mcp_servers(&h)), "hooks": safety::hooks(&h) }),
+    )
 }
 
 // MARK: MCP servers, hooks (AgentsExtras)
@@ -329,8 +420,15 @@ fn mcp_page() -> Value {
         let measured = s.agent_id == "claude";
         json!({ "server": s, "measured": measured, "calls": measured.then(|| u.calls_for(&s.name)), "tools_seen": measured.then(|| u.tools_for(&s.name)) })
     }).collect();
-    let configured: std::collections::BTreeSet<String> = servers.iter().filter(|s| s.agent_id == "claude").map(|s| usage::normalize(&s.name)).collect();
-    let never: Vec<String> = servers.iter().filter(|s| s.agent_id == "claude" && u.calls_for(&s.name) == 0).map(|s| s.name.clone()).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+    let configured: std::collections::BTreeSet<String> =
+        servers.iter().filter(|s| s.agent_id == "claude").map(|s| usage::normalize(&s.name)).collect();
+    let never: Vec<String> = servers
+        .iter()
+        .filter(|s| s.agent_id == "claude" && u.calls_for(&s.name) == 0)
+        .map(|s| s.name.clone())
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
     json!({
         "servers": rows,
         "agents": servers.iter().map(|s| s.agent.clone()).collect::<std::collections::BTreeSet<_>>().len(),
@@ -348,12 +446,15 @@ fn mcp_page() -> Value {
 fn hooks_page() -> Value {
     let hooks = config::hooks(&home());
     let u = usage_now();
-    let rows: Vec<Value> = hooks.iter().map(|h| {
-        // Only the hooks that fire when the agent stops are logged (a `stop_hook_summary` entry); others have no count.
-        let measured = h.agent_id == "claude" && (h.event == "Stop" || h.event == "SubagentStop");
-        let (runs, fails) = if measured { u.hook_counts(&h.command) } else { (None, 0) };
-        json!({ "hook": h, "runs": runs, "failed": fails, "measured": measured })
-    }).collect();
+    let rows: Vec<Value> = hooks
+        .iter()
+        .map(|h| {
+            // Only the hooks that fire when the agent stops are logged (a `stop_hook_summary` entry); others have no count.
+            let measured = h.agent_id == "claude" && (h.event == "Stop" || h.event == "SubagentStop");
+            let (runs, fails) = if measured { u.hook_counts(&h.command) } else { (None, 0) };
+            json!({ "hook": h, "runs": runs, "failed": fails, "measured": measured })
+        })
+        .collect();
     let (runs, errs) = (u.hook_run_total(), u.hook_error_total());
     json!({ "hooks": rows, "runs": runs, "failures": errs, "fail_rate": if runs > 0 { errs as f64 / runs as f64 } else { 0.0 }, "sessions": u.sessions, "days": u.days })
 }
@@ -362,7 +463,9 @@ fn hooks_page() -> Value {
 
 /// From the same local logs and list prices as Cost. A budget is a warning, never a block.
 fn spend() -> Value {
-    if cfg!(test) { return json!({ "available": false, "today": null, "week": null, "by_agent": {} }) }
+    if cfg!(test) {
+        return json!({ "available": false, "today": null, "week": null, "by_agent": {} });
+    }
     let s = crate::background::spend();
     json!({ "available": true, "today": s.today, "week": s.week, "by_agent": s.by_agent })
 }
@@ -370,8 +473,11 @@ fn spend() -> Value {
 fn budgets() -> Value {
     let p = settings::load();
     let det = detect();
-    let agents: Vec<Value> = det.iter().filter(|d| d.found && (catalog::spec(&d.id).map(|s| s.usage).unwrap_or(false) || p.agent_budgets.contains_key(&d.id)))
-        .map(|d| json!({ "id": d.id, "name": d.name, "limit": p.agent_budgets.get(&d.id) })).collect();
+    let agents: Vec<Value> = det
+        .iter()
+        .filter(|d| d.found && (catalog::spec(&d.id).map(|s| s.usage).unwrap_or(false) || p.agent_budgets.contains_key(&d.id)))
+        .map(|d| json!({ "id": d.id, "name": d.name, "limit": p.agent_budgets.get(&d.id) }))
+        .collect();
     json!({
         "limits": { "daily": p.budget_daily, "weekly": p.budget_weekly },
         "agents": agents,
@@ -385,17 +491,26 @@ fn budgets() -> Value {
 fn set_budget(args: &Value) -> Result<Value, String> {
     let scope = args.get("scope").and_then(Value::as_str).ok_or("scope is required")?;
     let amount = args.get("amount").and_then(Value::as_f64).ok_or("amount is required")?;
-    if !amount.is_finite() || amount < 0.0 { return Err("The limit can't be negative.".into()) }
+    if !amount.is_finite() || amount < 0.0 {
+        return Err("The limit can't be negative.".into());
+    }
     let id = args.get("id").and_then(Value::as_str).map(String::from);
     match scope {
         "daily" | "weekly" => {}
-        "agent" => { let id = id.as_deref().ok_or("id is required for an agent limit")?; if catalog::spec(id).is_none() { return Err("unknown agent".into()) } }
+        "agent" => {
+            let id = id.as_deref().ok_or("id is required for an agent limit")?;
+            if catalog::spec(id).is_none() {
+                return Err("unknown agent".into());
+            }
+        }
         _ => return Err("scope must be daily, weekly or agent".into()),
     }
     prefs::update(|p| match scope {
         "daily" => p.budget_daily = amount,
         "weekly" => p.budget_weekly = amount,
-        _ => { p.agent_budgets.insert(id.clone().unwrap(), amount); }
+        _ => {
+            p.agent_budgets.insert(id.clone().unwrap(), amount);
+        }
     })?;
     Ok(budgets())
 }

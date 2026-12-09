@@ -4,12 +4,27 @@ use serde_json::Value;
 use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
-pub struct McpServer { pub name: String, pub agent: String, pub scope: String, pub kind: String }
+pub struct McpServer {
+    pub name: String,
+    pub agent: String,
+    pub scope: String,
+    pub kind: String,
+}
 #[derive(Debug, Clone, Serialize, PartialEq)]
-pub struct Hook { pub event: String, pub matcher: String, pub command: String }
+pub struct Hook {
+    pub event: String,
+    pub matcher: String,
+    pub command: String,
+}
 
 fn kind(v: &Value) -> String {
-    v.get("type").and_then(Value::as_str).map(String::from).unwrap_or_else(|| if v.get("url").is_some() { "http".into() } else { "stdio".into() })
+    v.get("type").and_then(Value::as_str).map(String::from).unwrap_or_else(|| {
+        if v.get("url").is_some() {
+            "http".into()
+        } else {
+            "stdio".into()
+        }
+    })
 }
 
 /// MCP servers Claude Code and Codex are set up with: global ones and per-project ones.
@@ -42,13 +57,20 @@ pub fn mcp_servers(home: &Path) -> Vec<McpServer> {
 
 /// Hooks in Claude Code's settings: when each runs and what it runs.
 pub fn hooks(home: &Path) -> Vec<Hook> {
-    let Some(o) = std::fs::read_to_string(home.join(".claude/settings.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { return vec![] };
+    let Some(o) = std::fs::read_to_string(home.join(".claude/settings.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok())
+    else {
+        return vec![];
+    };
     let mut out = Vec::new();
     for (event, v) in o.get("hooks").and_then(Value::as_object).into_iter().flatten() {
         for g in v.as_array().into_iter().flatten() {
             for h in g.get("hooks").and_then(Value::as_array).into_iter().flatten() {
                 if let Some(c) = h.get("command").and_then(Value::as_str) {
-                    out.push(Hook { event: event.clone(), matcher: g.get("matcher").and_then(Value::as_str).unwrap_or("").into(), command: c.into() });
+                    out.push(Hook {
+                        event: event.clone(),
+                        matcher: g.get("matcher").and_then(Value::as_str).unwrap_or("").into(),
+                        command: c.into(),
+                    });
                 }
             }
         }
@@ -63,11 +85,20 @@ mod tests {
     #[test]
     fn reads_servers_and_hooks_from_a_fake_home() {
         let h = tempfile::tempdir().unwrap();
-        std::fs::write(h.path().join(".claude.json"), r#"{"mcpServers":{"github":{"type":"http"}},"projects":{"/Users/x/api":{"mcpServers":{"postgres":{"command":"pg"}}}}}"#).unwrap();
+        std::fs::write(
+            h.path().join(".claude.json"),
+            r#"{"mcpServers":{"github":{"type":"http"}},"projects":{"/Users/x/api":{"mcpServers":{"postgres":{"command":"pg"}}}}}"#,
+        )
+        .unwrap();
         std::fs::create_dir_all(h.path().join(".codex")).unwrap();
-        std::fs::write(h.path().join(".codex/config.toml"), "[mcp_servers.filesystem]\ncommand = \"x\"\n[mcp_servers.filesystem.env]\n").unwrap();
+        std::fs::write(h.path().join(".codex/config.toml"), "[mcp_servers.filesystem]\ncommand = \"x\"\n[mcp_servers.filesystem.env]\n")
+            .unwrap();
         std::fs::create_dir_all(h.path().join(".claude")).unwrap();
-        std::fs::write(h.path().join(".claude/settings.json"), r#"{"hooks":{"PostToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"cargo fmt"}]}]}}"#).unwrap();
+        std::fs::write(
+            h.path().join(".claude/settings.json"),
+            r#"{"hooks":{"PostToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"cargo fmt"}]}]}}"#,
+        )
+        .unwrap();
         let s = mcp_servers(h.path());
         assert_eq!(s.len(), 3);
         assert!(s.iter().any(|x| x.name == "postgres" && x.scope == "api" && x.kind == "stdio"));
@@ -76,5 +107,7 @@ mod tests {
         assert_eq!(hooks(h.path()), vec![Hook { event: "PostToolUse".into(), matcher: "Edit".into(), command: "cargo fmt".into() }]);
     }
     #[test]
-    fn missing_files_are_empty() { assert!(mcp_servers(Path::new("/nope")).is_empty() && hooks(Path::new("/nope")).is_empty()); }
+    fn missing_files_are_empty() {
+        assert!(mcp_servers(Path::new("/nope")).is_empty() && hooks(Path::new("/nope")).is_empty());
+    }
 }

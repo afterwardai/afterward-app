@@ -2,12 +2,17 @@
 //! tool choices in Core/ToolCatalog.swift (`ToolSettings`). Keys keep the Swift meaning; names are snake_case.
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::{collections::BTreeMap, path::{Path, PathBuf}, sync::Mutex};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 
 static LOCK: Mutex<()> = Mutex::new(());
 
 /// Candidate project folders, relative to home (`ToolSettings.candidateRoots`).
-pub const CANDIDATE_ROOTS: [&str; 10] = ["Developer", "Projects", "code", "src", "dev", "work", "repos", "GitHub", "Documents/GitHub", "Sites"];
+pub const CANDIDATE_ROOTS: [&str; 10] =
+    ["Developer", "Projects", "code", "src", "dev", "work", "repos", "GitHub", "Documents/GitHub", "Sites"];
 
 /// Ceilings only catch a slip of the keyboard: heavy use is thousands of dollars a day at list prices.
 pub const MAX_DAILY: f64 = 100_000.0;
@@ -59,11 +64,34 @@ pub struct Prefs {
 impl Default for Prefs {
     fn default() -> Self {
         Prefs {
-            appearance: "light".into(), units: "decimal".into(), onboarded: false, tools_enabled: None, tools_seen: vec![], repo_roots: None,
-            notify: true, notify_agents: true, digest_enabled: true, rules_notify: true, last_digest_week: String::new(), alerts_paused_until: 0.0,
-            guard_floor_gb: 50.0, guard_rate_gb: 10.0, vault_days: 30, stale_days: 14, reclaim_delete_now: true, keep_folders: vec![],
-            scan_every_hours: 6, scan_on_battery: true, notify_min_gb: 20.0, show_menu_bar: true, menu_bar_content: "safe".into(), show_dock_icon: true,
-            launch_at_login: false, budget_daily: 0.0, budget_weekly: 0.0, agent_budgets: BTreeMap::new(),
+            appearance: "light".into(),
+            units: "decimal".into(),
+            onboarded: false,
+            tools_enabled: None,
+            tools_seen: vec![],
+            repo_roots: None,
+            notify: true,
+            notify_agents: true,
+            digest_enabled: true,
+            rules_notify: true,
+            last_digest_week: String::new(),
+            alerts_paused_until: 0.0,
+            guard_floor_gb: 50.0,
+            guard_rate_gb: 10.0,
+            vault_days: 30,
+            stale_days: 14,
+            reclaim_delete_now: true,
+            keep_folders: vec![],
+            scan_every_hours: 6,
+            scan_on_battery: true,
+            notify_min_gb: 20.0,
+            show_menu_bar: true,
+            menu_bar_content: "safe".into(),
+            show_dock_icon: true,
+            launch_at_login: false,
+            budget_daily: 0.0,
+            budget_weekly: 0.0,
+            agent_budgets: BTreeMap::new(),
         }
     }
 }
@@ -82,11 +110,19 @@ impl Prefs {
         self.repo_roots.clone().unwrap_or_else(|| CANDIDATE_ROOTS.iter().map(|r| home.join(r).to_string_lossy().to_string()).collect())
     }
 
-    pub fn alerts_paused(&self, now_secs: f64) -> bool { self.alerts_paused_until > now_secs }
+    pub fn alerts_paused(&self, now_secs: f64) -> bool {
+        self.alerts_paused_until > now_secs
+    }
 
     /// Clamp to the ranges the Swift steppers allow, and reject unknown choices.
     pub fn validate(&mut self) -> Result<(), String> {
-        let one_of = |v: &str, ok: &[&str], what: &str| if ok.contains(&v) { Ok(()) } else { Err(format!("{what} must be one of {}", ok.join(", "))) };
+        let one_of = |v: &str, ok: &[&str], what: &str| {
+            if ok.contains(&v) {
+                Ok(())
+            } else {
+                Err(format!("{what} must be one of {}", ok.join(", ")))
+            }
+        };
         one_of(&self.appearance, &["light", "dark", "system"], "appearance")?;
         one_of(&self.units, &["decimal", "binary"], "units")?;
         one_of(&self.menu_bar_content, &["safe", "spend", "icon"], "menu_bar_content")?;
@@ -98,22 +134,32 @@ impl Prefs {
         self.notify_min_gb = self.notify_min_gb.clamp(1.0, 500.0);
         self.budget_daily = self.budget_daily.clamp(0.0, MAX_DAILY);
         self.budget_weekly = self.budget_weekly.clamp(0.0, MAX_WEEKLY);
-        for v in self.agent_budgets.values_mut() { *v = v.clamp(0.0, MAX_DAILY) }
+        for v in self.agent_budgets.values_mut() {
+            *v = v.clamp(0.0, MAX_DAILY)
+        }
         self.agent_budgets.retain(|_, v| *v > 0.0);
-        if !self.show_menu_bar { self.show_dock_icon = true } // otherwise there would be no way to open the app
+        if !self.show_menu_bar {
+            self.show_dock_icon = true
+        } // otherwise there would be no way to open the app
         Ok(())
     }
 }
 
 /// Where Glean keeps its own data. `GLEAN_DATA_DIR` or `GLEAN_DATA` replaces it (tests and the example binaries use that).
 pub fn data_dir() -> PathBuf {
-    if let Some(p) = ["GLEAN_DATA_DIR", "GLEAN_DATA"].iter().find_map(|v| std::env::var_os(v).filter(|p| !p.is_empty())) { return PathBuf::from(p) }
+    if let Some(p) = ["GLEAN_DATA_DIR", "GLEAN_DATA"].iter().find_map(|v| std::env::var_os(v).filter(|p| !p.is_empty())) {
+        return PathBuf::from(p);
+    }
     // Tests never read or write the real folder.
-    if cfg!(test) { return std::env::temp_dir().join("afterward-test-data") }
+    if cfg!(test) {
+        return std::env::temp_dir().join("afterward-test-data");
+    }
     dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("Glean")
 }
 
-pub fn prefs_path(dir: &Path) -> PathBuf { dir.join("prefs.json") }
+pub fn prefs_path(dir: &Path) -> PathBuf {
+    dir.join("prefs.json")
+}
 
 pub fn load_from(dir: &Path) -> Prefs {
     std::fs::read_to_string(prefs_path(dir)).ok().and_then(|s| serde_json::from_str::<Prefs>(&s).ok()).unwrap_or_default()
@@ -126,7 +172,11 @@ pub fn save_to(dir: &Path, p: &Prefs) -> Result<(), String> {
     std::fs::rename(&tmp, prefs_path(dir)).map_err(|e| e.to_string())
 }
 
-pub fn load() -> Prefs { let d = data_dir(); super::migrate::run(&d); load_from(&d) }
+pub fn load() -> Prefs {
+    let d = data_dir();
+    super::migrate::run(&d);
+    load_from(&d)
+}
 
 /// Read-modify-write under a lock, validated, so two quick changes from the UI never overwrite each other.
 pub fn update_in(dir: &Path, f: impl FnOnce(&mut Prefs)) -> Result<Prefs, String> {
@@ -137,15 +187,23 @@ pub fn update_in(dir: &Path, f: impl FnOnce(&mut Prefs)) -> Result<Prefs, String
     save_to(dir, &p)?;
     Ok(p)
 }
-pub fn update(f: impl FnOnce(&mut Prefs)) -> Result<Prefs, String> { let d = data_dir(); super::migrate::run(&d); update_in(&d, f) }
+pub fn update(f: impl FnOnce(&mut Prefs)) -> Result<Prefs, String> {
+    let d = data_dir();
+    super::migrate::run(&d);
+    update_in(&d, f)
+}
 
 /// Set known keys from JSON. A value of the wrong type is an error, never silently ignored.
 pub fn set_values_in(dir: &Path, values: &Map<String, Value>) -> Result<Prefs, String> {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let cur = load_from(dir);
-    let Value::Object(mut obj) = serde_json::to_value(&cur).map_err(|e| e.to_string())? else { return Err("prefs are not an object".into()) };
+    let Value::Object(mut obj) = serde_json::to_value(&cur).map_err(|e| e.to_string())? else {
+        return Err("prefs are not an object".into());
+    };
     for (k, v) in values {
-        if !obj.contains_key(k) { return Err(format!("unknown setting {k}")) }
+        if !obj.contains_key(k) {
+            return Err(format!("unknown setting {k}"));
+        }
         obj.insert(k.clone(), v.clone());
     }
     let mut next: Prefs = serde_json::from_value(Value::Object(obj)).map_err(|e| format!("bad value: {e}"))?;
@@ -157,7 +215,9 @@ pub fn set_values_in(dir: &Path, values: &Map<String, Value>) -> Result<Prefs, S
 // MARK: notifications (pure parts of Core/Notifications.swift and Prefs.swift)
 
 /// A bigger daily budget for the "Raise budget" button: 25% more, to the next $5.
-pub fn raised(budget: f64) -> f64 { ((budget * 1.25 / 5.0).ceil() * 5.0).max(5.0) }
+pub fn raised(budget: f64) -> f64 {
+    ((budget * 1.25 / 5.0).ceil() * 5.0).max(5.0)
+}
 
 /// "2026-W48": one value per calendar week (ISO weeks), so the digest goes out once a week.
 pub fn week_id<Tz: chrono::TimeZone>(d: &chrono::DateTime<Tz>) -> String {
@@ -186,7 +246,11 @@ mod tests {
     fn defaults_round_trip_and_survive_missing_file() {
         let d = tempfile::tempdir().unwrap();
         assert_eq!(load_from(d.path()), Prefs::default());
-        let p = update_in(d.path(), |p| { p.budget_daily = 20.0; p.agent_budgets.insert("claude".into(), 5.0); }).unwrap();
+        let p = update_in(d.path(), |p| {
+            p.budget_daily = 20.0;
+            p.agent_budgets.insert("claude".into(), 5.0);
+        })
+        .unwrap();
         assert_eq!(load_from(d.path()), p);
         assert_eq!(p.budget_daily, 20.0);
     }
@@ -197,11 +261,14 @@ mod tests {
         let mut m = Map::new();
         m.insert("stale_days".into(), 1000.into());
         assert_eq!(set_values_in(d.path(), &m).unwrap().stale_days, 180);
-        let mut bad = Map::new(); bad.insert("nope".into(), 1.into());
+        let mut bad = Map::new();
+        bad.insert("nope".into(), 1.into());
         assert!(set_values_in(d.path(), &bad).is_err());
-        let mut wrong = Map::new(); wrong.insert("notify".into(), "yes".into());
+        let mut wrong = Map::new();
+        wrong.insert("notify".into(), "yes".into());
         assert!(set_values_in(d.path(), &wrong).is_err());
-        let mut look = Map::new(); look.insert("appearance".into(), "neon".into());
+        let mut look = Map::new();
+        look.insert("appearance".into(), "neon".into());
         assert!(set_values_in(d.path(), &look).is_err());
         // Nothing was written by the failed calls.
         assert_eq!(load_from(d.path()).stale_days, 180);
@@ -222,8 +289,8 @@ mod tests {
         p.tools_enabled = Some(vec!["claude".into()]);
         p.tools_seen = vec!["claude".into(), "codex".into()];
         assert!(p.tool_enabled("claude"));
-        assert!(!p.tool_enabled("codex"));      // seen and not picked
-        assert!(p.tool_enabled("brand-new"));   // never shown
+        assert!(!p.tool_enabled("codex")); // seen and not picked
+        assert!(p.tool_enabled("brand-new")); // never shown
     }
 
     #[test]

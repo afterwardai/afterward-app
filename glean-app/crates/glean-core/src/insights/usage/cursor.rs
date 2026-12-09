@@ -13,9 +13,13 @@ pub fn load(home: &Path) -> (Vec<UsageRow>, Vec<SessionRec>) {
         let project_hash = g.file_name().to_string_lossy().to_string();
         for a in agents.flatten() {
             let db = a.path().join("store.db");
-            if !db.exists() { continue; }
+            if !db.exists() {
+                continue;
+            }
             let agent_dir = a.file_name().to_string_lossy().to_string();
-            if let Some(s) = parse_chat(&db, &project_hash, &agent_dir, &workers) { sessions.push(s); }
+            if let Some(s) = parse_chat(&db, &project_hash, &agent_dir, &workers) {
+                sessions.push(s);
+            }
         }
     }
     (vec![], sessions)
@@ -24,7 +28,9 @@ pub fn load(home: &Path) -> (Vec<UsageRow>, Vec<SessionRec>) {
 /// Meta rows are hex-encoded JSON text.
 pub fn hex_decode(s: &str) -> Option<Vec<u8>> {
     let b = s.trim().to_lowercase().into_bytes();
-    if b.len() % 2 != 0 { return None; }
+    if !b.len().is_multiple_of(2) {
+        return None;
+    }
     b.chunks(2).map(|c| u8::from_str_radix(std::str::from_utf8(c).ok()?, 16).ok()).collect()
 }
 
@@ -40,9 +46,17 @@ fn parse_chat(path: &Path, project_hash: &str, agent_dir: &str, workers: &HashMa
     let cwd = workers.get(&agent_id).cloned().unwrap_or_default();
     let project = if cwd.is_empty() { project_hash.to_string() } else { project_from(&cwd) };
     Some(SessionRec {
-        file: format!("{}#{agent_id}", path.display()), session_id: agent_id, agent: Agent::Cursor,
-        title: if name.is_empty() { "Cursor session".into() } else { name }, cwd, project,
-        first: created, last: modified.unwrap_or(created), cost: 0.0, tokens: 0, bytes: file_size(path),
+        file: format!("{}#{agent_id}", path.display()),
+        session_id: agent_id,
+        agent: Agent::Cursor,
+        title: if name.is_empty() { "Cursor session".into() } else { name },
+        cwd,
+        project,
+        first: created,
+        last: modified.unwrap_or(created),
+        cost: 0.0,
+        tokens: 0,
+        bytes: file_size(path),
     })
 }
 
@@ -54,7 +68,9 @@ fn worker_map(home: &Path) -> HashMap<String, String> {
     for (display, id) in v.get("workerIdsByDisplayName").and_then(Value::as_object).into_iter().flatten() {
         let Some(id) = id.as_str() else { continue };
         let mut p = display.as_str();
-        if let Some(i) = p.find(" @ ") { p = &p[..i]; }
+        if let Some(i) = p.find(" @ ") {
+            p = &p[..i];
+        }
         let p = if let Some(rest) = p.strip_prefix("~/") { format!("{}/{rest}", home.display()) } else { p.to_string() };
         out.insert(id.to_string(), p);
     }
@@ -80,7 +96,11 @@ mod tests {
         let hex: String = json.bytes().map(|b| format!("{b:02x}")).collect();
         c.execute("INSERT INTO meta VALUES ('0', ?1)", [hex]).unwrap();
         drop(c);
-        std::fs::write(home.path().join(".cursor/agent-cli-state.json"), r#"{"workerIdsByDisplayName":{"~/Developer/billing @ Mac":"agent1"}}"#).unwrap();
+        std::fs::write(
+            home.path().join(".cursor/agent-cli-state.json"),
+            r#"{"workerIdsByDisplayName":{"~/Developer/billing @ Mac":"agent1"}}"#,
+        )
+        .unwrap();
         let (rows, s) = load(home.path());
         assert!(rows.is_empty());
         assert_eq!((s[0].title.as_str(), s[0].project.as_str(), s[0].tokens), ("Fix flaky test", "billing", 0));

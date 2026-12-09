@@ -10,26 +10,47 @@ use std::{
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct Sample { pub t: i64, pub pid: u32, pub file: String, pub rss: u64 }
+pub struct Sample {
+    pub t: i64,
+    pub pid: u32,
+    pub file: String,
+    pub rss: u64,
+}
 
 const KEEP_SECS: i64 = 48 * 3600;
 const MAX_BYTES: u64 = 4 << 20;
 static LAST_WRITE: Mutex<Option<Instant>> = Mutex::new(None);
 
-pub fn log_path() -> PathBuf { super::index::data_dir().join("agent-memory.jsonl") }
+pub fn log_path() -> PathBuf {
+    super::index::data_dir().join("agent-memory.jsonl")
+}
 
 /// Append samples, at most once every 8 seconds, and trim old ones when the file grows.
 pub fn record(path: &Path, samples: &[Sample], force: bool) -> Result<bool, String> {
-    if samples.is_empty() { return Ok(false) }
+    if samples.is_empty() {
+        return Ok(false);
+    }
     {
         let mut last = LAST_WRITE.lock().unwrap();
-        if !force { if let Some(t) = *last { if t.elapsed().as_secs() < 8 { return Ok(false) } } }
+        if !force {
+            if let Some(t) = *last {
+                if t.elapsed().as_secs() < 8 {
+                    return Ok(false);
+                }
+            }
+        }
         *last = Some(Instant::now());
     }
-    if let Some(d) = path.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())? }
+    if let Some(d) = path.parent() {
+        std::fs::create_dir_all(d).map_err(|e| e.to_string())?
+    }
     let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).map_err(|e| e.to_string())?;
-    for s in samples { writeln!(f, "{}", serde_json::to_string(s).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?; }
-    if std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) > MAX_BYTES { trim(path, samples.iter().map(|s| s.t).max().unwrap_or(0))?; }
+    for s in samples {
+        writeln!(f, "{}", serde_json::to_string(s).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    }
+    if std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) > MAX_BYTES {
+        trim(path, samples.iter().map(|s| s.t).max().unwrap_or(0))?;
+    }
     Ok(true)
 }
 
@@ -37,7 +58,9 @@ fn trim(path: &Path, now: i64) -> Result<(), String> {
     let keep: Vec<Sample> = read(path).into_iter().filter(|s| now - s.t <= KEEP_SECS).collect();
     let tmp = path.with_extension("jsonl.tmp");
     let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
-    for s in &keep { writeln!(f, "{}", serde_json::to_string(s).unwrap_or_default()).map_err(|e| e.to_string())?; }
+    for s in &keep {
+        writeln!(f, "{}", serde_json::to_string(s).unwrap_or_default()).map_err(|e| e.to_string())?;
+    }
     std::fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
@@ -87,5 +110,7 @@ mod tests {
         assert_eq!(left[0].t, 10);
     }
     #[test]
-    fn unreadable_log_is_empty() { assert!(read(Path::new("/no/such")).is_empty()) }
+    fn unreadable_log_is_empty() {
+        assert!(read(Path::new("/no/such")).is_empty())
+    }
 }

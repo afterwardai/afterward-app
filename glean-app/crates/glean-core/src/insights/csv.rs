@@ -8,22 +8,47 @@ fn field(s: &str) -> String {
     let formula = s.starts_with(['=', '+', '@']) || (s.starts_with('-') && s.parse::<f64>().is_err());
     if formula || s.contains([',', '"', '\n', '\r']) {
         format!("\"{}{}\"", if formula { "'" } else { "" }, s.replace('"', "\"\""))
-    } else { s.to_string() }
+    } else {
+        s.to_string()
+    }
 }
 
 /// One line per day, agent, model and project. Money is USD at public list prices unless the agent reported its own cost.
 pub fn export(rows: &[&UsageRow]) -> String {
     #[derive(Default)]
-    struct A { sessions: std::collections::BTreeSet<String>, input: u64, output: u64, cache_read: u64, cache_write: u64, cost: f64 }
+    struct A {
+        sessions: std::collections::BTreeSet<String>,
+        input: u64,
+        output: u64,
+        cache_read: u64,
+        cache_write: u64,
+        cost: f64,
+    }
     let mut by: BTreeMap<(NaiveDate, Agent, String, String), A> = BTreeMap::new();
     for r in rows {
         let a = by.entry((r.day, r.agent, r.model.clone(), r.project.clone())).or_default();
         a.sessions.insert(r.session.clone());
-        a.input += r.input; a.output += r.output; a.cache_read += r.cache_read; a.cache_write += r.cache_write; a.cost += r.cost();
+        a.input += r.input;
+        a.output += r.output;
+        a.cache_read += r.cache_read;
+        a.cache_write += r.cache_write;
+        a.cost += r.cost();
     }
-    let mut out = String::from("date,agent,model,project,sessions,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,cost_usd\n");
+    let mut out =
+        String::from("date,agent,model,project,sessions,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,cost_usd\n");
     for ((day, agent, model, project), a) in by {
-        out.push_str(&format!("{day},{},{},{},{},{},{},{},{},{:.4}\n", agent.name(), field(&model), field(&project), a.sessions.len(), a.input, a.output, a.cache_read, a.cache_write, a.cost));
+        out.push_str(&format!(
+            "{day},{},{},{},{},{},{},{},{},{:.4}\n",
+            agent.name(),
+            field(&model),
+            field(&project),
+            a.sessions.len(),
+            a.input,
+            a.output,
+            a.cache_read,
+            a.cache_write,
+            a.cost
+        ));
     }
     out
 }

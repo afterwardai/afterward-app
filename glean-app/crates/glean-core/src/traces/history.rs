@@ -8,7 +8,11 @@ use chrono::{Duration as CD, Utc};
 use regex::bytes::RegexBuilder;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{collections::{HashMap, HashSet}, io::Read, sync::{Mutex, OnceLock}};
+use std::{
+    collections::{HashMap, HashSet},
+    io::Read,
+    sync::{Mutex, OnceLock},
+};
 
 #[derive(Debug, Clone, Deserialize, Default)]
 #[serde(default)]
@@ -32,10 +36,20 @@ pub struct Query {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Row {
-    pub id: String, pub session_id: String, pub agent: String, pub title: String, pub cwd: String, pub project: String, pub branch: String,
-    pub first: chrono::DateTime<Utc>, pub last: chrono::DateTime<Utc>,
-    pub cost: f64, pub tokens: u64, pub bytes: u64,
-    pub folder_exists: bool, pub resumable: bool,
+    pub id: String,
+    pub session_id: String,
+    pub agent: String,
+    pub title: String,
+    pub cwd: String,
+    pub project: String,
+    pub branch: String,
+    pub first: chrono::DateTime<Utc>,
+    pub last: chrono::DateTime<Utc>,
+    pub cost: f64,
+    pub tokens: u64,
+    pub bytes: u64,
+    pub folder_exists: bool,
+    pub resumable: bool,
     pub outcome: Outcome,
     pub prs: Vec<made::Pr>,
     pub note: notes::Note,
@@ -43,13 +57,25 @@ pub struct Row {
 }
 
 #[derive(Debug, Clone, Serialize)]
-pub struct Outcome { pub label: String, pub tone: String }
+pub struct Outcome {
+    pub label: String,
+    pub tone: String,
+}
 
 /// What the session's log says about how it went. Only Claude Code logs are read this deeply.
 #[derive(Debug, Clone, Serialize)]
 pub struct TraceFacts {
-    pub prompts: usize, pub tool_calls: u32, pub tool_errors: u32, pub edits: u32, pub files: usize, pub peak_context: u64,
-    pub loops: usize, pub compactions: u32, pub active_seconds: f64, pub wait_seconds: f64, pub last_text: String,
+    pub prompts: usize,
+    pub tool_calls: u32,
+    pub tool_errors: u32,
+    pub edits: u32,
+    pub files: usize,
+    pub peak_context: u64,
+    pub loops: usize,
+    pub compactions: u32,
+    pub active_seconds: f64,
+    pub wait_seconds: f64,
+    pub last_text: String,
     pub loop_note: Option<String>,
     pub top_files: Vec<(String, u32)>,
 }
@@ -57,24 +83,40 @@ pub struct TraceFacts {
 /// "Running" while the log is fresh, then what the session left behind. Logs of other agents say only that they ended.
 /// A link names a project by its repository ("app") or by one folder of it, such as a worktree.
 pub fn in_project(cwd: &str, name: &str) -> bool {
-    super::clean::project_from(cwd) == name || cwd.trim_end_matches('/').rsplit('/').next() == Some(name)
-        || ["/.claude/worktrees/", "/.worktrees/"].iter().any(|m| cwd.split_once(m).is_some_and(|(_, rest)| rest.split('/').next() == Some(name)))
+    super::clean::project_from(cwd) == name
+        || cwd.trim_end_matches('/').rsplit('/').next() == Some(name)
+        || ["/.claude/worktrees/", "/.worktrees/"]
+            .iter()
+            .any(|m| cwd.split_once(m).is_some_and(|(_, rest)| rest.split('/').next() == Some(name)))
 }
 
 pub fn outcome(last: chrono::DateTime<Utc>, sum: &super::parse::Summary, claude: bool, states: &States) -> Outcome {
-    let (label, tone) = if Utc::now() - last < CD::minutes(15) { ("Running".into(), "blue") }
-        else if claude { made::label(&sum.made, states, sum.edits) }
-        else { ("Finished".into(), "gray") };
+    let (label, tone) = if Utc::now() - last < CD::minutes(15) {
+        ("Running".into(), "blue")
+    } else if claude {
+        made::label(&sum.made, states, sum.edits)
+    } else {
+        ("Finished".into(), "gray")
+    };
     Outcome { label, tone: tone.into() }
 }
 
-fn folder_cache() -> &'static Mutex<HashMap<String, (bool, std::time::Instant)>> { static C: OnceLock<Mutex<HashMap<String, (bool, std::time::Instant)>>> = OnceLock::new(); C.get_or_init(|| Mutex::new(HashMap::new())) }
+fn folder_cache() -> &'static Mutex<HashMap<String, (bool, std::time::Instant)>> {
+    static C: OnceLock<Mutex<HashMap<String, (bool, std::time::Instant)>>> = OnceLock::new();
+    C.get_or_init(|| Mutex::new(HashMap::new()))
+}
 
 /// One existence check per distinct folder, remembered for a minute.
 pub fn folder_exists(cwd: &str) -> bool {
-    if cwd.is_empty() { return true }
+    if cwd.is_empty() {
+        return true;
+    }
     let mut c = folder_cache().lock().unwrap();
-    if let Some((v, at)) = c.get(cwd) { if at.elapsed().as_secs() < 60 { return *v } }
+    if let Some((v, at)) = c.get(cwd) {
+        if at.elapsed().as_secs() < 60 {
+            return *v;
+        }
+    }
     let v = std::path::Path::new(cwd).exists();
     c.insert(cwd.to_string(), (v, std::time::Instant::now()));
     v
@@ -88,20 +130,53 @@ pub fn to_row(s: &Session, note: notes::Note, states: &States) -> Row {
         let mut files: Vec<(String, u32)> = sum.files.iter().map(|(k, v)| (k.clone(), *v)).collect();
         files.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
         files.truncate(6);
-        TraceFacts { prompts: sum.prompts.len(), tool_calls: sum.tool_calls, tool_errors: sum.tool_errors, edits: sum.edits, files: sum.files.len(), peak_context: sum.peak_context,
-            loops: sum.loops.len(), compactions: sum.compactions, active_seconds: sum.active_seconds(), wait_seconds: sum.wait_seconds, last_text: sum.last_text.chars().take(420).collect(),
-            loop_note: sum.loops.first().map(|l| format!("{}: {}", l.what, l.detail)), top_files: files }
+        TraceFacts {
+            prompts: sum.prompts.len(),
+            tool_calls: sum.tool_calls,
+            tool_errors: sum.tool_errors,
+            edits: sum.edits,
+            files: sum.files.len(),
+            peak_context: sum.peak_context,
+            loops: sum.loops.len(),
+            compactions: sum.compactions,
+            active_seconds: sum.active_seconds(),
+            wait_seconds: sum.wait_seconds,
+            last_text: sum.last_text.chars().take(420).collect(),
+            loop_note: sum.loops.first().map(|l| format!("{}: {}", l.what, l.detail)),
+            top_files: files,
+        }
     });
     Row {
-        id: s.id().into(), session_id: sum.session_id.clone(), agent: s.agent().into(), title: s.title(), cwd: sum.cwd.clone(), project: s.project(), branch: sum.branch.clone(),
-        first: s.first(), last: s.last(), cost: s.cost(), tokens: sum.tokens(), bytes: sum.bytes, folder_exists: exists, resumable: exists && !sum.cwd.is_empty() && matches!(s.agent(), "Claude" | "Codex" | "Pi" | "OpenCode"),
-        outcome: outcome(s.last(), sum, full, states), prs: made::with_states(&sum.made, states), note, trace,
+        id: s.id().into(),
+        session_id: sum.session_id.clone(),
+        agent: s.agent().into(),
+        title: s.title(),
+        cwd: sum.cwd.clone(),
+        project: s.project(),
+        branch: sum.branch.clone(),
+        first: s.first(),
+        last: s.last(),
+        cost: s.cost(),
+        tokens: sum.tokens(),
+        bytes: sum.bytes,
+        folder_exists: exists,
+        resumable: exists && !sum.cwd.is_empty() && matches!(s.agent(), "Claude" | "Codex" | "Pi" | "OpenCode"),
+        outcome: outcome(s.last(), sum, full, states),
+        prs: made::with_states(&sum.made, states),
+        note,
+        trace,
     }
 }
 
 // MARK: full-text search through the raw logs (the Swift app shells out to grep; this reads the files directly)
 
-fn search_cache() -> &'static Mutex<Option<(String, usize, HashSet<String>)>> { static C: OnceLock<Mutex<Option<(String, usize, HashSet<String>)>>> = OnceLock::new(); C.get_or_init(|| Mutex::new(None)) }
+/// The last search: its words, how many logs there were, and which of them matched.
+type LastSearch = Option<(String, usize, HashSet<String>)>;
+
+fn search_cache() -> &'static Mutex<LastSearch> {
+    static C: OnceLock<Mutex<LastSearch>> = OnceLock::new();
+    C.get_or_init(|| Mutex::new(None))
+}
 
 pub fn file_contains(path: &str, re: &regex::bytes::Regex) -> bool {
     let Ok(mut f) = std::fs::File::open(path) else { return false };
@@ -112,7 +187,11 @@ pub fn file_contains(path: &str, re: &regex::bytes::Regex) -> bool {
 
 pub fn search_files(q: &str, files: &[String]) -> HashSet<String> {
     let key = (q.to_lowercase(), files.len());
-    if let Some((k, n, set)) = search_cache().lock().unwrap().as_ref() { if *k == key.0 && *n == key.1 { return set.clone() } }
+    if let Some((k, n, set)) = search_cache().lock().unwrap().as_ref() {
+        if *k == key.0 && *n == key.1 {
+            return set.clone();
+        }
+    }
     let re = RegexBuilder::new(&regex::escape(q)).case_insensitive(true).build().unwrap();
     let next = std::sync::atomic::AtomicUsize::new(0);
     let hits = Mutex::new(HashSet::new());
@@ -122,7 +201,9 @@ pub fn search_files(q: &str, files: &[String]) -> HashSet<String> {
             sc.spawn(|| loop {
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let Some(f) = files.get(i) else { break };
-                if file_contains(f, &re) { hits.lock().unwrap().insert(f.clone()); }
+                if file_contains(f, &re) {
+                    hits.lock().unwrap().insert(f.clone());
+                }
             });
         }
     });
@@ -133,30 +214,70 @@ pub fn search_files(q: &str, files: &[String]) -> HashSet<String> {
 
 // MARK: filtering
 
-pub fn day_start_epoch(day: i64) -> i64 { day * 86_400 - chrono::Local::now().offset().local_minus_utc() as i64 }
-
-pub fn matches_mark(mark: &str, n: &notes::Note) -> bool {
-    match mark { "starred" => n.starred, "good" => n.verdict == 1, "bad" => n.verdict == -1, "tagged" => !n.tags.is_empty(), _ => true }
+pub fn day_start_epoch(day: i64) -> i64 {
+    day * 86_400 - chrono::Local::now().offset().local_minus_utc() as i64
 }
 
-pub fn filter<'a>(all: &'a [Session], q: &Query, matches: Option<&HashSet<String>>, notes_map: &std::collections::BTreeMap<String, notes::Note>) -> Vec<&'a Session> {
+pub fn matches_mark(mark: &str, n: &notes::Note) -> bool {
+    match mark {
+        "starred" => n.starred,
+        "good" => n.verdict == 1,
+        "bad" => n.verdict == -1,
+        "tagged" => !n.tags.is_empty(),
+        _ => true,
+    }
+}
+
+pub fn filter<'a>(
+    all: &'a [Session],
+    q: &Query,
+    matches: Option<&HashSet<String>>,
+    notes_map: &std::collections::BTreeMap<String, notes::Note>,
+) -> Vec<&'a Session> {
     let today = local_day(Utc::now());
     let day = q.day.filter(|d| *d < 60).map(|d| today - (59 - d as i64));
     let ql = q.query.to_lowercase();
-    all.iter().filter(|s| {
-        if let Some(f) = &q.session { if !f.is_empty() { return s.id() == f } }
-        if let Some(p) = &q.project { if !p.is_empty() && !in_project(&s.sum.cwd, p) { return false } }
-        if let Some(a) = &q.agent { if !a.is_empty() && s.agent() != a { return false } }
-        if let Some(d) = day { if local_day(s.last()) != d { return false } }
-        if q.folder_deleted && folder_exists(&s.sum.cwd) { return false }
-        if !q.mark.is_empty() && q.mark != "any" {
-            let n = notes_map.get(s.id()).cloned().unwrap_or_default();
-            if !matches_mark(&q.mark, &n) { return false }
-        }
-        if ql.is_empty() { return true }
-        let title_hit = s.title().to_lowercase().contains(&ql);
-        match matches { Some(m) => m.contains(s.id()) || title_hit, None => title_hit || s.project().to_lowercase().contains(&ql) }
-    }).collect()
+    all.iter()
+        .filter(|s| {
+            if let Some(f) = &q.session {
+                if !f.is_empty() {
+                    return s.id() == f;
+                }
+            }
+            if let Some(p) = &q.project {
+                if !p.is_empty() && !in_project(&s.sum.cwd, p) {
+                    return false;
+                }
+            }
+            if let Some(a) = &q.agent {
+                if !a.is_empty() && s.agent() != a {
+                    return false;
+                }
+            }
+            if let Some(d) = day {
+                if local_day(s.last()) != d {
+                    return false;
+                }
+            }
+            if q.folder_deleted && folder_exists(&s.sum.cwd) {
+                return false;
+            }
+            if !q.mark.is_empty() && q.mark != "any" {
+                let n = notes_map.get(s.id()).cloned().unwrap_or_default();
+                if !matches_mark(&q.mark, &n) {
+                    return false;
+                }
+            }
+            if ql.is_empty() {
+                return true;
+            }
+            let title_hit = s.title().to_lowercase().contains(&ql);
+            match matches {
+                Some(m) => m.contains(s.id()) || title_hit,
+                None => title_hit || s.project().to_lowercase().contains(&ql),
+            }
+        })
+        .collect()
 }
 
 /// Sessions per day for 60 days, one column per agent in `AGENTS` order. Counts every session, not just the filtered ones.
@@ -165,28 +286,56 @@ pub fn chart(all: &[Session]) -> Vec<Value> {
     let mut counts = vec![[0u32; AGENTS.len()]; 60];
     for s in all {
         let ago = today - local_day(s.last());
-        if !(0..60).contains(&ago) { continue }
-        if let Some(col) = AGENTS.iter().position(|a| *a == s.agent()) { counts[59 - ago as usize][col] += 1 }
+        if !(0..60).contains(&ago) {
+            continue;
+        }
+        if let Some(col) = AGENTS.iter().position(|a| *a == s.agent()) {
+            counts[59 - ago as usize][col] += 1
+        }
     }
-    counts.iter().enumerate().map(|(i, c)| {
-        let epoch = day_start_epoch(today - (59 - i as i64));
-        json!({ "day": chrono::DateTime::<Utc>::from_timestamp(epoch, 0).unwrap_or_default(), "counts": c })
-    }).collect()
+    counts
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let epoch = day_start_epoch(today - (59 - i as i64));
+            json!({ "day": chrono::DateTime::<Utc>::from_timestamp(epoch, 0).unwrap_or_default(), "counts": c })
+        })
+        .collect()
 }
 
 // MARK: period numbers (port of PeriodStats.compute)
 
 #[derive(Debug, Default, Serialize)]
-pub struct Series { pub tokens: Vec<f64>, pub cost: Vec<f64>, pub sessions: Vec<f64>, pub active: Vec<f64>, pub tool_calls: Vec<f64>, pub errors: Vec<f64> }
+pub struct Series {
+    pub tokens: Vec<f64>,
+    pub cost: Vec<f64>,
+    pub sessions: Vec<f64>,
+    pub active: Vec<f64>,
+    pub tool_calls: Vec<f64>,
+    pub errors: Vec<f64>,
+}
 
 #[derive(Debug, Default, Serialize)]
 pub struct Stats {
-    pub period: u32, pub hourly: bool,
-    pub tokens: f64, pub input: f64, pub output: f64, pub cache_read: f64, pub cache_write: f64, pub cost: f64,
-    pub sessions: u32, pub active_seconds: f64, pub tool_calls: u32, pub tool_errors: u32, pub edits: u32, pub loops: u32,
-    pub avg_cost: f64, pub fail_rate: f64,
+    pub period: u32,
+    pub hourly: bool,
+    pub tokens: f64,
+    pub input: f64,
+    pub output: f64,
+    pub cache_read: f64,
+    pub cache_write: f64,
+    pub cost: f64,
+    pub sessions: u32,
+    pub active_seconds: f64,
+    pub tool_calls: u32,
+    pub tool_errors: u32,
+    pub edits: u32,
+    pub loops: u32,
+    pub avg_cost: f64,
+    pub fail_rate: f64,
     /// Pull requests opened in these sessions that are now merged, and what those sessions cost for each.
-    pub merged_prs: u32, pub cost_per_merged: f64,
+    pub merged_prs: u32,
+    pub cost_per_merged: f64,
     pub series: Series,
 }
 
@@ -203,24 +352,48 @@ pub fn stats(all: &[Session], period: u32, agent: Option<&str>, states: &States)
     let (mut merged, mut merged_cost) = (HashSet::new(), 0.0);
     let mut se = Series { tokens: z(), cost: z(), sessions: z(), active: z(), tool_calls: z(), errors: z() };
     for s in all {
-        if let Some(a) = agent { if !a.is_empty() && s.agent() != a { continue } }
+        if let Some(a) = agent {
+            if !a.is_empty() && s.agent() != a {
+                continue;
+            }
+        }
         for (day, d) in &s.sum.daily {
             let start = day_start_epoch(*day);
-            if start < since { continue }
+            if start < since {
+                continue;
+            }
             let tok = d[1] + d[2] + d[3] + d[4];
-            st.tokens += tok; st.input += d[1]; st.output += d[2]; st.cache_read += d[3]; st.cache_write += d[4]; st.cost += d[0];
-            let i = slot(start); se.tokens[i] += tok; se.cost[i] += d[0];
+            st.tokens += tok;
+            st.input += d[1];
+            st.output += d[2];
+            st.cache_read += d[3];
+            st.cache_write += d[4];
+            st.cost += d[0];
+            let i = slot(start);
+            se.tokens[i] += tok;
+            se.cost[i] += d[0];
         }
-        if s.last().timestamp() < since { continue }
+        if s.last().timestamp() < since {
+            continue;
+        }
         st.sessions += 1;
         let before = merged.len();
         merged.extend(s.sum.made.prs.iter().filter(|p| states.get(&p.url).is_some_and(|x| x.state == "MERGED")).map(|p| p.url.clone()));
-        if merged.len() > before { merged_cost += s.cost() }
-        let i = slot(s.last().timestamp()); se.sessions[i] += 1.0;
+        if merged.len() > before {
+            merged_cost += s.cost()
+        }
+        let i = slot(s.last().timestamp());
+        se.sessions[i] += 1.0;
         if super::index::read_in_full(s.agent()) {
             let t = &s.sum;
-            st.active_seconds += t.active_seconds(); st.tool_calls += t.tool_calls; st.tool_errors += t.tool_errors; st.edits += t.edits; st.loops += t.loops.len() as u32;
-            se.active[i] += t.active_seconds(); se.tool_calls[i] += t.tool_calls as f64; se.errors[i] += t.tool_errors as f64;
+            st.active_seconds += t.active_seconds();
+            st.tool_calls += t.tool_calls;
+            st.tool_errors += t.tool_errors;
+            st.edits += t.edits;
+            st.loops += t.loops.len() as u32;
+            se.active[i] += t.active_seconds();
+            se.tool_calls[i] += t.tool_calls as f64;
+            se.errors[i] += t.tool_errors as f64;
         }
     }
     st.avg_cost = if st.sessions > 0 { st.cost / st.sessions as f64 } else { 0.0 };
@@ -235,16 +408,32 @@ pub fn stats(all: &[Session], period: u32, agent: Option<&str>, states: &States)
 
 pub fn run(all: &[Session], q: &Query, notes_map: &std::collections::BTreeMap<String, notes::Note>, tags: Vec<String>) -> Value {
     let want_text = q.query.chars().count() >= 3;
-    let matches = want_text.then(|| { let files: Vec<String> = all.iter().map(|s| s.id().to_string()).collect(); let mut hits = search_files(&q.query, &files); if let Some(db) = super::opencode::db_path() { hits.extend(super::opencode::search(&db, &q.query)) } hits });
+    let matches = want_text.then(|| {
+        let files: Vec<String> = all.iter().map(|s| s.id().to_string()).collect();
+        let mut hits = search_files(&q.query, &files);
+        if let Some(db) = super::opencode::db_path() {
+            hits.extend(super::opencode::search(&db, &q.query))
+        }
+        hits
+    });
     let rows_all = filter(all, q, matches.as_ref(), notes_map);
     let states = made::states();
     let limit = if q.limit == 0 { 100 } else { q.limit.min(2000) };
-    let page: Vec<Row> = rows_all.iter().skip(q.offset).take(limit).map(|s| to_row(s, notes_map.get(s.id()).cloned().unwrap_or_default(), &states)).collect();
+    let page: Vec<Row> = rows_all
+        .iter()
+        .skip(q.offset)
+        .take(limit)
+        .map(|s| to_row(s, notes_map.get(s.id()).cloned().unwrap_or_default(), &states))
+        .collect();
     let period = if [1, 7, 30, 90].contains(&q.period) { q.period } else { 7 };
     // Newest first: what is on screen is asked about before the rest of the period.
     let since = Utc::now() - CD::days(period as i64);
-    made::refresh_later(page.iter().flat_map(|r| r.prs.iter().map(|p| p.url.clone()))
-        .chain(all.iter().filter(|s| s.last() >= since).flat_map(|s| s.sum.made.prs.iter().map(|p| p.url.clone()))).collect());
+    made::refresh_later(
+        page.iter()
+            .flat_map(|r| r.prs.iter().map(|p| p.url.clone()))
+            .chain(all.iter().filter(|s| s.last() >= since).flat_map(|s| s.sum.made.prs.iter().map(|p| p.url.clone())))
+            .collect(),
+    );
     json!({
         "total": all.len(),
         "shown": rows_all.len(),
@@ -266,7 +455,16 @@ mod tests {
 
     fn sess(file: &str, agent: &str, title: &str, cwd: &str, ago_h: i64, cost: f64) -> Session {
         let last = Utc::now() - CD::hours(ago_h);
-        let mut s = Summary { file: file.into(), agent: agent.into(), title: title.into(), cwd: cwd.into(), first: Some(last - CD::minutes(5)), last: Some(last), cost, ..Default::default() };
+        let mut s = Summary {
+            file: file.into(),
+            agent: agent.into(),
+            title: title.into(),
+            cwd: cwd.into(),
+            first: Some(last - CD::minutes(5)),
+            last: Some(last),
+            cost,
+            ..Default::default()
+        };
         s.daily.insert(local_day(last), [cost, 100.0, 50.0, 0.0, 0.0]);
         Session { sum: Arc::new(s), side_cost: 0.0 }
     }
@@ -362,7 +560,8 @@ mod tests {
     #[test]
     fn full_text_search_reads_files() {
         let d = tempfile::tempdir().unwrap();
-        let a = d.path().join("a.jsonl"); let b = d.path().join("b.jsonl");
+        let a = d.path().join("a.jsonl");
+        let b = d.path().join("b.jsonl");
         std::fs::write(&a, "hello NEEDLE world").unwrap();
         std::fs::write(&b, "nothing").unwrap();
         let files = vec![a.to_string_lossy().to_string(), b.to_string_lossy().to_string()];

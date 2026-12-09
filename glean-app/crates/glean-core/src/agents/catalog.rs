@@ -20,7 +20,19 @@ pub struct ToolSpec {
     pub note: Option<&'static str>,
 }
 
-const D: ToolSpec = ToolSpec { id: "", name: "", blurb: "", binaries: &[], apps: &[], data_dirs: &[], config_files: &[], workspaces: false, usage: false, agents: true, note: None };
+const D: ToolSpec = ToolSpec {
+    id: "",
+    name: "",
+    blurb: "",
+    binaries: &[],
+    apps: &[],
+    data_dirs: &[],
+    config_files: &[],
+    workspaces: false,
+    usage: false,
+    agents: true,
+    note: None,
+};
 
 pub const TOOLS: &[ToolSpec] = &[
     ToolSpec { id: "claude", name: "Claude Code", blurb: "Anthropic's coding agent, CLI and desktop app", binaries: &["claude"], apps: &["Claude.app"], data_dirs: &[".claude"], config_files: &[".claude/settings.json", ".claude.json"], workspaces: true, usage: true, ..D },
@@ -42,14 +54,22 @@ pub const TOOLS: &[ToolSpec] = &[
     ToolSpec { id: "opencode", name: "OpenCode", blurb: "Open-source terminal agent", binaries: &["opencode"], data_dirs: &[".local/share/opencode", ".config/opencode"], config_files: &[".config/opencode/opencode.json"], usage: true, ..D },
 ];
 
-pub fn spec(id: &str) -> Option<&'static ToolSpec> { TOOLS.iter().find(|t| t.id == id) }
+pub fn spec(id: &str) -> Option<&'static ToolSpec> {
+    TOOLS.iter().find(|t| t.id == id)
+}
 
 impl ToolSpec {
     pub fn capabilities(&self) -> Vec<&'static str> {
         let mut v = vec![];
-        if self.workspaces { v.push("Workspaces") }
-        if self.usage { v.push("Usage") }
-        if self.agents { v.push("Running agents") }
+        if self.workspaces {
+            v.push("Workspaces")
+        }
+        if self.usage {
+            v.push("Usage")
+        }
+        if self.agents {
+            v.push("Running agents")
+        }
         v.push("Disk footprint");
         v
     }
@@ -76,41 +96,93 @@ pub struct Detection {
 
 /// Folders executables are searched in: the usual install places plus PATH and each nvm Node version.
 pub fn bin_dirs(home: &Path, path_env: &str) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = [".local/bin", ".cargo/bin", ".bun/bin", ".volta/bin", ".npm-global/bin", ".pi/agent/bin", ".zcode/bin"].iter().map(|d| home.join(d)).collect();
+    let mut v: Vec<PathBuf> = [".local/bin", ".cargo/bin", ".bun/bin", ".volta/bin", ".npm-global/bin", ".pi/agent/bin", ".zcode/bin"]
+        .iter()
+        .map(|d| home.join(d))
+        .collect();
     v.extend(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"].iter().map(PathBuf::from));
     v.extend(std::env::split_paths(path_env));
-    if let Ok(rd) = std::fs::read_dir(home.join(".nvm/versions/node")) { v.extend(rd.flatten().map(|e| e.path().join("bin"))) }
+    if let Ok(rd) = std::fs::read_dir(home.join(".nvm/versions/node")) {
+        v.extend(rd.flatten().map(|e| e.path().join("bin")))
+    }
     v
 }
 
 fn is_executable(p: &Path) -> bool {
     let Ok(m) = std::fs::metadata(p) else { return false };
-    if !m.is_file() { return false }
-    #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; m.permissions().mode() & 0o111 != 0 }
-    #[cfg(not(unix))] { true }
+    if !m.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        m.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
 }
 
-fn tilde(p: &str, home: &Path) -> String { match p.strip_prefix(home.to_string_lossy().as_ref()) { Some(rest) => format!("~{rest}"), None => p.to_string() } }
+fn tilde(p: &str, home: &Path) -> String {
+    match p.strip_prefix(home.to_string_lossy().as_ref()) {
+        Some(rest) => format!("~{rest}"),
+        None => p.to_string(),
+    }
+}
 
 /// Cheap file-system checks only. No process is started.
 pub fn detect_in(home: &Path, path_env: &str, app_dirs: &[PathBuf]) -> Vec<Detection> {
     let dirs = bin_dirs(home, path_env);
-    TOOLS.iter().map(|s| {
-        let binary = s.binaries.iter().find_map(|b| dirs.iter().map(|d| d.join(b)).find(|p| is_executable(p))).map(|p| p.to_string_lossy().to_string());
-        let app = s.apps.iter().find_map(|a| app_dirs.iter().map(|d| d.join(a)).find(|p| p.exists())).map(|p| p.to_string_lossy().to_string());
-        // An empty folder is a leftover, not an install.
-        let data_path = s.data_dirs.iter().map(|d| home.join(d)).find(|p| std::fs::read_dir(p).map(|mut r| r.next().is_some()).unwrap_or(false)).map(|p| p.to_string_lossy().to_string());
-        let mut parts = vec![];
-        if app.is_some() { parts.push("app installed".to_string()) }
-        if let Some(b) = &binary { parts.push(format!("command at {}", tilde(b, home))) }
-        if let (Some(d), None, None) = (&data_path, &app, &binary) { parts.push(format!("data in {}", tilde(d, home))) }
-        let config_paths = s.config_files.iter().map(|c| home.join(c)).filter(|p| p.exists()).map(|p| p.to_string_lossy().to_string()).collect();
-        Detection {
-            id: s.id.into(), name: s.name.into(), blurb: s.blurb.into(), note: s.note.map(String::from),
-            capabilities: s.capabilities().into_iter().map(String::from).collect(),
-            found: binary.is_some() || app.is_some() || data_path.is_some(), binary, app, data_path, evidence: parts.join(", "), version: None, config_paths, enabled: true,
-        }
-    }).collect()
+    TOOLS
+        .iter()
+        .map(|s| {
+            let binary = s
+                .binaries
+                .iter()
+                .find_map(|b| dirs.iter().map(|d| d.join(b)).find(|p| is_executable(p)))
+                .map(|p| p.to_string_lossy().to_string());
+            let app = s
+                .apps
+                .iter()
+                .find_map(|a| app_dirs.iter().map(|d| d.join(a)).find(|p| p.exists()))
+                .map(|p| p.to_string_lossy().to_string());
+            // An empty folder is a leftover, not an install.
+            let data_path = s
+                .data_dirs
+                .iter()
+                .map(|d| home.join(d))
+                .find(|p| std::fs::read_dir(p).map(|mut r| r.next().is_some()).unwrap_or(false))
+                .map(|p| p.to_string_lossy().to_string());
+            let mut parts = vec![];
+            if app.is_some() {
+                parts.push("app installed".to_string())
+            }
+            if let Some(b) = &binary {
+                parts.push(format!("command at {}", tilde(b, home)))
+            }
+            if let (Some(d), None, None) = (&data_path, &app, &binary) {
+                parts.push(format!("data in {}", tilde(d, home)))
+            }
+            let config_paths =
+                s.config_files.iter().map(|c| home.join(c)).filter(|p| p.exists()).map(|p| p.to_string_lossy().to_string()).collect();
+            Detection {
+                id: s.id.into(),
+                name: s.name.into(),
+                blurb: s.blurb.into(),
+                note: s.note.map(String::from),
+                capabilities: s.capabilities().into_iter().map(String::from).collect(),
+                found: binary.is_some() || app.is_some() || data_path.is_some(),
+                binary,
+                app,
+                data_path,
+                evidence: parts.join(", "),
+                version: None,
+                config_paths,
+                enabled: true,
+            }
+        })
+        .collect()
 }
 
 pub fn app_dirs(home: &Path) -> Vec<PathBuf> {
@@ -119,7 +191,9 @@ pub fn app_dirs(home: &Path) -> Vec<PathBuf> {
 
 /// `--version` of the command; the app's own version only when there is no command (an app's version is not the CLI's). Bounded to `timeout` so a hung CLI never blocks the page.
 pub fn version_of(d: &Detection, timeout: std::time::Duration) -> Option<String> {
-    if let Some(b) = &d.binary { return run_version(b, timeout) }
+    if let Some(b) = &d.binary {
+        return run_version(b, timeout);
+    }
     d.app.as_ref().and_then(|a| app_version(Path::new(a)))
 }
 
@@ -130,13 +204,19 @@ fn run_version(bin: &str, timeout: std::time::Duration) -> Option<String> {
     loop {
         match child.try_wait().ok()? {
             Some(st) => {
-                if !st.success() { return None }
+                if !st.success() {
+                    return None;
+                }
                 let mut out = String::new();
                 use std::io::Read;
                 child.stdout.take()?.take(4096).read_to_string(&mut out).ok()?;
                 return parse_version(&out);
             }
-            None if start.elapsed() > timeout => { let _ = child.kill(); let _ = child.wait(); return None }
+            None if start.elapsed() > timeout => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
             None => std::thread::sleep(std::time::Duration::from_millis(15)),
         }
     }
@@ -161,12 +241,20 @@ mod tests {
     #[test]
     fn detects_by_binary_app_and_data_folder() {
         let h = tempfile::tempdir().unwrap();
-        let bin = h.path().join(".local/bin"); std::fs::create_dir_all(&bin).unwrap();
-        let claude = bin.join("claude"); std::fs::write(&claude, "#!/bin/sh\n").unwrap();
-        #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap(); }
-        std::fs::create_dir_all(h.path().join(".codex")).unwrap();                       // empty: a leftover
-        std::fs::create_dir_all(h.path().join(".gemini")).unwrap(); std::fs::write(h.path().join(".gemini/settings.json"), "{}").unwrap();
-        let apps = h.path().join("Apps"); std::fs::create_dir_all(apps.join("Cursor.app")).unwrap();
+        let bin = h.path().join(".local/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let claude = bin.join("claude");
+        std::fs::write(&claude, "#!/bin/sh\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        std::fs::create_dir_all(h.path().join(".codex")).unwrap(); // empty: a leftover
+        std::fs::create_dir_all(h.path().join(".gemini")).unwrap();
+        std::fs::write(h.path().join(".gemini/settings.json"), "{}").unwrap();
+        let apps = h.path().join("Apps");
+        std::fs::create_dir_all(apps.join("Cursor.app")).unwrap();
         let d = detect_in(h.path(), "", &[apps]);
         let get = |id: &str| d.iter().find(|x| x.id == id).unwrap();
         assert!(get("claude").found && get("claude").evidence.starts_with("command at ~/.local/bin/claude"));
@@ -186,7 +274,8 @@ mod tests {
     #[test]
     fn reads_app_version_from_plist() {
         let h = tempfile::tempdir().unwrap();
-        let app = h.path().join("X.app/Contents"); std::fs::create_dir_all(&app).unwrap();
+        let app = h.path().join("X.app/Contents");
+        std::fs::create_dir_all(&app).unwrap();
         std::fs::write(app.join("Info.plist"), "<dict><key>CFBundleShortVersionString</key>\n<string>3.4.5</string></dict>").unwrap();
         assert_eq!(app_version(&h.path().join("X.app")).as_deref(), Some("3.4.5"));
     }

@@ -7,7 +7,13 @@ fn main() {
     let args: serde_json::Value = a.next().map(|s| serde_json::from_str(&s).expect("args must be JSON")).unwrap_or(serde_json::json!({}));
     let t = std::time::Instant::now();
     match glean_core::dispatch("library", &method, args) {
-        Ok(v) => { println!("{}", serde_json::to_string_pretty(&v).unwrap()); eprintln!("{method}: {:?}", t.elapsed()); }
-        Err(e) => { eprintln!("error: {e}"); std::process::exit(1); }
+        Ok(v) => {
+            println!("{}", serde_json::to_string_pretty(&v).unwrap());
+            eprintln!("{method}: {:?}", t.elapsed());
+        }
+        Err(e) => {
+            eprintln!("error: {e}");
+            std::process::exit(1);
+        }
     }
 }

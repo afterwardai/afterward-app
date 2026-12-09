@@ -9,11 +9,19 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 const KEEP: usize = 50;
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.into_inner()) }
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Kind { Task, Agent, Disk, Rule, Spend }
+pub enum Kind {
+    Task,
+    Agent,
+    Disk,
+    Rule,
+    Spend,
+}
 
 #[derive(Debug, Clone)]
 pub struct Message {
@@ -40,7 +48,11 @@ pub struct Policy {
 
 impl Policy {
     fn allows(&self, kind: Kind) -> bool {
-        match kind { Kind::Task | Kind::Disk | Kind::Spend => self.alerts, Kind::Agent => self.agents, Kind::Rule => self.rules }
+        match kind {
+            Kind::Task | Kind::Disk | Kind::Spend => self.alerts,
+            Kind::Agent => self.agents,
+            Kind::Rule => self.rules,
+        }
     }
 }
 
@@ -62,40 +74,66 @@ pub trait Deliver: Send + Sync {
 }
 
 #[derive(Default)]
-struct Inner { next: u64, notes: Vec<Note>, said: HashMap<String, u64>, out: Option<Arc<dyn Deliver>> }
+struct Inner {
+    next: u64,
+    notes: Vec<Note>,
+    said: HashMap<String, u64>,
+    out: Option<Arc<dyn Deliver>>,
+}
 
 #[derive(Default)]
-pub struct Center { inner: Mutex<Inner> }
+pub struct Center {
+    inner: Mutex<Inner>,
+}
 
 impl Center {
-    pub fn set_delivery(&self, out: Arc<dyn Deliver>) { lock(&self.inner).out = Some(out); }
+    pub fn set_delivery(&self, out: Arc<dyn Deliver>) {
+        lock(&self.inner).out = Some(out);
+    }
 
     /// Returns the note when it was new and allowed.
     pub fn push(&self, m: Message, policy: &Policy, now_ms: u64) -> Option<Note> {
         let (note, out) = {
             let mut inner = lock(&self.inner);
-            if !policy.allows(m.kind) { return None; }
-            if inner.said.get(&m.key).is_some_and(|at| now_ms.saturating_sub(*at) < m.quiet_for_ms) { return None; }
+            if !policy.allows(m.kind) {
+                return None;
+            }
+            if inner.said.get(&m.key).is_some_and(|at| now_ms.saturating_sub(*at) < m.quiet_for_ms) {
+                return None;
+            }
             inner.said.insert(m.key.clone(), now_ms);
             inner.notes.retain(|n| n.key != m.key);
             inner.next += 1;
-            let note = Note { id: inner.next, kind: m.kind, key: m.key, title: m.title, body: m.body, route: m.route, at_ms: now_ms, read: false };
+            let note =
+                Note { id: inner.next, kind: m.kind, key: m.key, title: m.title, body: m.body, route: m.route, at_ms: now_ms, read: false };
             inner.notes.insert(0, note.clone());
             inner.notes.truncate(KEEP);
             let out = (now_ms >= policy.paused_until_ms).then(|| inner.out.clone()).flatten();
             (note, out)
         };
         // Outside the lock: a banner may take a while.
-        if let Some(out) = out { out.deliver(&note); }
+        if let Some(out) = out {
+            out.deliver(&note);
+        }
         Some(note)
     }
 
     /// Newest first.
-    pub fn list(&self) -> Vec<Note> { lock(&self.inner).notes.clone() }
-    pub fn unread(&self) -> usize { lock(&self.inner).notes.iter().filter(|n| !n.read).count() }
-    pub fn mark_all_read(&self) { lock(&self.inner).notes.iter_mut().for_each(|n| n.read = true); }
-    pub fn dismiss(&self, id: u64) { lock(&self.inner).notes.retain(|n| n.id != id); }
-    pub fn clear(&self) { lock(&self.inner).notes.clear(); }
+    pub fn list(&self) -> Vec<Note> {
+        lock(&self.inner).notes.clone()
+    }
+    pub fn unread(&self) -> usize {
+        lock(&self.inner).notes.iter().filter(|n| !n.read).count()
+    }
+    pub fn mark_all_read(&self) {
+        lock(&self.inner).notes.iter_mut().for_each(|n| n.read = true);
+    }
+    pub fn dismiss(&self, id: u64) {
+        lock(&self.inner).notes.retain(|n| n.id != id);
+    }
+    pub fn clear(&self) {
+        lock(&self.inner).notes.clear();
+    }
 }
 
 #[cfg(test)]
@@ -107,7 +145,9 @@ mod tests {
     #[derive(Default)]
     struct Banners(Mutex<Vec<String>>);
     impl Deliver for Banners {
-        fn deliver(&self, n: &Note) { lock(&self.0).push(n.title.clone()); }
+        fn deliver(&self, n: &Note) {
+            lock(&self.0).push(n.title.clone());
+        }
     }
 
     fn message(kind: Kind, key: &str) -> Message {
@@ -170,7 +210,9 @@ mod tests {
     #[test]
     fn the_inbox_is_capped_newest_first() {
         let (c, _) = center();
-        for i in 0..60 { c.push(message(Kind::Task, &format!("t{i}")), &ON, 5000); }
+        for i in 0..60 {
+            c.push(message(Kind::Task, &format!("t{i}")), &ON, 5000);
+        }
         assert_eq!(c.list().len(), KEEP);
         assert_eq!(c.list()[0].title, "t59");
         c.clear();

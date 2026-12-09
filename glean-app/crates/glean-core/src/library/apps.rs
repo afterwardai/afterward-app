@@ -8,7 +8,13 @@ use regex::Regex;
 use std::collections::{BTreeMap, HashMap};
 
 #[derive(Serialize, Clone, Debug)]
-pub struct Leftover { pub kind: String, pub path: String, pub bytes: u64, pub holds_data: bool, pub tier: Tier }
+pub struct Leftover {
+    pub kind: String,
+    pub path: String,
+    pub bytes: u64,
+    pub holds_data: bool,
+    pub tier: Tier,
+}
 
 #[derive(Serialize, Clone, Debug)]
 pub struct App {
@@ -33,13 +39,28 @@ pub struct App {
 }
 
 #[derive(Serialize, Clone, Debug)]
-pub struct Orphan { pub bundle_id: String, pub leftovers: Vec<Leftover>, pub bytes: u64, pub holds_data: bool }
+pub struct Orphan {
+    pub bundle_id: String,
+    pub leftovers: Vec<Leftover>,
+    pub bytes: u64,
+    pub holds_data: bool,
+}
 
 #[derive(Serialize, Debug)]
-pub struct Scan { pub supported: bool, pub apps: Vec<App>, pub orphans: Vec<Orphan>, pub orphan_bytes: u64 }
+pub struct Scan {
+    pub supported: bool,
+    pub apps: Vec<App>,
+    pub orphans: Vec<Orphan>,
+    pub orphan_bytes: u64,
+}
 
 /// Where a scan looks. Tests point this at a tempdir.
-pub struct Env { pub roots: Vec<PathBuf>, pub library: PathBuf, pub running: Vec<PathBuf>, pub caskrooms: Vec<PathBuf> }
+pub struct Env {
+    pub roots: Vec<PathBuf>,
+    pub library: PathBuf,
+    pub running: Vec<PathBuf>,
+    pub caskrooms: Vec<PathBuf>,
+}
 impl Env {
     pub fn real() -> Env {
         let h = home();
@@ -59,10 +80,14 @@ fn running_exes() -> Vec<PathBuf> {
     s.processes().values().filter_map(|p| p.exe().map(Path::to_path_buf)).collect()
 }
 
-fn is_running(app: &Path, env: &Env) -> bool { env.running.iter().any(|e| e.starts_with(app)) }
+fn is_running(app: &Path, env: &Env) -> bool {
+    env.running.iter().any(|e| e.starts_with(app))
+}
 
 pub fn scan() -> Scan {
-    if !cfg!(target_os = "macos") { return Scan { supported: false, apps: vec![], orphans: vec![], orphan_bytes: 0 }; }
+    if !cfg!(target_os = "macos") {
+        return Scan { supported: false, apps: vec![], orphans: vec![], orphan_bytes: 0 };
+    }
     scan_in(&Env::real(), SystemTime::now())
 }
 
@@ -90,11 +115,17 @@ pub fn scan_in(env: &Env, now: SystemTime) -> Scan {
 pub fn plist_strings(path: &Path) -> Option<HashMap<String, String>> {
     let data = fs::read(path).ok()?;
     let text = if data.starts_with(b"bplist") {
-        if !cfg!(target_os = "macos") { return None; }
+        if !cfg!(target_os = "macos") {
+            return None;
+        }
         let r = run("/usr/bin/plutil", &["-convert", "xml1", "-o", "-", &path.to_string_lossy()], Duration::from_secs(5));
-        if !r.ok { return None; }
+        if !r.ok {
+            return None;
+        }
         r.out
-    } else { String::from_utf8_lossy(&data).into_owned() };
+    } else {
+        String::from_utf8_lossy(&data).into_owned()
+    };
     let rx = Regex::new(r"<key>([^<]+)</key>\s*<string>([^<]*)</string>").ok()?;
     let mut m = HashMap::new();
     for c in rx.captures_iter(&text) {
@@ -109,7 +140,9 @@ fn icon_of(app: &Path) -> Option<String> {
     let p = plist_strings(&app.join("Contents/Info.plist"))?;
     let name = Path::new(p.get("CFBundleIconFile")?).file_name()?;
     let mut file = app.join("Contents/Resources").join(name);
-    if file.extension().is_none() { file.set_extension("icns"); }
+    if file.extension().is_none() {
+        file.set_extension("icns");
+    }
     let png = icns_png(&fs::read(file).ok()?)?.to_vec();
     Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
 }
@@ -118,14 +151,20 @@ fn icon_of(app: &Path) -> Option<String> {
 /// Takes the one closest to what a list row needs on a Retina screen.
 fn icns_png(data: &[u8]) -> Option<&[u8]> {
     const WANTED: [&[u8; 4]; 9] = [b"ic12", b"icp6", b"ic07", b"ic13", b"ic08", b"ic11", b"icp5", b"ic09", b"ic14"];
-    if !data.starts_with(b"icns") { return None; }
+    if !data.starts_with(b"icns") {
+        return None;
+    }
     let mut blocks: HashMap<&[u8], &[u8]> = HashMap::new();
     let mut at = 8;
     while at + 8 <= data.len() {
         let len = u32::from_be_bytes(data[at + 4..at + 8].try_into().ok()?) as usize;
-        if len < 8 || len > data.len() - at { break; }
+        if len < 8 || len > data.len() - at {
+            break;
+        }
         let body = &data[at + 8..at + len];
-        if body.starts_with(b"\x89PNG") { blocks.insert(&data[at..at + 4], body); }
+        if body.starts_with(b"\x89PNG") {
+            blocks.insert(&data[at..at + 4], body);
+        }
         at += len;
     }
     WANTED.iter().find_map(|k| blocks.get(&k[..]).copied())
@@ -133,8 +172,12 @@ fn icns_png(data: &[u8]) -> Option<&[u8]> {
 
 fn source_of(path: &Path, name: &str, env: &Env) -> (&'static str, String) {
     let slug = name.to_lowercase().replace(' ', "-");
-    if path.join("Contents/_MASReceipt").exists() { return ("App Store", slug); }
-    if env.caskrooms.iter().any(|c| c.join(&slug).exists()) { return ("Homebrew", slug); }
+    if path.join("Contents/_MASReceipt").exists() {
+        return ("App Store", slug);
+    }
+    if env.caskrooms.iter().any(|c| c.join(&slug).exists()) {
+        return ("Homebrew", slug);
+    }
     ("Download", slug)
 }
 
@@ -153,11 +196,42 @@ pub fn list_apps(env: &Env) -> Vec<App> {
             let (source, cask) = source_of(&path, stem, env);
             let removable = !id.starts_with("com.apple.") || source == "App Store";
             let k = format!("{id} {name}").to_lowercase();
-            let developer_tool = ["com.apple.dt", "docker", "jetbrains", "visualstudio", "vscode", "iterm", "postman", "tableplus", "sublime", "android", "xcode", "github", "orbstack", "warp", "cursor"].iter().any(|d| k.contains(d));
+            let developer_tool = [
+                "com.apple.dt",
+                "docker",
+                "jetbrains",
+                "visualstudio",
+                "vscode",
+                "iterm",
+                "postman",
+                "tableplus",
+                "sublime",
+                "android",
+                "xcode",
+                "github",
+                "orbstack",
+                "warp",
+                "cursor",
+            ]
+            .iter()
+            .any(|d| k.contains(d));
             out.push(App {
-                name, path: path.to_string_lossy().into_owned(), bundle_id: id, version: p.get("CFBundleShortVersionString").cloned().unwrap_or_default(),
-                source: source.into(), cask, bytes: 0, last_opened: None, days_unused: None, leftovers: vec![], leftover_bytes: 0, total_bytes: 0,
-                removable, developer_tool, running: is_running(&path, env), icon: None,
+                name,
+                path: path.to_string_lossy().into_owned(),
+                bundle_id: id,
+                version: p.get("CFBundleShortVersionString").cloned().unwrap_or_default(),
+                source: source.into(),
+                cask,
+                bytes: 0,
+                last_opened: None,
+                days_unused: None,
+                leftovers: vec![],
+                leftover_bytes: 0,
+                total_bytes: 0,
+                removable,
+                developer_tool,
+                running: is_running(&path, env),
+                icon: None,
             });
         }
     }
@@ -169,28 +243,40 @@ pub fn list_apps(env: &Env) -> Vec<App> {
 fn last_opened(path: &Path) -> Option<SystemTime> {
     let r = run("/usr/bin/mdls", &["-raw", "-name", "kMDItemLastUsedDate", &path.to_string_lossy()], Duration::from_secs(5));
     let s = r.out.trim();
-    if !r.ok || s.is_empty() || s == "(null)" { return None; }
+    if !r.ok || s.is_empty() || s == "(null)" {
+        return None;
+    }
     chrono::DateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S %z").ok().map(|d| d.into())
 }
 #[cfg(not(target_os = "macos"))]
-fn last_opened(_: &Path) -> Option<SystemTime> { None }
+fn last_opened(_: &Path) -> Option<SystemTime> {
+    None
+}
 
 /// The paths this app's files can live at, by bundle id and by name. Only those that exist are returned.
 pub fn leftover_paths(bundle_id: &str, name: &str, library: &Path) -> Vec<(String, PathBuf)> {
     let l = |p: &str| library.join(p);
     let mut c: Vec<(&str, PathBuf)> = vec![
-        ("Application Support", l(&format!("Application Support/{name}"))), ("Application Support", l(&format!("Application Support/{bundle_id}"))),
-        ("Caches", l(&format!("Caches/{bundle_id}"))), ("Caches", l(&format!("Caches/{name}"))),
+        ("Application Support", l(&format!("Application Support/{name}"))),
+        ("Application Support", l(&format!("Application Support/{bundle_id}"))),
+        ("Caches", l(&format!("Caches/{bundle_id}"))),
+        ("Caches", l(&format!("Caches/{name}"))),
         ("Preferences", l(&format!("Preferences/{bundle_id}.plist"))),
         ("Saved state", l(&format!("Saved Application State/{bundle_id}.savedState"))),
         ("Containers", l(&format!("Containers/{bundle_id}"))),
         ("Logs", l(&format!("Logs/{name}"))),
-        ("Web data", l(&format!("HTTPStorages/{bundle_id}"))), ("Web data", l(&format!("WebKit/{bundle_id}"))), ("Web data", l(&format!("Cookies/{bundle_id}.binarycookies"))),
+        ("Web data", l(&format!("HTTPStorages/{bundle_id}"))),
+        ("Web data", l(&format!("WebKit/{bundle_id}"))),
+        ("Web data", l(&format!("Cookies/{bundle_id}.binarycookies"))),
         ("Scripts", l(&format!("Application Scripts/{bundle_id}"))),
     ];
     for (kind, dir) in [("Group Containers", "Group Containers"), ("Launch agent", "LaunchAgents"), ("Preferences", "Preferences/ByHost")] {
         if let Ok(rd) = fs::read_dir(library.join(dir)) {
-            for e in rd.flatten() { if e.file_name().to_string_lossy().contains(bundle_id) { c.push((kind, e.path())); } }
+            for e in rd.flatten() {
+                if e.file_name().to_string_lossy().contains(bundle_id) {
+                    c.push((kind, e.path()));
+                }
+            }
         }
     }
     let mut seen = HashSet::new();
@@ -198,7 +284,13 @@ pub fn leftover_paths(bundle_id: &str, name: &str, library: &Path) -> Vec<(Strin
 }
 
 fn leftover(kind: &str, path: &Path) -> Leftover {
-    Leftover { kind: kind.into(), path: path.to_string_lossy().into_owned(), bytes: du(path), holds_data: leftover_holds_data(kind), tier: leftover_tier(kind) }
+    Leftover {
+        kind: kind.into(),
+        path: path.to_string_lossy().into_owned(),
+        bytes: du(path),
+        holds_data: leftover_holds_data(kind),
+        tier: leftover_tier(kind),
+    }
 }
 
 /// Unmeasured leftover candidates of an app, keyed by path.
@@ -206,8 +298,14 @@ fn leftover_candidates(app: &App, library: &Path) -> BTreeMap<String, String> {
     let file_stem = Path::new(&app.path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let mut m = BTreeMap::new();
     let mut names = vec![file_stem.clone()];
-    if app.name != file_stem { names.push(app.name.clone()); }
-    for n in names { for (k, p) in leftover_paths(&app.bundle_id, &n, library) { m.insert(p.to_string_lossy().into_owned(), k); } }
+    if app.name != file_stem {
+        names.push(app.name.clone());
+    }
+    for n in names {
+        for (k, p) in leftover_paths(&app.bundle_id, &n, library) {
+            m.insert(p.to_string_lossy().into_owned(), k);
+        }
+    }
     m
 }
 
@@ -218,10 +316,19 @@ pub fn leftovers_for(app: &App, library: &Path) -> Vec<Leftover> {
     v
 }
 
-fn vendor(id: &str) -> String { id.split('.').take(2).collect::<Vec<_>>().join(".").to_lowercase() }
+fn vendor(id: &str) -> String {
+    id.split('.').take(2).collect::<Vec<_>>().join(".").to_lowercase()
+}
 
-const ORPHAN_DIRS: [(&str, &str); 7] = [("Caches", "Caches"), ("Application Support", "Application Support"), ("Saved state", "Saved Application State"),
-    ("Containers", "Containers"), ("Web data", "HTTPStorages"), ("Web data", "WebKit"), ("Preferences", "Preferences")];
+const ORPHAN_DIRS: [(&str, &str); 7] = [
+    ("Caches", "Caches"),
+    ("Application Support", "Application Support"),
+    ("Saved state", "Saved Application State"),
+    ("Containers", "Containers"),
+    ("Web data", "HTTPStorages"),
+    ("Web data", "WebKit"),
+    ("Preferences", "Preferences"),
+];
 
 /// Library folders named like a bundle id, unmeasured. Conservative on purpose: Apple's, anything touched in the last two
 /// weeks, and anything that shares its first two id parts with an installed app are skipped.
@@ -233,12 +340,28 @@ fn orphan_candidates(installed: &[App], library: &Path, now: SystemTime) -> BTre
         for e in rd.flatten() {
             let entry = e.file_name().to_string_lossy().into_owned();
             let mut id = entry.as_str();
-            for suffix in [".plist", ".savedState", ".binarycookies"] { if let Some(s) = id.strip_suffix(suffix) { id = s; } }
+            for suffix in [".plist", ".savedState", ".binarycookies"] {
+                if let Some(s) = id.strip_suffix(suffix) {
+                    id = s;
+                }
+            }
             let parts: Vec<&str> = id.split('.').collect();
-            if parts.len() < 3 || !["com", "org", "io", "net", "app", "co", "dev"].contains(&parts[0].to_lowercase().as_str()) { continue; }
-            if id.to_lowercase().starts_with("com.apple.") || vendors.contains(&vendor(id)) { continue; }
-            let recent = e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|m| now.duration_since(m).ok()).map(|d| d.as_secs() < 14 * 86_400).unwrap_or(false);
-            if recent { continue; }
+            if parts.len() < 3 || !["com", "org", "io", "net", "app", "co", "dev"].contains(&parts[0].to_lowercase().as_str()) {
+                continue;
+            }
+            if id.to_lowercase().starts_with("com.apple.") || vendors.contains(&vendor(id)) {
+                continue;
+            }
+            let recent = e
+                .metadata()
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|m| now.duration_since(m).ok())
+                .map(|d| d.as_secs() < 14 * 86_400)
+                .unwrap_or(false);
+            if recent {
+                continue;
+            }
             groups.entry(id.to_string()).or_default().push((kind.to_string(), e.path()));
         }
     }
@@ -251,14 +374,19 @@ pub fn orphans(installed: &[App], library: &Path, now: SystemTime) -> Vec<Orphan
         let leftovers: Vec<Leftover> = paths.iter().map(|(k, p)| leftover(k, p)).collect();
         let bytes = leftovers.iter().map(|l| l.bytes).sum();
         Orphan { bundle_id: id.clone(), holds_data: leftovers.iter().any(|l| l.holds_data), leftovers, bytes }
-    }).into_iter().filter(|o| o.bytes > 0).collect();
+    })
+    .into_iter()
+    .filter(|o| o.bytes > 0)
+    .collect();
     v.sort_by(|a, b| b.bytes.cmp(&a.bytes));
     v
 }
 
 /// `{ apps: [{ path, include_bundle, leftovers?: [path] }], orphans: [bundle_id], confirm }`
 pub fn remove(args: &Value) -> Result<Value, String> {
-    if !cfg!(target_os = "macos") { return Err("Removing apps is only available on macOS.".into()); }
+    if !cfg!(target_os = "macos") {
+        return Err("Removing apps is only available on macOS.".into());
+    }
     let o = remove_with(args, &Env::real(), &Guard::real(), SystemTime::now());
     crate::json(o)
 }
@@ -268,18 +396,41 @@ pub fn remove_with(args: &Value, env: &Env, guard: &Guard, now: SystemTime) -> O
     let installed = list_apps(env);
     for req in args.get("apps").and_then(Value::as_array).cloned().unwrap_or_default() {
         let Some(path) = req.get("path").and_then(Value::as_str) else { continue };
-        let Some(app) = installed.iter().find(|a| a.path == path) else { out.skip(path, "Not an app in the Applications folders."); continue };
-        if !app.removable || Path::new(&app.path).starts_with("/System") { out.skip(path, "macOS includes this app, so Glean leaves it alone."); continue; }
+        let Some(app) = installed.iter().find(|a| a.path == path) else {
+            out.skip(path, "Not an app in the Applications folders.");
+            continue;
+        };
+        if !app.removable || Path::new(&app.path).starts_with("/System") {
+            out.skip(path, "macOS includes this app, so Glean leaves it alone.");
+            continue;
+        }
         let include_bundle = req.get("include_bundle").and_then(Value::as_bool).unwrap_or(false);
-        if include_bundle && app.running { out.skip(path, format!("{} is open. Quit it, then try again.", app.name)); continue; }
+        if include_bundle && app.running {
+            out.skip(path, format!("{} is open. Quit it, then try again.", app.name));
+            continue;
+        }
         if include_bundle {
-            out.items.push(Planned { name: app.name.clone(), path: app.path.clone(), kind: "App".into(), bytes: du(Path::new(&app.path)), command: None });
+            out.items.push(Planned {
+                name: app.name.clone(),
+                path: app.path.clone(),
+                kind: "App".into(),
+                bytes: du(Path::new(&app.path)),
+                command: None,
+            });
         }
         let found = leftover_candidates(app, &env.library);
-        let wanted: Option<Vec<String>> = req.get("leftovers").and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect());
+        let wanted: Option<Vec<String>> =
+            req.get("leftovers").and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect());
         let chosen: Vec<String> = match wanted {
             None => found.keys().cloned().collect(),
-            Some(w) => { for p in &w { if !found.contains_key(p) { out.skip(p.clone(), "Not a leftover of this app."); } } w.into_iter().filter(|p| found.contains_key(p)).collect() }
+            Some(w) => {
+                for p in &w {
+                    if !found.contains_key(p) {
+                        out.skip(p.clone(), "Not a leftover of this app.");
+                    }
+                }
+                w.into_iter().filter(|p| found.contains_key(p)).collect()
+            }
         };
         for p in chosen {
             let kind = found[&p].clone();
@@ -290,15 +441,31 @@ pub fn remove_with(args: &Value, env: &Env, guard: &Guard, now: SystemTime) -> O
     if !ids.is_empty() {
         let cands = orphan_candidates(&installed, &env.library, now);
         for id in ids {
-            let Some(paths) = cands.get(&id) else { out.skip(id, "Not a leftover of a removed app."); continue };
-            for (kind, p) in paths { out.items.push(Planned { name: format!("{id}, {kind}"), path: p.to_string_lossy().into_owned(), kind: kind.clone(), bytes: du(p), command: None }); }
+            let Some(paths) = cands.get(&id) else {
+                out.skip(id, "Not a leftover of a removed app.");
+                continue;
+            };
+            for (kind, p) in paths {
+                out.items.push(Planned {
+                    name: format!("{id}, {kind}"),
+                    path: p.to_string_lossy().into_owned(),
+                    kind: kind.clone(),
+                    bytes: du(p),
+                    command: None,
+                });
+            }
         }
     }
     // Everything removed here lives in an application folder or in ~/Library. Nothing else is ever accepted.
-    let inside = |p: &str| { let p = Path::new(p); env.roots.iter().any(|r| p.starts_with(r)) || p.starts_with(&env.library) };
+    let inside = |p: &str| {
+        let p = Path::new(p);
+        env.roots.iter().any(|r| p.starts_with(r)) || p.starts_with(&env.library)
+    };
     let (ok, bad): (Vec<_>, Vec<_>) = std::mem::take(&mut out.items).into_iter().partition(|i| inside(&i.path));
     out.items = ok;
-    for b in bad { out.skip(b.path, "Outside the Applications folders and ~/Library."); }
+    for b in bad {
+        out.skip(b.path, "Outside the Applications folders and ~/Library.");
+    }
     out.settle(guard);
     out.execute(guard);
     out
@@ -320,7 +487,10 @@ mod tests {
         let lib = t.join("Library");
         write(&apps.join("Figma.app/Contents/Info.plist"), PLIST.as_bytes());
         write(&apps.join("Figma.app/Contents/MacOS/Figma"), &vec![1u8; 20_000]);
-        write(&apps.join("Mail.app/Contents/Info.plist"), PLIST.replace("com.figma.Desktop", "com.apple.mail").replace("Figma", "Mail").as_bytes());
+        write(
+            &apps.join("Mail.app/Contents/Info.plist"),
+            PLIST.replace("com.figma.Desktop", "com.apple.mail").replace("Figma", "Mail").as_bytes(),
+        );
         write(&apps.join("NotAnApp.app/readme"), b"x");
         write(&lib.join("Application Support/Figma/db"), &vec![2u8; 30_000]);
         write(&lib.join("Caches/com.figma.Desktop/c"), &vec![3u8; 10_000]);
@@ -378,7 +548,10 @@ mod tests {
 
         let t = tempfile::tempdir().unwrap();
         let app = t.path().join("Figma.app");
-        write(&app.join("Contents/Info.plist"), PLIST.replace("</dict>", "<key>CFBundleIconFile</key><string>../../icon</string></dict>").as_bytes());
+        write(
+            &app.join("Contents/Info.plist"),
+            PLIST.replace("</dict>", "<key>CFBundleIconFile</key><string>../../icon</string></dict>").as_bytes(),
+        );
         assert_eq!(icon_of(&app), None, "no icon file yet");
         write(&app.join("Contents/Resources/icon.icns"), &file);
         assert!(icon_of(&app).unwrap().starts_with("data:image/png;base64,"), "the name is taken without its folders");

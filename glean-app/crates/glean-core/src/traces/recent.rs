@@ -7,9 +7,15 @@ use std::time::{Duration, Instant};
 
 /// Raised when something was removed, so no older reading is handed out again.
 static ERASED: AtomicU64 = AtomicU64::new(0);
-pub fn forget_all() { ERASED.fetch_add(1, SeqCst); }
+pub fn forget_all() {
+    ERASED.fetch_add(1, SeqCst);
+}
 
-struct Held<T> { value: Arc<T>, at: Instant, erased: u64 }
+struct Held<T> {
+    value: Arc<T>,
+    at: Instant,
+    erased: u64,
+}
 
 pub struct Recent<T> {
     fresh: Duration,
@@ -34,7 +40,11 @@ impl<T: Send + Sync + 'static> Recent<T> {
     /// Reads now, unless someone else just did while we waited our turn.
     fn read(&self, load: &impl Fn() -> T) -> Arc<T> {
         let _turn = self.reading.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((value, age)) = self.peek() { if age < self.fresh { return value } }
+        if let Some((value, age)) = self.peek() {
+            if age < self.fresh {
+                return value;
+            }
+        }
         let erased = ERASED.load(SeqCst);
         let value = Arc::new(load());
         *self.held.lock().unwrap() = Some(Held { value: value.clone(), at: Instant::now(), erased });
@@ -67,8 +77,15 @@ mod tests {
     fn callers_share_one_reading_and_an_old_one_is_replaced_behind_them() {
         static READS: AtomicUsize = AtomicUsize::new(0);
         let cache: &'static Recent<usize> = Box::leak(Box::new(Recent::new(Duration::from_millis(60), Duration::from_secs(60))));
-        let load = || { std::thread::sleep(Duration::from_millis(20)); READS.fetch_add(1, SeqCst) + 1 };
-        std::thread::scope(|s| for _ in 0..8 { s.spawn(move || assert_eq!(*cache.get(load), 1)); });
+        let load = || {
+            std::thread::sleep(Duration::from_millis(20));
+            READS.fetch_add(1, SeqCst) + 1
+        };
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(move || assert_eq!(*cache.get(load), 1));
+            }
+        });
         assert_eq!(READS.load(SeqCst), 1, "eight callers, one reading");
         std::thread::sleep(Duration::from_millis(80));
         let t = Instant::now();

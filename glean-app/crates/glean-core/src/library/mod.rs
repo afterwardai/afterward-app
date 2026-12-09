@@ -42,11 +42,19 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
 // ---------------------------------------------------------------------------------------------------------------
 // Shared pieces
 
-pub fn home() -> PathBuf { dirs::home_dir().unwrap_or_default() }
+pub fn home() -> PathBuf {
+    dirs::home_dir().unwrap_or_default()
+}
 
-pub fn arg_bool(args: &Value, key: &str) -> bool { args.get(key).and_then(Value::as_bool).unwrap_or(false) }
-pub fn arg_str<'a>(args: &'a Value, key: &str) -> Option<&'a str> { args.get(key).and_then(Value::as_str).filter(|s| !s.is_empty()) }
-pub fn arg_u64(args: &Value, key: &str) -> Option<u64> { args.get(key).and_then(Value::as_u64) }
+pub fn arg_bool(args: &Value, key: &str) -> bool {
+    args.get(key).and_then(Value::as_bool).unwrap_or(false)
+}
+pub fn arg_str<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
+    args.get(key).and_then(Value::as_str).filter(|s| !s.is_empty())
+}
+pub fn arg_u64(args: &Value, key: &str) -> Option<u64> {
+    args.get(key).and_then(Value::as_u64)
+}
 pub fn arg_strings(args: &Value, key: &str) -> Vec<String> {
     args.get(key).and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default()
 }
@@ -60,34 +68,55 @@ pub fn days_since(t: Option<SystemTime>, now: SystemTime) -> Option<i64> {
 }
 
 #[cfg(unix)]
-fn alloc(m: &fs::Metadata) -> u64 { std::os::unix::fs::MetadataExt::blocks(m) * 512 }
+fn alloc(m: &fs::Metadata) -> u64 {
+    std::os::unix::fs::MetadataExt::blocks(m) * 512
+}
 #[cfg(not(unix))]
-fn alloc(m: &fs::Metadata) -> u64 { m.len() }
+fn alloc(m: &fs::Metadata) -> u64 {
+    m.len()
+}
 
 #[cfg(unix)]
 fn file_id(m: &fs::Metadata) -> Option<(u64, u64)> {
     use std::os::unix::fs::MetadataExt;
-    if m.nlink() > 1 { Some((m.dev(), m.ino())) } else { None }
+    if m.nlink() > 1 {
+        Some((m.dev(), m.ino()))
+    } else {
+        None
+    }
 }
 #[cfg(not(unix))]
-fn file_id(_: &fs::Metadata) -> Option<(u64, u64)> { None }
+fn file_id(_: &fs::Metadata) -> Option<(u64, u64)> {
+    None
+}
 
 /// Inode identity of a file, used to tell hard links to the same data apart from real copies.
 #[cfg(unix)]
-pub fn inode(m: &fs::Metadata) -> Option<(u64, u64)> { use std::os::unix::fs::MetadataExt; Some((m.dev(), m.ino())) }
+pub fn inode(m: &fs::Metadata) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    Some((m.dev(), m.ino()))
+}
 #[cfg(not(unix))]
-pub fn inode(_: &fs::Metadata) -> Option<(u64, u64)> { None }
+pub fn inode(_: &fs::Metadata) -> Option<(u64, u64)> {
+    None
+}
 
 /// Disk usage in bytes of allocated blocks, like `du -sk`: folders count themselves, symlinks are not followed and a
 /// hard-linked file counts once.
 pub fn du(path: &Path) -> u64 {
     let Ok(m) = fs::symlink_metadata(path) else { return 0 };
-    if !m.is_dir() { return alloc(&m); }
+    if !m.is_dir() {
+        return alloc(&m);
+    }
     let mut seen: HashSet<(u64, u64)> = HashSet::new();
     let mut total = 0;
     for e in walkdir::WalkDir::new(path).follow_links(false).into_iter().filter_map(Result::ok) {
         let Ok(md) = e.metadata() else { continue };
-        if let Some(id) = file_id(&md) { if !seen.insert(id) { continue; } }
+        if let Some(id) = file_id(&md) {
+            if !seen.insert(id) {
+                continue;
+            }
+        }
         total += alloc(&md);
     }
     total
@@ -95,8 +124,14 @@ pub fn du(path: &Path) -> u64 {
 
 /// Sum of file lengths under `path` (apparent size). Used to check that a copy is complete.
 pub fn tree_len(path: &Path) -> u64 {
-    walkdir::WalkDir::new(path).follow_links(false).into_iter().filter_map(Result::ok)
-        .filter_map(|e| e.metadata().ok()).filter(|m| m.is_file()).map(|m| m.len()).sum()
+    walkdir::WalkDir::new(path)
+        .follow_links(false)
+        .into_iter()
+        .filter_map(Result::ok)
+        .filter_map(|e| e.metadata().ok())
+        .filter(|m| m.is_file())
+        .map(|m| m.len())
+        .sum()
 }
 
 /// Run `f` over `items` on a few threads, keeping the order.
@@ -107,7 +142,9 @@ pub fn par_map<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) -> 
         for _ in 0..threads.min(items.len()).max(1) {
             s.spawn(|| loop {
                 let i = next.fetch_add(1, Ordering::SeqCst);
-                if i >= items.len() { break; }
+                if i >= items.len() {
+                    break;
+                }
                 let r = f(&items[i]);
                 out.lock().unwrap().push((i, r));
             });
@@ -118,24 +155,54 @@ pub fn par_map<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) -> 
     v.into_iter().map(|x| x.1).collect()
 }
 
-pub struct Run { pub ok: bool, pub out: String, pub err: String, pub missing: bool, pub timed_out: bool }
+pub struct Run {
+    pub ok: bool,
+    pub out: String,
+    pub err: String,
+    pub missing: bool,
+    pub timed_out: bool,
+}
 
 /// Run a program without a shell, with a deadline. Never inherits stdin.
 pub fn run(bin: &str, args: &[&str], timeout: Duration) -> Run {
     let spawn = Command::new(bin).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
     let mut child = match spawn {
         Ok(c) => c,
-        Err(e) => return Run { ok: false, out: String::new(), err: e.to_string(), missing: e.kind() == std::io::ErrorKind::NotFound, timed_out: false },
+        Err(e) => {
+            return Run {
+                ok: false,
+                out: String::new(),
+                err: e.to_string(),
+                missing: e.kind() == std::io::ErrorKind::NotFound,
+                timed_out: false,
+            }
+        }
     };
     let (mut so, mut se) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
-    let t1 = std::thread::spawn(move || { let mut s = String::new(); let _ = std::io::Read::read_to_string(&mut so, &mut s); s });
-    let t2 = std::thread::spawn(move || { let mut s = String::new(); let _ = std::io::Read::read_to_string(&mut se, &mut s); s });
+    let t1 = std::thread::spawn(move || {
+        let mut s = String::new();
+        let _ = std::io::Read::read_to_string(&mut so, &mut s);
+        s
+    });
+    let t2 = std::thread::spawn(move || {
+        let mut s = String::new();
+        let _ = std::io::Read::read_to_string(&mut se, &mut s);
+        s
+    });
     let start = Instant::now();
     let (mut ok, mut timed_out) = (false, false);
     loop {
         match child.try_wait() {
-            Ok(Some(st)) => { ok = st.success(); break; }
-            Ok(None) if start.elapsed() > timeout => { let _ = child.kill(); let _ = child.wait(); timed_out = true; break; }
+            Ok(Some(st)) => {
+                ok = st.success();
+                break;
+            }
+            Ok(None) if start.elapsed() > timeout => {
+                let _ = child.kill();
+                let _ = child.wait();
+                timed_out = true;
+                break;
+            }
             Ok(None) => std::thread::sleep(Duration::from_millis(15)),
             Err(_) => break,
         }
@@ -146,17 +213,26 @@ pub fn run(bin: &str, args: &[&str], timeout: Duration) -> Run {
 /// First executable in `candidates`, else the first match on PATH.
 pub fn find_binary(name: &str, candidates: &[PathBuf]) -> Option<PathBuf> {
     let exec = |p: &Path| fs::metadata(p).map(|m| m.is_file() && is_exec(&m)).unwrap_or(false);
-    if let Some(p) = candidates.iter().find(|p| exec(p)) { return Some(p.clone()); }
+    if let Some(p) = candidates.iter().find(|p| exec(p)) {
+        return Some(p.clone());
+    }
     std::env::var_os("PATH").and_then(|paths| std::env::split_paths(&paths).map(|d| d.join(name)).find(|p| exec(p)))
 }
 #[cfg(unix)]
-fn is_exec(m: &fs::Metadata) -> bool { std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0 }
+fn is_exec(m: &fs::Metadata) -> bool {
+    std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0
+}
 #[cfg(not(unix))]
-fn is_exec(_: &fs::Metadata) -> bool { true }
+fn is_exec(_: &fs::Metadata) -> bool {
+    true
+}
 
 pub fn shown(path: &Path) -> String {
     let h = home();
-    match path.strip_prefix(&h) { Ok(r) if !h.as_os_str().is_empty() => format!("~/{}", r.display()), _ => path.display().to_string() }
+    match path.strip_prefix(&h) {
+        Ok(r) if !h.as_os_str().is_empty() => format!("~/{}", r.display()),
+        _ => path.display().to_string(),
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -173,7 +249,10 @@ pub struct Planned {
 }
 
 #[derive(Serialize, Clone, Debug)]
-pub struct Skip { pub path: String, pub reason: String }
+pub struct Skip {
+    pub path: String,
+    pub reason: String,
+}
 
 #[derive(Serialize, Default, Debug)]
 pub struct Outcome {
@@ -193,12 +272,18 @@ pub struct Guard<'a> {
     pub trash: &'a dyn Fn(&Path) -> Result<(), String>,
 }
 impl Guard<'static> {
-    pub fn real() -> Self { Guard { protected: &crate::safety::is_protected, trash: &crate::safety::trash } }
+    pub fn real() -> Self {
+        Guard { protected: &crate::safety::is_protected, trash: &crate::safety::trash }
+    }
 }
 
 impl Outcome {
-    pub fn new(confirm: bool) -> Self { Outcome { confirm, ..Default::default() } }
-    pub fn skip(&mut self, path: impl Into<String>, reason: impl Into<String>) { self.skipped.push(Skip { path: path.into(), reason: reason.into() }); }
+    pub fn new(confirm: bool) -> Self {
+        Outcome { confirm, ..Default::default() }
+    }
+    pub fn skip(&mut self, path: impl Into<String>, reason: impl Into<String>) {
+        self.skipped.push(Skip { path: path.into(), reason: reason.into() });
+    }
 
     /// Drop items nested inside another planned item and anything the guard refuses, then total the rest.
     pub fn settle(&mut self, g: &Guard) {
@@ -208,9 +293,16 @@ impl Outcome {
         for p in all {
             if p.command.is_none() {
                 let pp = Path::new(&p.path);
-                if !seen.insert(p.path.clone()) { continue; }
-                if paths.iter().any(|o| o != pp && pp.starts_with(o)) { continue; }
-                if (g.protected)(pp) { self.skip(p.path.clone(), "Protected: Glean never removes this."); continue; }
+                if !seen.insert(p.path.clone()) {
+                    continue;
+                }
+                if paths.iter().any(|o| o != pp && pp.starts_with(o)) {
+                    continue;
+                }
+                if (g.protected)(pp) {
+                    self.skip(p.path.clone(), "Protected: Glean never removes this.");
+                    continue;
+                }
             }
             self.items.push(p);
         }
@@ -219,14 +311,19 @@ impl Outcome {
 
     /// Move every file item to the Trash (only when `confirm`). Items with a `command` are left to the caller.
     pub fn execute(&mut self, g: &Guard) {
-        if !self.confirm { return; }
+        if !self.confirm {
+            return;
+        }
         let total = self.items.len() as u32;
         for p in self.items.iter().filter(|p| p.command.is_none()) {
             afterward_task::progress((self.moved.len() + self.failed.len()) as u32, total, &p.name);
             let done = (g.trash)(Path::new(&p.path));
             afterward_task::step(&p.path, done.is_ok());
             match done {
-                Ok(()) => { self.moved.push(p.path.clone()); self.freed += p.bytes; }
+                Ok(()) => {
+                    self.moved.push(p.path.clone());
+                    self.freed += p.bytes;
+                }
                 Err(e) => self.failed.push(Skip { path: p.path.clone(), reason: e }),
             }
         }
@@ -242,7 +339,9 @@ pub mod testutil {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::File::create(path).unwrap().write_all(bytes).unwrap();
     }
-    pub fn never_protected(_: &Path) -> bool { false }
+    pub fn never_protected(_: &Path) -> bool {
+        false
+    }
     /// A trash that only renames into `bin`, so tests never reach the real Trash.
     pub fn fake_trash(bin: PathBuf) -> impl Fn(&Path) -> Result<(), String> {
         move |p: &Path| {

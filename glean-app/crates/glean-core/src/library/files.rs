@@ -19,8 +19,35 @@ pub struct BigFile {
     pub package: bool,
 }
 
-const SKIP: [&str; 13] = ["OrbStack", "Library", "Developer", ".Trash", "node_modules", ".git", "Applications", ".cache", ".npm", ".cargo", ".rustup", ".docker", ".orbstack"];
-const PACKAGE_EXTS: [&str; 12] = ["utm", "app", "photoslibrary", "pvm", "vmwarevm", "sparsebundle", "band", "fcpbundle", "imovielibrary", "tvlibrary", "musiclibrary", "logicx"];
+const SKIP: [&str; 13] = [
+    "OrbStack",
+    "Library",
+    "Developer",
+    ".Trash",
+    "node_modules",
+    ".git",
+    "Applications",
+    ".cache",
+    ".npm",
+    ".cargo",
+    ".rustup",
+    ".docker",
+    ".orbstack",
+];
+const PACKAGE_EXTS: [&str; 12] = [
+    "utm",
+    "app",
+    "photoslibrary",
+    "pvm",
+    "vmwarevm",
+    "sparsebundle",
+    "band",
+    "fcpbundle",
+    "imovielibrary",
+    "tvlibrary",
+    "musiclibrary",
+    "logicx",
+];
 
 pub fn kind_of(ext: &str) -> &'static str {
     match ext {
@@ -32,7 +59,9 @@ pub fn kind_of(ext: &str) -> &'static str {
     }
 }
 
-fn atime_or_mtime(m: &fs::Metadata) -> Option<SystemTime> { m.accessed().ok().or_else(|| m.modified().ok()) }
+fn atime_or_mtime(m: &fs::Metadata) -> Option<SystemTime> {
+    m.accessed().ok().or_else(|| m.modified().ok())
+}
 
 fn big_file(path: &Path, bytes: u64, opened: Option<SystemTime>, package: bool, home: &Path, now: SystemTime) -> BigFile {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
@@ -42,8 +71,14 @@ fn big_file(path: &Path, bytes: u64, opened: Option<SystemTime>, package: bool, 
         path: path.to_string_lossy().into_owned(),
         name: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
         folder: shown(path.parent().unwrap_or(Path::new(""))),
-        bytes, opened: iso(opened), days_unused: days_since(opened, now), in_cloud,
-        kind: kind_of(&ext).into(), tier, regret: file_regret(tier, in_cloud).into(), package,
+        bytes,
+        opened: iso(opened),
+        days_unused: days_since(opened, now),
+        in_cloud,
+        kind: kind_of(&ext).into(),
+        tier,
+        regret: file_regret(tier, in_cloud).into(),
+        package,
     }
 }
 
@@ -56,36 +91,52 @@ pub fn walk_large(root: &Path, min_bytes: u64, now: SystemTime) -> Vec<BigFile> 
     while let Some(next) = it.next() {
         let Ok(e) = next else { continue };
         let name = e.file_name().to_string_lossy();
-        if name.starts_with('.') || SKIP.contains(&name.as_ref()) { if e.file_type().is_dir() { it.skip_current_dir(); } continue; }
+        if name.starts_with('.') || SKIP.contains(&name.as_ref()) {
+            if e.file_type().is_dir() {
+                it.skip_current_dir();
+            }
+            continue;
+        }
         let ext = e.path().extension().and_then(|x| x.to_str()).unwrap_or("").to_lowercase();
         if e.file_type().is_dir() {
             if PACKAGE_EXTS.contains(&ext.as_str()) {
                 it.skip_current_dir();
-                if ext != "app" { found.push((e.path().to_path_buf(), true)); }
+                if ext != "app" {
+                    found.push((e.path().to_path_buf(), true));
+                }
             }
-        } else if e.file_type().is_file() {
-            if e.metadata().map(|m| alloc_len(&m) >= min_bytes).unwrap_or(false) { found.push((e.path().to_path_buf(), false)); }
+        } else if e.file_type().is_file() && e.metadata().map(|m| alloc_len(&m) >= min_bytes).unwrap_or(false) {
+            found.push((e.path().to_path_buf(), false));
         }
     }
     let mut out: Vec<BigFile> = par_map(&found, 6, |(p, pkg)| {
         let Ok(m) = fs::symlink_metadata(p) else { return None };
         let bytes = if *pkg { du(p) } else { alloc_len(&m) };
         (bytes >= min_bytes).then(|| big_file(p, bytes, atime_or_mtime(&m), *pkg, &home, now))
-    }).into_iter().flatten().collect();
+    })
+    .into_iter()
+    .flatten()
+    .collect();
     out.sort_by(|a, b| b.bytes.cmp(&a.bytes));
     out
 }
 
 #[cfg(unix)]
-fn alloc_len(m: &fs::Metadata) -> u64 { std::os::unix::fs::MetadataExt::blocks(m) * 512 }
+fn alloc_len(m: &fs::Metadata) -> u64 {
+    std::os::unix::fs::MetadataExt::blocks(m) * 512
+}
 #[cfg(not(unix))]
-fn alloc_len(m: &fs::Metadata) -> u64 { m.len() }
+fn alloc_len(m: &fs::Metadata) -> u64 {
+    m.len()
+}
 
 /// `{ min_bytes?: 100_000_000, root?: "~ by default" }`
 pub fn large(args: &Value) -> Result<Value, String> {
     let min = arg_u64(args, "min_bytes").unwrap_or(100_000_000);
     let root = arg_str(args, "root").map(PathBuf::from).unwrap_or_else(home);
-    if !root.is_dir() { return Err(format!("{} is not a folder", root.display())); }
+    if !root.is_dir() {
+        return Err(format!("{} is not a folder", root.display()));
+    }
     let mut files = walk_large(&root, min, SystemTime::now());
     let total = files.iter().map(|f| f.bytes).sum::<u64>();
     let count = files.len();
@@ -94,17 +145,34 @@ pub fn large(args: &Value) -> Result<Value, String> {
 }
 
 /// `{ paths: [..], confirm }`. Only files and folders inside the home folder that the guard allows.
-pub fn remove(args: &Value) -> Result<Value, String> { crate::json(remove_with(args, &home(), &Guard::real())) }
+pub fn remove(args: &Value) -> Result<Value, String> {
+    crate::json(remove_with(args, &home(), &Guard::real()))
+}
 
 pub fn remove_with(args: &Value, home: &Path, g: &Guard) -> Outcome {
     let mut out = Outcome::new(arg_bool(args, "confirm"));
     for p in arg_strings(args, "paths") {
         let path = PathBuf::from(&p);
-        if !path.is_absolute() || path.components().any(|c| matches!(c, std::path::Component::ParentDir)) { out.skip(p, "Not a full path."); continue; }
-        if fs::symlink_metadata(&path).is_err() { out.skip(p, "It is already gone."); continue; }
-        if !path.starts_with(home) { out.skip(p, "Only files inside your home folder can be moved to the Trash here."); continue; }
+        if !path.is_absolute() || path.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+            out.skip(p, "Not a full path.");
+            continue;
+        }
+        if fs::symlink_metadata(&path).is_err() {
+            out.skip(p, "It is already gone.");
+            continue;
+        }
+        if !path.starts_with(home) {
+            out.skip(p, "Only files inside your home folder can be moved to the Trash here.");
+            continue;
+        }
         let bytes = du(&path);
-        out.items.push(Planned { name: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), path: p, kind: "File".into(), bytes, command: None });
+        out.items.push(Planned {
+            name: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+            path: p,
+            kind: "File".into(),
+            bytes,
+            command: None,
+        });
     }
     out.settle(g);
     out.execute(g);
@@ -112,26 +180,49 @@ pub fn remove_with(args: &Value, home: &Path, g: &Guard) -> Outcome {
 }
 
 #[derive(Serialize)]
-pub struct FolderEntry { pub name: String, pub path: String, pub bytes: u64, pub is_dir: bool, pub modified: Option<String>, pub share: f64 }
+pub struct FolderEntry {
+    pub name: String,
+    pub path: String,
+    pub bytes: u64,
+    pub is_dir: bool,
+    pub modified: Option<String>,
+    pub share: f64,
+}
 
 /// `{ path?: "~ by default" }`: sizes of everything directly inside a folder, biggest first. Drill down by calling again.
 pub fn folders(args: &Value) -> Result<Value, String> {
     let path = arg_str(args, "path").map(PathBuf::from).unwrap_or_else(home);
-    if !path.is_dir() { return Err(format!("{} is not a folder", path.display())); }
+    if !path.is_dir() {
+        return Err(format!("{} is not a folder", path.display()));
+    }
     let kids: Vec<fs::DirEntry> = fs::read_dir(&path).map_err(|e| e.to_string())?.flatten().collect();
     let sizes = par_map(&kids, 8, |e| {
         let p = e.path();
         let m = fs::symlink_metadata(&p).ok();
-        (du(&p), m.as_ref().map(|m| m.is_dir()).unwrap_or(false), m.and_then(|m| m.modified().ok().map(|t| t.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0))))
+        (
+            du(&p),
+            m.as_ref().map(|m| m.is_dir()).unwrap_or(false),
+            m.and_then(|m| m.modified().ok().map(|t| t.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0))),
+        )
     });
     let total: u64 = sizes.iter().map(|s| s.0).sum();
-    let mut entries: Vec<FolderEntry> = kids.iter().zip(sizes).map(|(e, (bytes, is_dir, mod_s))| FolderEntry {
-        name: e.file_name().to_string_lossy().into_owned(), path: e.path().to_string_lossy().into_owned(), bytes, is_dir,
-        modified: mod_s.and_then(|s| iso(Some(UNIX_EPOCH + Duration::from_secs(s)))), share: if total > 0 { bytes as f64 / total as f64 } else { 0.0 },
-    }).collect();
+    let mut entries: Vec<FolderEntry> = kids
+        .iter()
+        .zip(sizes)
+        .map(|(e, (bytes, is_dir, mod_s))| FolderEntry {
+            name: e.file_name().to_string_lossy().into_owned(),
+            path: e.path().to_string_lossy().into_owned(),
+            bytes,
+            is_dir,
+            modified: mod_s.and_then(|s| iso(Some(UNIX_EPOCH + Duration::from_secs(s)))),
+            share: if total > 0 { bytes as f64 / total as f64 } else { 0.0 },
+        })
+        .collect();
     entries.sort_by(|a, b| b.bytes.cmp(&a.bytes));
     entries.truncate(300);
-    crate::json(serde_json::json!({ "path": path, "parent": path.parent(), "shown": shown(&path), "total_bytes": total, "entries": entries }))
+    crate::json(
+        serde_json::json!({ "path": path, "parent": path.parent(), "shown": shown(&path), "total_bytes": total, "entries": entries }),
+    )
 }
 
 #[cfg(test)]

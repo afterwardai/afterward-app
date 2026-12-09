@@ -2,7 +2,14 @@
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
 use serde_json::Value;
-use std::{collections::HashMap, fs::File, io::{BufRead, BufReader}, path::{Path, PathBuf}, sync::{LazyLock, Mutex}, time::SystemTime};
+use std::{
+    collections::HashMap,
+    fs::File,
+    io::{BufRead, BufReader},
+    path::{Path, PathBuf},
+    sync::{LazyLock, Mutex},
+    time::SystemTime,
+};
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct SessionInfo {
@@ -18,7 +25,9 @@ pub struct SessionInfo {
     pub cache_read: u64,
 }
 
-pub fn claude_root() -> Option<PathBuf> { dirs::home_dir().map(|h| h.join(".claude").join("projects")) }
+pub fn claude_root() -> Option<PathBuf> {
+    dirs::home_dir().map(|h| h.join(".claude").join("projects"))
+}
 
 /// Sessions whose log changed within `days`, newest first. Unreadable or half-written files are skipped, never fatal.
 pub fn scan(root: &Path, days: i64) -> Vec<SessionInfo> {
@@ -29,10 +38,16 @@ pub fn scan(root: &Path, days: i64) -> Vec<SessionInfo> {
         let Ok(files) = std::fs::read_dir(p.path()) else { continue };
         for f in files.flatten() {
             let path = f.path();
-            if path.extension().and_then(|e| e.to_str()) != Some("jsonl") { continue }
+            if path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
+                continue;
+            }
             let fresh = f.metadata().and_then(|m| m.modified()).map(|t| t >= cutoff).unwrap_or(false);
-            if !fresh { continue }
-            if let Some(s) = cached(&path) { out.push(s) }
+            if !fresh {
+                continue;
+            }
+            if let Some(s) = cached(&path) {
+                out.push(s)
+            }
         }
     }
     out.sort_by(|a, b| b.last.cmp(&a.last));
@@ -45,7 +60,11 @@ fn cached(path: &Path) -> Option<SessionInfo> {
     static SEEN: LazyLock<Mutex<Seen>> = LazyLock::new(Default::default);
     let meta = std::fs::metadata(path).ok()?;
     let key = (meta.modified().ok()?, meta.len());
-    if let Some((t, len, s)) = SEEN.lock().ok()?.get(path) { if (*t, *len) == key { return s.clone() } }
+    if let Some((t, len, s)) = SEEN.lock().ok()?.get(path) {
+        if (*t, *len) == key {
+            return s.clone();
+        }
+    }
     let s = parse(path);
     SEEN.lock().ok()?.insert(path.to_path_buf(), (key.0, key.1, s.clone()));
     s
@@ -59,14 +78,24 @@ fn parse(path: &Path) -> Option<SessionInfo> {
     for line in reader.lines().map_while(Result::ok) {
         let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
         if project.is_empty() {
-            if let Some(c) = v.get("cwd").and_then(Value::as_str) { project = Path::new(c).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default() }
+            if let Some(c) = v.get("cwd").and_then(Value::as_str) {
+                project = Path::new(c).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+            }
         }
-        if let Some(t) = v.get("timestamp").and_then(Value::as_str).and_then(|t| t.parse::<DateTime<Utc>>().ok()) { last = Some(last.map_or(t, |l| l.max(t))) }
+        if let Some(t) = v.get("timestamp").and_then(Value::as_str).and_then(|t| t.parse::<DateTime<Utc>>().ok()) {
+            last = Some(last.map_or(t, |l| l.max(t)))
+        }
         match v.get("type").and_then(Value::as_str) {
             Some("user") if title.is_empty() && !v.get("isMeta").and_then(Value::as_bool).unwrap_or(false) => {
                 let c = v.pointer("/message/content");
-                let text = match c { Some(Value::String(s)) => Some(s.clone()), Some(Value::Array(a)) => a.iter().find_map(|x| x.get("text").and_then(Value::as_str).map(String::from)), _ => None };
-                if let Some(t) = text.and_then(|t| clean_title(&t)) { title = t }
+                let text = match c {
+                    Some(Value::String(s)) => Some(s.clone()),
+                    Some(Value::Array(a)) => a.iter().find_map(|x| x.get("text").and_then(Value::as_str).map(String::from)),
+                    _ => None,
+                };
+                if let Some(t) = text.and_then(|t| clean_title(&t)) {
+                    title = t
+                }
             }
             Some("assistant") => {
                 if let Some(u) = v.pointer("/message/usage") {
@@ -79,7 +108,17 @@ fn parse(path: &Path) -> Option<SessionInfo> {
             _ => {}
         }
     }
-    Some(SessionInfo { id, file: path.display().to_string(), agent: "Claude Code".into(), project, title, last: last?, tokens_in: tin, tokens_out: tout, cache_read: cache })
+    Some(SessionInfo {
+        id,
+        file: path.display().to_string(),
+        agent: "Claude Code".into(),
+        project,
+        title,
+        last: last?,
+        tokens_in: tin,
+        tokens_out: tout,
+        cache_read: cache,
+    })
 }
 
 /// A readable title from a user message, or None when the message is machine text (hooks, reminders, command output) that says nothing about the task.
@@ -89,9 +128,15 @@ fn clean_title(raw: &str) -> Option<String> {
         let name = rest.split("</command-message>").next().unwrap_or("").trim();
         return if name.is_empty() { None } else { Some(format!("/{name}")) };
     }
-    if t.starts_with('<') || t.starts_with("Caveat:") { return None }
+    if t.starts_with('<') || t.starts_with("Caveat:") {
+        return None;
+    }
     let one: String = t.split_whitespace().collect::<Vec<_>>().join(" ");
-    if one.is_empty() { None } else { Some(one.chars().take(90).collect()) }
+    if one.is_empty() {
+        None
+    } else {
+        Some(one.chars().take(90).collect())
+    }
 }
 
 /// Tokens per local calendar day for the last `days` days, oldest first, for the sparklines.
@@ -101,7 +146,9 @@ pub fn daily_tokens(sessions: &[SessionInfo], days: usize) -> Vec<f64> {
     for s in sessions {
         let d = s.last.with_timezone(&chrono::Local).date_naive();
         let ago = (today - d).num_days();
-        if ago >= 0 && (ago as usize) < days { out[days - 1 - ago as usize] += (s.tokens_in + s.tokens_out) as f64 }
+        if ago >= 0 && (ago as usize) < days {
+            out[days - 1 - ago as usize] += (s.tokens_in + s.tokens_out) as f64
+        }
     }
     out
 }
@@ -111,12 +158,16 @@ pub fn hourly_tokens(sessions: &[SessionInfo], now: DateTime<Utc>) -> Vec<f64> {
     let mut out = vec![0.0; 24];
     for s in sessions {
         let ago = (now - s.last).num_seconds().max(0) / 3600;
-        if ago < 24 { out[23 - ago as usize] += (s.tokens_in + s.tokens_out) as f64 }
+        if ago < 24 {
+            out[23 - ago as usize] += (s.tokens_in + s.tokens_out) as f64
+        }
     }
     out
 }
 
-pub fn started_within(s: &SessionInfo, d: Duration) -> bool { Utc::now() - s.last <= d }
+pub fn started_within(s: &SessionInfo, d: Duration) -> bool {
+    Utc::now() - s.last <= d
+}
 
 #[cfg(test)]
 mod tests {
@@ -139,9 +190,14 @@ mod tests {
     #[test]
     fn titles_skip_machine_text() {
         assert_eq!(clean_title("<system-reminder>x</system-reminder>"), None);
-        assert_eq!(clean_title("<command-message>frontend-design</command-message>\n<command-name>/frontend-design</command-name>"), Some("/frontend-design".into()));
+        assert_eq!(
+            clean_title("<command-message>frontend-design</command-message>\n<command-name>/frontend-design</command-name>"),
+            Some("/frontend-design".into())
+        );
         assert_eq!(clean_title("  fix   the\nbug "), Some("fix the bug".into()));
     }
     #[test]
-    fn missing_root_is_empty() { assert!(scan(Path::new("/definitely/not/here"), 7).is_empty()) }
+    fn missing_root_is_empty() {
+        assert!(scan(Path::new("/definitely/not/here"), 7).is_empty())
+    }
 }

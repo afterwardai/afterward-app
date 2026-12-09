@@ -21,9 +21,13 @@ pub struct Last {
     pub workspaces: usize,
 }
 
-fn now() -> i64 { chrono::Utc::now().timestamp() }
+fn now() -> i64 {
+    chrono::Utc::now().timestamp()
+}
 
-pub fn last() -> Option<Last> { disk::util::load(FILE) }
+pub fn last() -> Option<Last> {
+    disk::util::load(FILE)
+}
 
 fn digest(sc: &Scan, at: i64) -> Last {
     let safe = || sc.items.iter().filter(|i| i.tier.is_safe());
@@ -33,11 +37,16 @@ fn digest(sc: &Scan, at: i64) -> Last {
 }
 
 /// Every scan, whoever asked for it, updates the number.
-pub fn remember(sc: &Scan) { disk::util::save(FILE, &digest(sc, now())); }
+pub fn remember(sc: &Scan) {
+    disk::util::save(FILE, &digest(sc, now()));
+}
 
 /// After a cleanup the old number would promise space that is already gone.
 pub fn cleared(bytes: u64) {
-    if let Some(mut l) = last() { l.safe_bytes = l.safe_bytes.saturating_sub(bytes); disk::util::save(FILE, &l); }
+    if let Some(mut l) = last() {
+        l.safe_bytes = l.safe_bytes.saturating_sub(bytes);
+        disk::util::save(FILE, &l);
+    }
 }
 
 /// Whether a scan should start now. `every` is in hours; 0 means only when asked.
@@ -46,51 +55,86 @@ fn due(every: u32, last_at: i64, now: i64, on_battery: bool, on_battery_too: boo
 }
 
 fn on_battery() -> bool {
-    cfg!(target_os = "macos") && std::process::Command::new("pmset").args(["-g", "batt"]).output().is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("'Battery Power'"))
+    cfg!(target_os = "macos")
+        && std::process::Command::new("pmset")
+            .args(["-g", "batt"])
+            .output()
+            .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("'Battery Power'"))
 }
 
 static SCANNING: AtomicBool = AtomicBool::new(false);
 /// When a scan was last started from here, so one that fails is not retried every few seconds.
 static STARTED: AtomicI64 = AtomicI64::new(0);
 /// True while a scan nobody asked for runs: its end is not news, only what it found is.
-pub fn is_quiet() -> bool { SCANNING.load(Ordering::SeqCst) }
+pub fn is_quiet() -> bool {
+    SCANNING.load(Ordering::SeqCst)
+}
 
-fn plural(n: usize, word: &str) -> String { format!("{n} {word}{}", if n == 1 { "" } else { "s" }) }
+fn plural(n: usize, word: &str) -> String {
+    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
+}
 
 /// The notification after a background scan, when there is enough to be worth interrupting for.
 fn news(l: &Last, min_gb: f64) -> Option<afterward_notify::Message> {
-    if (l.safe_bytes as f64) < min_gb * 1e9 { return None; }
+    if (l.safe_bytes as f64) < min_gb * 1e9 {
+        return None;
+    }
     let mut parts = vec![];
-    if l.projects > 0 { parts.push(format!("build folders from {}", plural(l.projects, "project"))) }
-    if l.workspaces > 0 { parts.push(plural(l.workspaces, "finished workspace")) }
+    if l.projects > 0 {
+        parts.push(format!("build folders from {}", plural(l.projects, "project")))
+    }
+    if l.workspaces > 0 {
+        parts.push(plural(l.workspaces, "finished workspace"))
+    }
     let mut body = if parts.is_empty() { "Caches and other things that come back".to_string() } else { parts.join(" and ") };
     body[..1].make_ascii_uppercase();
-    Some(afterward_notify::Message { kind: afterward_notify::Kind::Disk, key: "scan:safe".into(), quiet_for_ms: 24 * 3_600_000, title: format!("{} safe to clear", fmt_bytes(l.safe_bytes)), body: format!("{body}."), route: "cleanup/clean".into() })
+    Some(afterward_notify::Message {
+        kind: afterward_notify::Kind::Disk,
+        key: "scan:safe".into(),
+        quiet_for_ms: 24 * 3_600_000,
+        title: format!("{} safe to clear", fmt_bytes(l.safe_bytes)),
+        body: format!("{body}."),
+        route: "cleanup/clean".into(),
+    })
 }
 
 fn scan_now() {
-    if SCANNING.swap(true, Ordering::SeqCst) { return; }
+    if SCANNING.swap(true, Ordering::SeqCst) {
+        return;
+    }
     STARTED.store(now(), Ordering::SeqCst);
     std::thread::spawn(|| {
         let ran = std::panic::catch_unwind(|| disk::current_scan(true));
         SCANNING.store(false, Ordering::SeqCst);
-        if ran.is_ok() { if let Some(m) = last().and_then(|l| news(&l, prefs::load().notify_min_gb)) { crate::activity::say(m) } }
+        if ran.is_ok() {
+            if let Some(m) = last().and_then(|l| news(&l, prefs::load().notify_min_gb)) {
+                crate::activity::say(m)
+            }
+        }
     });
 }
 
 /// Called by the watcher. Waits for setup to be finished, so the first scan never surprises anyone.
 pub(crate) fn tick() {
     let p = prefs::load();
-    if !p.onboarded { return; }
+    if !p.onboarded {
+        return;
+    }
     let at = last().map_or(0, |l| l.at).max(STARTED.load(Ordering::SeqCst));
     // Asking about the battery starts a process, so only ask when everything else says yes.
-    if due(p.scan_every_hours, at, now(), false, true) && due(p.scan_every_hours, at, now(), on_battery(), p.scan_on_battery) { scan_now() }
+    if due(p.scan_every_hours, at, now(), false, true) && due(p.scan_every_hours, at, now(), on_battery(), p.scan_on_battery) {
+        scan_now()
+    }
 }
 
 pub(crate) fn spend() -> Spend {
     static CACHE: Mutex<Option<(i64, Spend)>> = Mutex::new(None);
     let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((at, v)) = c.as_ref() { if now() - at < SPEND_EVERY { return v.clone(); } }
+    if let Some((at, v)) = c.as_ref() {
+        if now() - at < SPEND_EVERY {
+            return v.clone();
+        }
+    }
     let v = crate::insights::spend_week();
     *c = Some((now(), v.clone()));
     v
@@ -105,7 +149,9 @@ fn title(content: &str, safe: Option<u64>, spend: impl FnOnce() -> f64) -> Strin
     }
 }
 
-pub fn menu_title(p: &Prefs) -> String { title(&p.menu_bar_content, last().map(|l| l.safe_bytes), || spend().today) }
+pub fn menu_title(p: &Prefs) -> String {
+    title(&p.menu_bar_content, last().map(|l| l.safe_bytes), || spend().today)
+}
 
 fn status() -> Value {
     let p = prefs::load();
@@ -121,7 +167,10 @@ fn status() -> Value {
 pub fn call(method: &str) -> Result<Value, String> {
     match method {
         "status" => Ok(status()),
-        "scan" => { scan_now(); Ok(json!({ "ok": true })) }
+        "scan" => {
+            scan_now();
+            Ok(json!({ "ok": true }))
+        }
         _ => Err(format!("background.{method} is not implemented")),
     }
 }
@@ -144,7 +193,10 @@ mod tests {
     fn only_a_worthwhile_amount_is_announced_and_it_says_what_it_is() {
         let l = Last { at: 1, safe_bytes: 103_000_000_000, projects: 13, workspaces: 1 };
         let m = news(&l, 20.0).unwrap();
-        assert_eq!((m.title.as_str(), m.body.as_str()), ("103 GB safe to clear", "Build folders from 13 projects and 1 finished workspace."));
+        assert_eq!(
+            (m.title.as_str(), m.body.as_str()),
+            ("103 GB safe to clear", "Build folders from 13 projects and 1 finished workspace.")
+        );
         assert!(news(&l, 200.0).is_none());
         assert_eq!(news(&Last { projects: 0, workspaces: 0, ..l }, 1.0).unwrap().body, "Caches and other things that come back.");
     }

@@ -41,7 +41,14 @@ fn plan(module: &str, method: &str, args: &Value) -> Option<Plan> {
     let change = |title: &str, route: &str| confirmed.then(|| (title.to_string(), route.to_string(), false, true));
     let (title, route, shared, keep) = match (module, method) {
         ("disk", "sources") => read("Measuring agent data", "cleanup/clean"),
-        ("disk", "clean") => change(if args.get("permanent").and_then(Value::as_array).is_some_and(|a| !a.is_empty()) { "Cleaning up" } else { "Moving to the Trash" }, "cleanup/clean"),
+        ("disk", "clean") => change(
+            if args.get("permanent").and_then(Value::as_array).is_some_and(|a| !a.is_empty()) {
+                "Cleaning up"
+            } else {
+                "Moving to the Trash"
+            },
+            "cleanup/clean",
+        ),
         ("disk", "archive") => change("Archiving transcripts", "cleanup/clean"),
         ("disk", "maintenance_run") => change("Running maintenance", "cleanup/optimize"),
         ("disk", "rule_run") => change("Running a cleanup rule", "cleanup/automate"),
@@ -72,14 +79,24 @@ fn summary(v: &Value) -> String {
         let n = v.get("removed").and_then(Value::as_u64).or_else(|| count("moved").map(|n| n as u64)).unwrap_or(0);
         let failed = count("failures").or_else(|| count("failed")).unwrap_or(0);
         let mut line = format!("{} cleared from {n} item{}", fmt_bytes(freed), if n == 1 { "" } else { "s" });
-        if failed > 0 { line.push_str(&format!(", {failed} did not move")) }
+        if failed > 0 {
+            line.push_str(&format!(", {failed} did not move"))
+        }
         return line;
     }
-    if let Some(n) = count("results") { return format!("{n} skill{} scanned", if n == 1 { "" } else { "s" }) }
-    if let Some(m) = v.get("message").and_then(Value::as_str) { return m.to_string() }
-    if let Some(n) = count("apps") { return format!("{n} apps") }
+    if let Some(n) = count("results") {
+        return format!("{n} skill{} scanned", if n == 1 { "" } else { "s" });
+    }
+    if let Some(m) = v.get("message").and_then(Value::as_str) {
+        return m.to_string();
+    }
+    if let Some(n) = count("apps") {
+        return format!("{n} apps");
+    }
     for (key, words) in [("reclaim", "in duplicates"), ("reclaimable_bytes", "reclaimable"), ("total_bytes", "found"), ("bytes", "")] {
-        if let Some(b) = v.get(key).and_then(Value::as_u64).filter(|b| *b > 0) { return format!("{} {words}", fmt_bytes(b)).trim_end().to_string() }
+        if let Some(b) = v.get(key).and_then(Value::as_u64).filter(|b| *b > 0) {
+            return format!("{} {words}", fmt_bytes(b)).trim_end().to_string();
+        }
     }
     "Done".into()
 }
@@ -91,17 +108,25 @@ pub fn track(module: &str, method: &str, args: &Value, work: impl FnOnce() -> Re
     let run = move || {
         // A call can answer `ok: false` instead of an error. The screen still gets that answer; the task has failed.
         let mut refused = None;
-        let out = TASKS.run(p.spec, || match work() {
-            Ok(v) if v.get("ok") == Some(&Value::Bool(false)) => {
-                let why = summary(&v);
-                refused = Some(v);
-                Err(why)
-            }
-            other => other,
-        }, summary);
+        let out = TASKS.run(
+            p.spec,
+            || match work() {
+                Ok(v) if v.get("ok") == Some(&Value::Bool(false)) => {
+                    let why = summary(&v);
+                    refused = Some(v);
+                    Err(why)
+                }
+                other => other,
+            },
+            summary,
+        );
         refused.map_or(out, Ok)
     };
-    if p.shared { FLIGHTS.join(&flight, run) } else { run() }
+    if p.shared {
+        FLIGHTS.join(&flight, run)
+    } else {
+        run()
+    }
 }
 
 /// For slow work that is reached from inside the core as well as from a screen, such as the Smart scan.
@@ -112,39 +137,65 @@ pub fn task<T>(key: &str, title: &str, route: &str, work: impl FnOnce() -> T, su
 
 // MARK: what is worth telling
 
-fn now_ms() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0) }
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
 
 fn policy() -> Policy {
     let p = crate::settings::prefs::load();
     Policy { alerts: p.notify, agents: p.notify_agents, rules: p.rules_notify, paused_until_ms: (p.alerts_paused_until * 1000.0) as u64 }
 }
 
-pub(crate) fn say(m: Message) { NOTES.push(m, &policy(), now_ms()); }
+pub(crate) fn say(m: Message) {
+    NOTES.push(m, &policy(), now_ms());
+}
 
 fn finished(t: &Task, ran_ms: u64) -> Option<Message> {
     // A scan nobody asked for has its own, more useful message.
-    if t.key == "disk.scan" && crate::background::is_quiet() { return None; }
+    if t.key == "disk.scan" && crate::background::is_quiet() {
+        return None;
+    }
     let end = match t.status {
         Status::Failed => "failed",
         Status::Done if ran_ms >= NOTIFY_AFTER_MS => "finished",
         _ => return None,
     };
     let kind = if t.key == "disk.rule_run" { Kind::Rule } else { Kind::Task };
-    Some(Message { kind, key: format!("task:{}", t.key), quiet_for_ms: 60_000, title: format!("{} {end}", t.title), body: t.note.clone(), route: t.route.clone() })
+    Some(Message {
+        kind,
+        key: format!("task:{}", t.key),
+        quiet_for_ms: 60_000,
+        title: format!("{} {end}", t.title),
+        body: t.note.clone(),
+        route: t.route.clone(),
+    })
 }
 
 // MARK: agents running
 
 #[derive(Debug, Clone, Serialize)]
-pub struct Waiting { pid: u32, kind: String, project: String, title: String, route: String }
+pub struct Waiting {
+    pid: u32,
+    kind: String,
+    project: String,
+    title: String,
+    route: String,
+}
 
 #[derive(Debug, Clone, Default, Serialize)]
-pub struct Agents { running: usize, working: usize, needs_input: usize, waiting: Vec<Waiting> }
+pub struct Agents {
+    running: usize,
+    working: usize,
+    needs_input: usize,
+    waiting: Vec<Waiting>,
+}
 
 fn session_route(file: Option<&str>) -> String {
     match file {
         // The only characters that would change the meaning of the query.
-        Some(f) => format!("sessions/history?session={}", f.replace('%', "%25").replace('&', "%26").replace('#', "%23").replace('+', "%2B")),
+        Some(f) => {
+            format!("sessions/history?session={}", f.replace('%', "%25").replace('&', "%26").replace('#', "%23").replace('+', "%2B"))
+        }
         None => "sessions/live".into(),
     }
 }
@@ -156,14 +207,23 @@ fn watch(agents: &[live::Agent], before: &mut HashMap<u32, live::State>) -> (Age
     let mut now = HashMap::new();
     for a in agents.iter().filter(|a| !a.is_mcp) {
         out.running += 1;
-        if a.state == live::State::Working { out.working += 1 }
+        if a.state == live::State::Working {
+            out.working += 1
+        }
         if a.state == live::State::NeedsInput {
             out.needs_input += 1;
             let title = a.title.as_deref().map(|t| crate::traces::clean::drop_preamble(t).to_string()).unwrap_or_else(|| a.project.clone());
             let route = session_route(a.session_file.as_deref());
             // Only the change is news. One that was already waiting when Afterward opened is in the sidebar.
             if before.get(&a.pid).is_some_and(|s| *s != live::State::NeedsInput) {
-                messages.push(Message { kind: Kind::Agent, key: format!("agent:{}", a.pid), quiet_for_ms: 60_000, title: format!("{} needs you in {}", a.kind, a.project), body: title.clone(), route: route.clone() });
+                messages.push(Message {
+                    kind: Kind::Agent,
+                    key: format!("agent:{}", a.pid),
+                    quiet_for_ms: 60_000,
+                    title: format!("{} needs you in {}", a.kind, a.project),
+                    body: title.clone(),
+                    route: route.clone(),
+                });
             }
             out.waiting.push(Waiting { pid: a.pid, kind: a.kind.clone(), project: a.project.clone(), title, route });
         }
@@ -175,7 +235,9 @@ fn watch(agents: &[live::Agent], before: &mut HashMap<u32, live::State>) -> (Age
 
 fn check_spend() {
     let p = crate::settings::prefs::load();
-    if !p.onboarded { return }
+    if !p.onboarded {
+        return;
+    }
     crate::limits::limit_warnings(&crate::limits::plans()).into_iter().for_each(say);
     if p.budget_daily > 0.0 || p.budget_weekly > 0.0 || !p.agent_budgets.is_empty() {
         let today = crate::insights::usage::today().to_string();
@@ -187,7 +249,14 @@ fn check_disk() {
     let d = crate::disk::storage::disk_info();
     let floor = (crate::disk::settings::get().floor_gb * 1e9) as u64;
     if d.total > 0 && d.free < floor {
-        say(Message { kind: Kind::Disk, key: "disk:low".into(), quiet_for_ms: 6 * 3_600_000, title: "Low disk space".into(), body: format!("Only {} free.", fmt_bytes(d.free)), route: "cleanup/clean".into() });
+        say(Message {
+            kind: Kind::Disk,
+            key: "disk:low".into(),
+            quiet_for_ms: 6 * 3_600_000,
+            title: "Low disk space".into(),
+            body: format!("Only {} free.", fmt_bytes(d.free)),
+            route: "cleanup/clean".into(),
+        });
     }
 }
 
@@ -198,7 +267,11 @@ pub fn start(out: Arc<dyn Deliver>) {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         NOTES.set_delivery(out);
-        TASKS.on_finish(|t, ran| { if let Some(m) = finished(t, ran) { say(m) } });
+        TASKS.on_finish(|t, ran| {
+            if let Some(m) = finished(t, ran) {
+                say(m)
+            }
+        });
         std::thread::spawn(|| {
             let mut before = HashMap::new();
             for round in 0u32.. {
@@ -207,8 +280,12 @@ pub fn start(out: Arc<dyn Deliver>) {
                     let (agents, messages) = watch(&live::agents(&live::process_table()), &mut before);
                     *AGENTS.lock().unwrap_or_else(|e| e.into_inner()) = Some(agents);
                     messages.into_iter().for_each(say);
-                    if round % DISK_EVERY == 0 { check_disk() }
-                    if round % SPEND_EVERY == 0 { check_spend() }
+                    if round % DISK_EVERY == 0 {
+                        check_disk()
+                    }
+                    if round % SPEND_EVERY == 0 {
+                        check_spend()
+                    }
                     crate::background::tick();
                 }));
                 std::thread::sleep(WATCH_EVERY);
@@ -219,10 +296,14 @@ pub fn start(out: Arc<dyn Deliver>) {
 
 // MARK: what the screens call
 
-pub(crate) fn running(key: &str) -> bool { TASKS.snapshot().iter().any(|t| t.key == key && t.status == Status::Running) }
+pub(crate) fn running(key: &str) -> bool {
+    TASKS.snapshot().iter().any(|t| t.key == key && t.status == Status::Running)
+}
 
 /// What the watcher last saw. `None` in the first seconds after the app starts.
-pub(crate) fn agents() -> Option<Agents> { AGENTS.lock().unwrap_or_else(|e| e.into_inner()).clone() }
+pub(crate) fn agents() -> Option<Agents> {
+    AGENTS.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
 
 pub fn call(method: &str, args: &Value) -> Result<Value, String> {
     let id = || args.get("id").and_then(Value::as_u64).ok_or("id is required");
@@ -236,13 +317,28 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             let skills = TASKS.snapshot().iter().any(|t| t.id == id && t.key == "agents.skill_scan");
             let asked = TASKS.cancel(id);
             // The scanner runs as a separate program, so it has its own stop signal.
-            if asked && skills { crate::agents::scanner::request_stop() }
+            if asked && skills {
+                crate::agents::scanner::request_stop()
+            }
             Ok(json!({ "ok": asked }))
         }
-        "dismiss" => { TASKS.dismiss(id()?); Ok(json!({ "ok": true })) }
-        "dismiss_note" => { NOTES.dismiss(id()?); Ok(json!({ "ok": true })) }
-        "clear" => { TASKS.clear_finished(); NOTES.clear(); Ok(json!({ "ok": true })) }
-        "read" => { NOTES.mark_all_read(); Ok(json!({ "ok": true })) }
+        "dismiss" => {
+            TASKS.dismiss(id()?);
+            Ok(json!({ "ok": true }))
+        }
+        "dismiss_note" => {
+            NOTES.dismiss(id()?);
+            Ok(json!({ "ok": true }))
+        }
+        "clear" => {
+            TASKS.clear_finished();
+            NOTES.clear();
+            Ok(json!({ "ok": true }))
+        }
+        "read" => {
+            NOTES.mark_all_read();
+            Ok(json!({ "ok": true }))
+        }
         _ => Err(format!("activity.{method} is not implemented")),
     }
 }
@@ -253,8 +349,26 @@ mod tests {
 
     fn agent(pid: u32, state: live::State) -> live::Agent {
         live::Agent {
-            pid, ppid: 1, kind: "Claude Code".into(), is_mcp: false, elapsed: 60.0, cpu: 1.0, rss: 1, cwd: None, project: "api-server".into(), command: "claude".into(),
-            busy_children: false, state, title: Some("Add retry".into()), cost: None, session_file: Some("/tmp/a&b.jsonl".into()), last_event: None, orphaned: false, git: None, memory: vec![], name: String::new(),
+            pid,
+            ppid: 1,
+            kind: "Claude Code".into(),
+            is_mcp: false,
+            elapsed: 60.0,
+            cpu: 1.0,
+            rss: 1,
+            cwd: None,
+            project: "api-server".into(),
+            command: "claude".into(),
+            busy_children: false,
+            state,
+            title: Some("Add retry".into()),
+            cost: None,
+            session_file: Some("/tmp/a&b.jsonl".into()),
+            last_event: None,
+            orphaned: false,
+            git: None,
+            memory: vec![],
+            name: String::new(),
         }
     }
 
@@ -269,7 +383,8 @@ mod tests {
 
     #[test]
     fn a_refusal_reaches_the_screen_and_marks_the_task_failed() {
-        let out = track("agents", "install_scanner", &json!({ "confirm": true }), || Ok(json!({ "ok": false, "message": "uv is missing" })));
+        let out =
+            track("agents", "install_scanner", &json!({ "confirm": true }), || Ok(json!({ "ok": false, "message": "uv is missing" })));
         assert_eq!(out.unwrap()["message"], "uv is missing");
         let t = TASKS.snapshot().into_iter().find(|t| t.key == "agents.install_scanner").unwrap();
         assert_eq!((t.status, t.note.as_str()), (Status::Failed, "uv is missing"));

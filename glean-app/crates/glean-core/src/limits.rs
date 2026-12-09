@@ -44,7 +44,9 @@ fn pace(used: f64, resets_at: i64, length: i64, now: i64) -> Option<i64> {
     let left = resets_at - now;
     let gone = length - left;
     // Too early in the window, a single large request would predict anything.
-    if used <= 0.0 || used >= 100.0 || gone < length / 10 || left <= 0 { return None }
+    if used <= 0.0 || used >= 100.0 || gone < length / 10 || left <= 0 {
+        return None;
+    }
     let until = ((100.0 - used) * gone as f64 / used) as i64;
     (until < left).then_some(until)
 }
@@ -52,14 +54,23 @@ fn pace(used: f64, resets_at: i64, length: i64, now: i64) -> Option<i64> {
 /// A window that has already reset says nothing about the current one.
 fn window(id: &'static str, used: f64, resets_at: i64, now: i64) -> Option<Window> {
     let (label, length) = if id == "five_hour" { ("5 hours", FIVE_HOURS) } else { ("Week", WEEK) };
-    (resets_at > now).then(|| Window { id, label, used_pct: used.clamp(0.0, 100.0), resets_at, runs_out_in: pace(used, resets_at, length, now) })
+    (resets_at > now).then(|| Window {
+        id,
+        label,
+        used_pct: used.clamp(0.0, 100.0),
+        resets_at,
+        runs_out_in: pace(used, resets_at, length, now),
+    })
 }
 
 fn claude_windows(payload: &Value, now: i64) -> Vec<Window> {
-    [("five_hour", "five_hour"), ("weekly", "seven_day")].into_iter().filter_map(|(id, key)| {
-        let w = payload.get("rate_limits")?.get(key)?;
-        window(id, w.get("used_percentage")?.as_f64()?, w.get("resets_at")?.as_f64()? as i64, now)
-    }).collect()
+    [("five_hour", "five_hour"), ("weekly", "seven_day")]
+        .into_iter()
+        .filter_map(|(id, key)| {
+            let w = payload.get("rate_limits")?.get(key)?;
+            window(id, w.get("used_percentage")?.as_f64()?, w.get("resets_at")?.as_f64()? as i64, now)
+        })
+        .collect()
 }
 
 fn claude_plan(dir: &Path, now: i64) -> Option<Plan> {
@@ -77,12 +88,20 @@ fn codex_plan(now: i64) -> Option<Plan> {
         let data = usage::load(&usage::LoadOpts { days: 8, only: Some(vec![usage::Agent::Codex]), ..Default::default() });
         *c = Some((now, data.codex));
     }
-    let l = c.as_ref()?.1.clone()?;
-    let windows: Vec<Window> = [window("five_hour", l.primary_pct, l.primary_resets.timestamp(), now), window("weekly", l.weekly_pct, l.weekly_resets.timestamp(), now)].into_iter().flatten().collect();
+    let l = c.as_ref()?.1?;
+    let windows: Vec<Window> = [
+        window("five_hour", l.primary_pct, l.primary_resets.timestamp(), now),
+        window("weekly", l.weekly_pct, l.weekly_resets.timestamp(), now),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     (!windows.is_empty()).then_some(Plan { agent: "Codex", windows, as_of: None })
 }
 
-fn now() -> i64 { chrono::Utc::now().timestamp() }
+fn now() -> i64 {
+    chrono::Utc::now().timestamp()
+}
 
 pub fn plans() -> Vec<Plan> {
     let now = now();
@@ -99,12 +118,18 @@ pub struct Paths {
 }
 
 impl Paths {
-    fn real() -> Paths { Paths { settings: dirs::home_dir().unwrap_or_default().join(".claude/settings.json"), dir: util::data_dir() } }
+    fn real() -> Paths {
+        Paths { settings: dirs::home_dir().unwrap_or_default().join(".claude/settings.json"), dir: util::data_dir() }
+    }
 }
 
-fn quoted(p: &Path) -> String { format!("'{}'", p.to_string_lossy().replace('\'', r"'\''")) }
+fn quoted(p: &Path) -> String {
+    format!("'{}'", p.to_string_lossy().replace('\'', r"'\''"))
+}
 
-fn command(p: &Paths) -> String { quoted(&p.dir.join(SCRIPT)) }
+fn command(p: &Paths) -> String {
+    quoted(&p.dir.join(SCRIPT))
+}
 
 fn read_settings(p: &Paths) -> Result<Map<String, Value>, String> {
     match std::fs::read(&p.settings) {
@@ -120,17 +145,25 @@ fn read_settings(p: &Paths) -> Result<Map<String, Value>, String> {
 /// Written beside the file and renamed over it, through a link if the settings live elsewhere (dotfiles).
 fn write_settings(p: &Paths, o: &Map<String, Value>) -> Result<(), String> {
     let target = std::fs::canonicalize(&p.settings).unwrap_or_else(|_| p.settings.clone());
-    if let Some(parent) = target.parent() { std::fs::create_dir_all(parent).map_err(|e| e.to_string())? }
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?
+    }
     let tmp = target.with_extension("json.afterward");
     let text = serde_json::to_string_pretty(o).map_err(|e| e.to_string())? + "\n";
     std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    if let Ok(m) = std::fs::metadata(&target) { let _ = std::fs::set_permissions(&tmp, m.permissions()); }
+    if let Ok(m) = std::fs::metadata(&target) {
+        let _ = std::fs::set_permissions(&tmp, m.permissions());
+    }
     std::fs::rename(&tmp, &target).map_err(|e| e.to_string())
 }
 
-fn current_command(o: &Map<String, Value>) -> Option<&str> { o.get("statusLine")?.get("command")?.as_str() }
+fn current_command(o: &Map<String, Value>) -> Option<&str> {
+    o.get("statusLine")?.get("command")?.as_str()
+}
 
-pub fn connected(p: &Paths) -> bool { read_settings(p).is_ok_and(|o| current_command(&o) == Some(command(p).as_str())) }
+pub fn connected(p: &Paths) -> bool {
+    read_settings(p).is_ok_and(|o| current_command(&o) == Some(command(p).as_str()))
+}
 
 fn script(p: &Paths, has_own: bool) -> String {
     let own = if has_own { format!("printf '%s\\n' \"$input\" | /bin/sh \"$dir/{OWN_LINE}\"\n") } else { String::new() };
@@ -144,20 +177,33 @@ fn script(p: &Paths, has_own: bool) -> String {
 pub fn connect(p: &Paths, confirm: bool) -> Result<Value, String> {
     let mut o = read_settings(p)?;
     let mine = command(p);
-    if current_command(&o) == Some(mine.as_str()) { return Ok(json!({ "connected": true })) }
+    if current_command(&o) == Some(mine.as_str()) {
+        return Ok(json!({ "connected": true }));
+    }
     let previous = o.get("statusLine").cloned();
     let own = current_command(&o).map(String::from);
-    if previous.is_some() && own.is_none() { return Err("Your status line is not a command, so Afterward will not replace it.".into()) }
-    if !confirm { return Ok(json!({ "dry_run": true, "settings": p.settings, "command": mine, "keeps": own })) }
+    if previous.is_some() && own.is_none() {
+        return Err("Your status line is not a command, so Afterward will not replace it.".into());
+    }
+    if !confirm {
+        return Ok(json!({ "dry_run": true, "settings": p.settings, "command": mine, "keeps": own }));
+    }
 
     std::fs::create_dir_all(&p.dir).map_err(|e| e.to_string())?;
-    if p.settings.exists() { std::fs::copy(&p.settings, p.dir.join(BACKUP)).map_err(|e| e.to_string())?; }
+    if p.settings.exists() {
+        std::fs::copy(&p.settings, p.dir.join(BACKUP)).map_err(|e| e.to_string())?;
+    }
     std::fs::write(p.dir.join(PREVIOUS), json!({ "statusLine": previous }).to_string()).map_err(|e| e.to_string())?;
-    if let Some(own) = &own { std::fs::write(p.dir.join(OWN_LINE), format!("{own}\n")).map_err(|e| e.to_string())?; }
+    if let Some(own) = &own {
+        std::fs::write(p.dir.join(OWN_LINE), format!("{own}\n")).map_err(|e| e.to_string())?;
+    }
     let path = p.dir.join(SCRIPT);
     std::fs::write(&path, script(p, own.is_some())).map_err(|e| e.to_string())?;
     #[cfg(unix)]
-    { use std::os::unix::fs::PermissionsExt; std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?; }
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+    }
 
     // Padding, refresh interval and the like stay as they were.
     let mut line = previous.and_then(|v| v.as_object().cloned()).unwrap_or_default();
@@ -171,14 +217,29 @@ pub fn connect(p: &Paths, confirm: bool) -> Result<Value, String> {
 pub fn disconnect(p: &Paths, confirm: bool) -> Result<Value, String> {
     let mut o = read_settings(p)?;
     // Someone changed the status line since: it is theirs now.
-    if current_command(&o) != Some(command(p).as_str()) { return Ok(json!({ "connected": false })) }
-    let previous = std::fs::read(p.dir.join(PREVIOUS)).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+    if current_command(&o) != Some(command(p).as_str()) {
+        return Ok(json!({ "connected": false }));
+    }
+    let previous = std::fs::read(p.dir.join(PREVIOUS))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
         .and_then(|v| v.get("statusLine").filter(|s| !s.is_null()).cloned());
-    if !confirm { return Ok(json!({ "dry_run": true, "settings": p.settings, "restores": previous })) }
-    match previous { Some(v) => { o.insert("statusLine".into(), v); } None => { o.remove("statusLine"); } }
+    if !confirm {
+        return Ok(json!({ "dry_run": true, "settings": p.settings, "restores": previous }));
+    }
+    match previous {
+        Some(v) => {
+            o.insert("statusLine".into(), v);
+        }
+        None => {
+            o.remove("statusLine");
+        }
+    }
     write_settings(p, &o)?;
     // Afterward's own files; a stale limit would otherwise linger on screen.
-    for f in [SCRIPT, OWN_LINE, PREVIOUS, SEEN] { let _ = std::fs::remove_file(p.dir.join(f)); }
+    for f in [SCRIPT, OWN_LINE, PREVIOUS, SEEN] {
+        let _ = std::fs::remove_file(p.dir.join(f));
+    }
     Ok(json!({ "connected": false }))
 }
 
@@ -197,31 +258,57 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
 
 const QUIET: u64 = 8 * 86_400_000;
 
-fn money(n: f64) -> String { format!("${n:.2}") }
+fn money(n: f64) -> String {
+    format!("${n:.2}")
+}
 
 /// One warning per window per level: the key carries the reset time, so the next window warns again.
 pub fn limit_warnings(plans: &[Plan]) -> Vec<Message> {
-    plans.iter().flat_map(|p| p.windows.iter().filter_map(move |w| {
-        let level = [95.0, 80.0].into_iter().find(|l| w.used_pct >= *l)?;
-        let name = if w.id == "five_hour" { "5-hour" } else { "weekly" };
-        let resets = chrono::DateTime::from_timestamp(w.resets_at, 0)?.with_timezone(&chrono::Local);
-        Some(Message { kind: Kind::Spend, key: format!("limit:{}:{}:{level}:{}", p.agent, w.id, w.resets_at), quiet_for_ms: QUIET,
-            title: format!("{} {name} limit at {:.0}%", p.agent, w.used_pct), body: format!("Resets {}.", resets.format("%a %H:%M")), route: "agents/budgets".into() })
-    })).collect()
+    plans
+        .iter()
+        .flat_map(|p| {
+            p.windows.iter().filter_map(move |w| {
+                let level = [95.0, 80.0].into_iter().find(|l| w.used_pct >= *l)?;
+                let name = if w.id == "five_hour" { "5-hour" } else { "weekly" };
+                let resets = chrono::DateTime::from_timestamp(w.resets_at, 0)?.with_timezone(&chrono::Local);
+                Some(Message {
+                    kind: Kind::Spend,
+                    key: format!("limit:{}:{}:{level}:{}", p.agent, w.id, w.resets_at),
+                    quiet_for_ms: QUIET,
+                    title: format!("{} {name} limit at {:.0}%", p.agent, w.used_pct),
+                    body: format!("Resets {}.", resets.format("%a %H:%M")),
+                    route: "agents/budgets".into(),
+                })
+            })
+        })
+        .collect()
 }
 
 pub fn budget_warnings(spend: &Spend, prefs: &Prefs, today: &str) -> Vec<Message> {
-    let mut budgets = vec![("daily".to_string(), "today's".to_string(), spend.today, prefs.budget_daily), ("weekly".to_string(), "this week's".to_string(), spend.week, prefs.budget_weekly)];
+    let mut budgets = vec![
+        ("daily".to_string(), "today's".to_string(), spend.today, prefs.budget_daily),
+        ("weekly".to_string(), "this week's".to_string(), spend.week, prefs.budget_weekly),
+    ];
     budgets.extend(prefs.agent_budgets.iter().map(|(id, limit)| {
         let name = crate::agents::catalog::spec(id).map_or_else(|| id.clone(), |s| s.name.to_string());
         (format!("agent:{id}"), format!("{name}'s daily"), spend.by_agent.get(id).copied().unwrap_or(0.0), *limit)
     }));
-    budgets.into_iter().filter(|b| b.3 > 0.0).filter_map(|(scope, whose, spent, limit)| {
-        let level = [1.0, 0.8].into_iter().find(|l| spent >= limit * l)?;
-        let title = if level >= 1.0 { format!("Over {whose} budget") } else { format!("Close to {whose} budget") };
-        Some(Message { kind: Kind::Spend, key: format!("budget:{scope}:{level}:{today}"), quiet_for_ms: 86_400_000, title,
-            body: format!("{} of {}, at list prices.", money(spent), money(limit)), route: "agents/budgets".into() })
-    }).collect()
+    budgets
+        .into_iter()
+        .filter(|b| b.3 > 0.0)
+        .filter_map(|(scope, whose, spent, limit)| {
+            let level = [1.0, 0.8].into_iter().find(|l| spent >= limit * l)?;
+            let title = if level >= 1.0 { format!("Over {whose} budget") } else { format!("Close to {whose} budget") };
+            Some(Message {
+                kind: Kind::Spend,
+                key: format!("budget:{scope}:{level}:{today}"),
+                quiet_for_ms: 86_400_000,
+                title,
+                body: format!("{} of {}, at list prices.", money(spent), money(limit)),
+                route: "agents/budgets".into(),
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -229,13 +316,25 @@ mod tests {
     use super::*;
     use std::process::{Command, Stdio};
 
-    fn paths(dir: &Path) -> Paths { Paths { settings: dir.join("claude/settings.json"), dir: dir.join("it's data") } }
-    fn put(p: &Paths, text: &str) { std::fs::create_dir_all(p.settings.parent().unwrap()).unwrap(); std::fs::write(&p.settings, text).unwrap(); }
-    fn get(p: &Paths) -> String { std::fs::read_to_string(&p.settings).unwrap() }
+    fn paths(dir: &Path) -> Paths {
+        Paths { settings: dir.join("claude/settings.json"), dir: dir.join("it's data") }
+    }
+    fn put(p: &Paths, text: &str) {
+        std::fs::create_dir_all(p.settings.parent().unwrap()).unwrap();
+        std::fs::write(&p.settings, text).unwrap();
+    }
+    fn get(p: &Paths) -> String {
+        std::fs::read_to_string(&p.settings).unwrap()
+    }
     fn run(p: &Paths, input: &str) -> String {
         use std::io::Write;
         let line = read_settings(p).unwrap();
-        let mut c = Command::new("/bin/sh").args(["-c", current_command(&line).unwrap()]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let mut c = Command::new("/bin/sh")
+            .args(["-c", current_command(&line).unwrap()])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
         c.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
         String::from_utf8(c.wait_with_output().unwrap().stdout).unwrap()
     }
@@ -309,7 +408,11 @@ mod tests {
 
     #[test]
     fn each_level_warns_once_per_window() {
-        let plan = |used| Plan { agent: "Claude", as_of: None, windows: vec![Window { id: "five_hour", label: "5 hours", used_pct: used, resets_at: 2_000_000_000, runs_out_in: None }] };
+        let plan = |used| Plan {
+            agent: "Claude",
+            as_of: None,
+            windows: vec![Window { id: "five_hour", label: "5 hours", used_pct: used, resets_at: 2_000_000_000, runs_out_in: None }],
+        };
         assert!(limit_warnings(&[plan(79.0)]).is_empty());
         assert_eq!(limit_warnings(&[plan(85.0)])[0].key, "limit:Claude:five_hour:80:2000000000");
         assert_eq!(limit_warnings(&[plan(97.0)])[0].key, "limit:Claude:five_hour:95:2000000000");
