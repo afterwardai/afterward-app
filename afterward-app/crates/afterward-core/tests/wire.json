@@ -140,22 +140,6 @@
       }
     ],
     "onboarded": "bool",
-    "running": [
-      {
-        "busy_children": "bool",
-        "command": "text",
-        "cpu": "number",
-        "cwd": "text",
-        "elapsed_secs": "number",
-        "kind": "text",
-        "label": "text",
-        "orphaned": "bool",
-        "pid": "number",
-        "ppid": "number",
-        "rss": "number",
-        "state": "text"
-      }
-    ],
     "tools": [
       {
         "app": "optional",

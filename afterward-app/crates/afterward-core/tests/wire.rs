@@ -265,9 +265,11 @@ fn screens_and_saved_files_are_unchanged() {
     for method in ["cost", "speed", "reliability", "context", "advisor", "findings", "agents", "cost_csv"] {
         r.shaped("insights", method, Value::Null);
     }
-    for method in ["skills", "mcp", "hooks", "budgets", "safety", "tools"] {
+    for method in ["skills", "mcp", "hooks", "budgets", "safety"] {
         r.shaped("agents", method, Value::Null);
     }
+    // Which agents are running right now depends on the machine, so only the installed list is recorded.
+    r.shaped_without("agents", "tools", Value::Null, &["running"]);
     r.shaped("library", "files_large", Value::Null);
     r.shaped("library", "dups_scan", Value::Null);
     r.shaped("library", "tiers", Value::Null);
