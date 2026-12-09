@@ -16,7 +16,7 @@ export const Tag = ({ children, tone }: { children: ReactNode; tone?: "amber" | 
 
 /** The one button. `busy` keeps full colour, moves the icon and stops a second click. */
 export const Btn = ({ children, onClick, primary, danger, disabled, title, icon, busy }: { children: ReactNode; onClick?: () => void; primary?: boolean; danger?: boolean; disabled?: boolean; title?: string; icon?: IconName; busy?: boolean }) =>
-  <button className={`btn ${primary ? "primary" : ""} ${danger ? "danger" : ""} ${busy ? `busy busy-${icon}` : ""}`} onClick={onClick} disabled={disabled || busy} aria-busy={busy || undefined} title={title}>
+  <button className={`btn ${primary ? "primary" : ""} ${danger ? "danger" : ""} ${busy ? `busy busy-${icon}` : ""}`} onClick={onClick} disabled={disabled || busy} aria-busy={busy || undefined} title={title} aria-label={children ? undefined : title}>
     {icon && <Ico name={icon} size={15} />}{children}</button>;
 
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;

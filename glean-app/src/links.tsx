@@ -5,7 +5,7 @@ import { ToolLogo } from "./brand";
 import { area } from "./nav";
 
 type Params = Record<string, string>;
-const CHANGED = "glean:route";
+const CHANGED = "afterward:route";
 
 export function href(a: string, page?: string, params?: Params): string {
   const def = area(a === "traces" ? "sessions" : a) ?? area("today");
@@ -48,7 +48,7 @@ export function Go({ to, children, className, title }: { to: string; children: R
   return <a className={"elink" + (className ? " " + className : "")} href={to} title={title} onClick={(e) => e.stopPropagation()} onKeyDown={keepKey}>{children}</a>;
 }
 
-// Catalog ids and names (glean-core agents/catalog.rs). Session logs use the short names.
+// Catalog ids and names (afterward-core agents/catalog.rs). Session logs use the short names.
 const CATALOG: [string, string][] = [
   ["claude", "Claude Code"], ["conductor", "Conductor"], ["codex", "Codex"], ["superset", "Superset"], ["pi", "Pi"], ["zcode", "ZCode"],
   ["cursor", "Cursor"], ["goose", "Goose"], ["gemini", "Gemini CLI"], ["aider", "Aider"], ["grok", "Grok"], ["opencode", "OpenCode"],

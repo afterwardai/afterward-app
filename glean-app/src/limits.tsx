@@ -1,5 +1,7 @@
-// How close each agent's plan is to its limit. Mirrors glean-core::limits. Used by Today, Budgets and the menu bar.
+// How close each agent's plan is to its limit. Mirrors afterward-core::limits. Used by Today, Budgets and the menu bar.
+import { ToolLogo } from "./brand";
 import { Bar } from "./kit";
+import { agentId } from "./links";
 
 export interface LimitWindow { id: "five_hour" | "weekly"; label: string; used_pct: number; resets_at: number; runs_out_in: number | null }
 export interface Plan { agent: string; windows: LimitWindow[]; as_of: number | null }
@@ -42,6 +44,31 @@ export function PlanMeters({ plans }: { plans: Plan[] }) {
           ))}
         </div>
       ))}
+    </div>
+  );
+}
+
+/** One tile for each limit: who it belongs to, how much is used, and when it frees up. Reads at a glance, unlike a row of bars. */
+export function PlanTiles({ plans }: { plans: Plan[] }) {
+  const count = plans.reduce((n, p) => n + p.windows.length, 0);
+  return (
+    <div className="lim-tiles" style={{ "--n": count } as React.CSSProperties}>
+      {plans.flatMap((p) => p.windows.map((w) => {
+        const tone = w.used_pct >= 95 ? "red" : w.used_pct >= 80 ? "amber" : undefined;
+        const left = w.resets_at - Date.now() / 1000;
+        const logo = agentId(p.agent), stale = p.as_of !== null && Date.now() / 1000 - p.as_of > 3600;
+        return (
+          <div className={"lim-tile " + (tone ?? "")} key={p.agent + w.id} role="group" aria-label={`${p.agent}, ${w.label}`}>
+            <div className="lim-who">{logo && <ToolLogo id={logo} name={p.agent} size={16} />}<b>{p.agent}</b><span>{w.label}</span></div>
+            <div className="lim-fig"><b>{Math.round(w.used_pct)}%</b><small>used</small></div>
+            <Bar value={w.used_pct / 100} tone={tone} />
+            <div className="lim-note" title={new Date(w.resets_at * 1000).toLocaleString()}>
+              {w.runs_out_in !== null && <b>Runs out in {length(w.runs_out_in)}</b>}
+              <span>Resets in {length(left)}{stale && p.as_of !== null && `, as of ${length(Date.now() / 1000 - p.as_of)} ago`}</span>
+            </div>
+          </div>
+        );
+      }))}
     </div>
   );
 }

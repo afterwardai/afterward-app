@@ -1,6 +1,6 @@
 //! The menu bar item and the small window under it. Follows three settings: show in the menu bar, what it says, and
 //! keep the Dock icon.
-use glean_core::{background, settings::prefs};
+use afterward_core::{background, settings::prefs};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::image::Image;

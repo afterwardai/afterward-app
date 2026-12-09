@@ -1,4 +1,4 @@
-// Mirrors glean-core::traces (history.rs, detail.rs, lists.rs, live.rs). Keep the two in step.
+// Mirrors afterward-core::traces (history.rs, detail.rs, lists.rs, live.rs). Keep the two in step.
 export interface Note { starred: boolean; verdict: number; tags: string[]; text: string }
 export interface Outcome { label: string; tone: string }
 /** `state` is "OPEN", "MERGED", "CLOSED", or empty when GitHub has not answered. */

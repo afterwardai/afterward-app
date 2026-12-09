@@ -4,8 +4,8 @@ import { call } from "../../api";
 
 export type Look = "light" | "dark" | "system";
 export type Units = "decimal" | "binary";
-const LOOK_KEY = "glean.appearance";
-const UNITS_KEY = "glean.units";
+const LOOK_KEY = "afterward.appearance";
+const UNITS_KEY = "afterward.units";
 
 export function applyAppearance(look: Look) {
   const root = document.documentElement;

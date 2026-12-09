@@ -3,7 +3,7 @@
   "productName": "Afterward",
   "mainBinaryName": "Afterward",
   "version": "0.1.0",
-  "identifier": "dev.glean.app",
+  "identifier": "com.after-ward.app",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",

@@ -9,6 +9,41 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
+name = "afterward-app"
+version = "0.1.0"
+dependencies = [
+ "afterward-core",
+ "afterward-notify",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-notification",
+]
+
+[[package]]
+name = "afterward-core"
+version = "0.1.0"
+dependencies = [
+ "afterward-notify",
+ "afterward-task",
+ "base64 0.22.1",
+ "chrono",
+ "dirs 5.0.1",
+ "hex",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sysinfo",
+ "tempfile",
+ "toml 0.8.2",
+ "trash",
+ "walkdir",
+]
+
+[[package]]
 name = "afterward-notify"
 version = "0.1.0"
 dependencies = [
@@ -1454,41 +1489,6 @@ dependencies = [
  "libc",
  "system-deps",
  "winapi",
-]
-
-[[package]]
-name = "glean-app"
-version = "0.1.0"
-dependencies = [
- "afterward-notify",
- "glean-core",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-notification",
-]
-
-[[package]]
-name = "glean-core"
-version = "0.1.0"
-dependencies = [
- "afterward-notify",
- "afterward-task",
- "base64 0.22.1",
- "chrono",
- "dirs 5.0.1",
- "hex",
- "regex",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "sysinfo",
- "tempfile",
- "toml 0.8.2",
- "trash",
- "walkdir",
 ]
 
 [[package]]

@@ -6,7 +6,7 @@ import { ago, bytes, percent, tokens } from "../format";
 import { Ico, type IconName } from "../icons";
 import { atLeast, Btn, Confirm, Seg, Tag, useCountUp, useLoad } from "../kit";
 import { Spark } from "../Spark";
-import { PlanMeters, samplePlans, type LimitStatus } from "../limits";
+import { PlanTiles, samplePlans, type LimitStatus } from "../limits";
 import type { Summary } from "../types";
 import { ReviewDrawer } from "./disk/SmartScan";
 import { sampleScan } from "./disk/samples";
@@ -75,9 +75,9 @@ export function Today({ go }: { go: Go }) {
       </header>
       <Triage d={d} go={go} />
       {limits.data && (limits.data.plans.length > 0 || !limits.data.claude_connected) && (
-        <section className="card lim-card" aria-label="Plan limits">
-          <div className="lim-head"><b className="with-ico"><Ico name="spend" />Plan limits</b><Btn onClick={() => go("agents", "budgets")}>{limits.data.claude_connected ? "Budgets" : "Connect Claude limits"}</Btn></div>
-          {limits.data.plans.length > 0 && <PlanMeters plans={limits.data.plans} />}
+        <section className="lim-band" aria-label="Plan limits">
+          <div className="lim-band-head"><b className="with-ico"><Ico name="spend" size={15} />Plan limits</b><Btn onClick={() => go("agents", "budgets")}>{limits.data.claude_connected ? "Budgets" : "Connect Claude limits"}</Btn></div>
+          {limits.data.plans.length > 0 && <PlanTiles plans={limits.data.plans} />}
         </section>
       )}
       <div className="two td-main">
@@ -169,16 +169,23 @@ function Agents({ live, error, go, reload }: { live: Live | null; error: string 
         : !live ? <Loading compact label="Looking for running agents…" />
         : agents.length === 0 ? <p className="empty">No agents running. Start one in a terminal and it shows up here.</p>
         : agents.slice(0, 5).map((a) => (
-          <div className="row" key={a.pid}>
+          <div className="row td-agent" key={a.pid}>
             <span className="td-state"><Tag tone={(STATE[a.state] ?? STATE.unknown).tone}>{(STATE[a.state] ?? STATE.unknown).label}</Tag></span>
-            <span className="grow"><b title={a.title ?? a.command}><SessionLink file={a.session_file ?? ""}>{a.title ?? a.command}</SessionLink></b><small><AgentLink name={a.kind} size={12} /> in {a.project ? <ProjectLink name={a.project} /> : "no folder"}, {bytes(a.rss)}{a.cost !== null ? `, ${money(a.cost)}` : ""}</small></span>
-            {a.session_file && <Btn icon="trace" onClick={() => navigate(sessionHref(a.session_file!))}>Trace</Btn>}
-            {a.state === "idle" && <Btn icon="stop" onClick={() => setStopping(a)}>Stop</Btn>}
+            <span className="grow">
+              <b title={a.title ?? a.command}><SessionLink file={a.session_file ?? ""}>{a.title ?? a.command}</SessionLink></b>
+              <small className="td-meta"><span><AgentLink name={a.kind} size={12} /> in {a.project ? <ProjectLink name={a.project} /> : "no folder"}</span><span className="td-nums">{bytes(a.rss)}{a.cost !== null ? `, ${money(a.cost)}` : ""}</span></small>
+            </span>
+            {/* Two fixed places, so Trace and Stop line up from one row to the next. */}
+            <span className="td-acts">
+              {a.session_file ? <Btn icon="trace" title="Open the trace" onClick={() => navigate(sessionHref(a.session_file!))}>{null}</Btn> : <span />}
+              {a.state === "idle" ? <Btn icon="stop" title="Stop this idle agent" onClick={() => setStopping(a)}>{null}</Btn> : <span />}
+            </span>
           </div>))}
+      {agents.length > 5 && <p className="td-more"><button onClick={() => go("sessions", "live")}>Show {agents.length - 5} more in Live view</button></p>}
       {fail && <p className="empty bad">{fail}</p>}
-      {m && m.memory_total > 0 && <div className="td-disk">
-        <span className="dim">Memory {bytes(m.memory_used)} of {bytes(m.memory_total)}{m.swap_used > 4e9 ? `, swapping ${bytes(m.swap_used)}` : ""}</span>
-        <div className="td-meter" role="img" aria-label={`${percent(m.memory_used, m.memory_total)}% of memory in use`}><i className={m.memory_used / m.memory_total > 0.85 ? "hot" : ""} style={{ width: `${percent(m.memory_used, m.memory_total)}%` }} /></div>
+      {m && m.memory_total > 0 && <div className="td-disk td-mem">
+        <span className="td-memhead"><span className="dim">Memory</span><span className="dim">{bytes(m.memory_used)} of {bytes(m.memory_total)}</span>{m.swap_used > 4e9 && <b className="td-swap">Swapping {bytes(m.swap_used)}</b>}</span>
+        <div className="td-meter" role="img" aria-label={`${percent(m.memory_used, m.memory_total)}% of memory in use`}><i className={m.memory_used / m.memory_total > 0.85 || m.swap_used > 4e9 ? "hot" : ""} style={{ width: `${percent(m.memory_used, m.memory_total)}%` }} /></div>
       </div>}
       <nav className="td-links" aria-label="More about agents">
         {([["sessions", "live", "activity", "Live view"], ["sessions", "logs", "warn", "Failures"], ["insights", "cost", "spend", "Cost"], ["insights", "findings", "savings", "Savings"]] as const).map(([area, page, icon, l]) => <button key={page} onClick={() => go(area, page)}><Ico name={icon} size={14} />{l}</button>)}

@@ -8,7 +8,7 @@ import { Go as Link, href, useParam } from "../../links";
 
 type View = "all" | "dups" | "move" | string;
 const SHADE = [0.85, 0.65, 0.5, 0.38, 0.28, 0.2, 0.14, 0.1];
-const FOLDERS_KEY = "glean.library.modelFolders";
+const FOLDERS_KEY = "afterward.library.modelFolders";
 const loadFolders = (): string[] => { try { return JSON.parse(localStorage.getItem(FOLDERS_KEY) ?? "[]"); } catch { return []; } };
 
 const mk = (name: string, source: string, label: string, gb: number, days: number, extra: Partial<Model> = {}): Model => ({

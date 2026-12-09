@@ -188,7 +188,7 @@ function Failures({ list, jump }: { list: { span: Span; id: string }[]; jump: (i
   );
 }
 
-export function SessionPane({ d, jump, produced }: { d: Detail; jump: (id: string) => void; produced?: ReactNode }) {
+function SessionPane({ d, jump }: { d: Detail; jump: (id: string) => void }) {
   const b = d.detail, f = d.facts;
   const all = allSteps(b);
   const byKey = timeByKey(b).slice(0, 6), top = Math.max(...byKey.map((k) => k.ms), 1);
@@ -198,7 +198,6 @@ export function SessionPane({ d, jump, produced }: { d: Detail; jump: (id: strin
   const times = d.usual_cost > 0 ? d.cost / d.usual_cost : 0; // both without helpers
   return (
     <>
-      {produced}
       {last && <section><h3>Where it ended up</h3><Fold><Markdown text={last.reply.slice(0, 2000)} /></Fold></section>}
       <Facts items={[["Working time", duration(b.seconds)], ["Waiting on you", duration(f.wait_seconds)], ["Cost", money(b.cost), times > 2 ? "warn" : undefined],
         ["Against your usual", times ? `${times.toFixed(1)}×` : "–", times > 2 ? "warn" : undefined], ["Steps", int(allSteps(b).length)], ["Failed", int(b.failed), b.failed ? "bad" : undefined],
@@ -289,7 +288,7 @@ function HelperPane({ h }: { h: Helper }) {
 
 /** Long content is cut short and opened on request, so the pane stays the only thing that scrolls.
  *  `end` keeps the last lines in sight, which is where a failure says why. */
-function Fold({ end, children }: { end?: boolean; children: ReactNode }) {
+export function Fold({ end, children }: { end?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [cut, setCut] = useState(false);
   const box = useRef<HTMLDivElement>(null);

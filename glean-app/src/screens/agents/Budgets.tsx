@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Bar, Btn, Card, CardHead, Confirm, Page, Seg, Tag, useLoad } from "../../kit";
 import { Ico } from "../../icons";
-import { PlanMeters, samplePlans, type LimitStatus } from "../../limits";
+import { PlanTiles, samplePlans, type LimitStatus } from "../../limits";
 import { call } from "../../api";
 import { ago } from "../../format";
 import { shortDate } from "../insights/fmt";
@@ -189,7 +189,7 @@ function PlanLimits() {
       <div className="lim-head"><b className="with-ico"><Ico name="spend" size={15} />Plan limits</b>
         <Btn primary={!d.claude_connected} onClick={() => run(d.claude_connected ? "disconnect" : "connect", false)}>{d.claude_connected ? "Disconnect Claude" : "Connect Claude limits"}</Btn></div>
       {err && <div className="sample" role="alert">{err}</div>}
-      {d.plans.length > 0 && <PlanMeters plans={d.plans} />}
+      {d.plans.length > 0 && <PlanTiles plans={d.plans} />}
       {waiting && <p className="dim">Connected. Claude's numbers appear after its next reply in a terminal session.</p>}
       {!d.claude_connected && <p className="dim">Claude Code only shares its limits with a status line. Connecting adds one that saves a copy on this Mac.</p>}
       <p className="faint">Afterward notifies you at 80% and 95%. A project with its own status line does not report here.</p>

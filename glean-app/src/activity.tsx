@@ -1,5 +1,5 @@
 // What is going on right now, on every screen: agents, background tasks and notifications, each a click away.
-// Mirrors glean-core::activity. One poller serves everyone who asks.
+// Mirrors afterward-core::activity. One poller serves everyone who asks.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { call } from "./api";
 import { Ico } from "./icons";

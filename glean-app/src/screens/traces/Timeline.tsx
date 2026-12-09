@@ -3,12 +3,15 @@
 import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { tokens } from "../../format";
 import { Btn, Seg } from "../../kit";
-import { clock, dateTime, dateTimeSec, int, money, msDuration, pct } from "./fmt";
+import { clock, dateTime, int, money, msDuration, pct } from "./fmt";
 import { stepId } from "./layout";
-import { allCalls, axisOf, helperRows, LANES, metrics, ms, toolRows, type Call } from "./axis";
+import { Requests } from "./Requests";
+import { allCalls, axisOf, helperRows, lastMoment, LANES, metrics, ms, toolRows, type Call } from "./axis";
 import type { Detail, Helper, Request } from "./types";
 
 type Zoom = "1" | "2" | "4" | "8" | "16";
+type Range = "24" | "72" | "168" | "all";
+const RANGES: { id: Range; label: string }[] = [{ id: "24", label: "Last 24 hours" }, { id: "72", label: "3 days" }, { id: "168", label: "7 days" }, { id: "all", label: "All" }];
 interface Tip { x: number; y: number; body: ReactNode; flip: boolean }
 
 /** The four kinds of token, in a fixed order with fixed colors. */
@@ -22,10 +25,10 @@ const model = (m: string) => m.replace(/^claude-/, "");
 export function Timeline({ d, open }: { d: Detail; open: (sel: string) => void }) {
   const b = d.detail;
   const [zoom, setZoom] = useState<Zoom>("1");
+  const [range, setRange] = useState<Range>("24");
   const [time, setTime] = useState<"folded" | "real">("folded");
   const [tip, setTip] = useState<Tip | null>(null);
   const [cross, setCross] = useState<number | null>(null);
-  const [all, setAll] = useState(false);
   const [allHelpers, setAllHelpers] = useState(false);
 
   // A tooltip is about what is under the pointer; scrolling moves that away.
@@ -35,54 +38,69 @@ export function Timeline({ d, open }: { d: Detail; open: (sel: string) => void }
     return () => window.removeEventListener("scroll", hide, true);
   }, []);
 
-  const axis = useMemo(() => axisOf(b, time === "real", 6 * Math.min(4, Number(zoom))), [b, time, zoom]);
   const m = useMemo(() => metrics(b), [b]);
+  const end = useMemo(() => lastMoment(b), [b]);
+  // The chart draws the chosen stretch, counted back from the session's last moment. The figures around it stay whole.
+  const from = range === "all" || m.wall <= Number(range) * 3_600_000 ? 0 : end - Number(range) * 3_600_000;
+  const seen = (z: number) => z >= from;
+  const axis = useMemo(() => axisOf(b, time === "real", 6 * Math.min(4, Number(zoom)), from), [b, time, zoom, from]);
   const tools = useMemo(() => toolRows(b), [b]);
   const spans = useMemo(() => allCalls(b), [b]);
   const rowsOfHelpers = useMemo(() => helperRows(b), [b]);
   const own = useMemo(() => b.requests.filter((q) => q.helper === null), [b]);
   const helpers = useMemo(() => [...b.helpers].sort((a, c) => c.cost - a.cost), [b]);
   const who = (i: number | null) => (i === null ? "Main agent" : b.helpers[i].label || "Helper");
-  const lanes = LANES.map((l) => ({ ...l, spans: spans.filter((s) => s.kind === l.kind) })).filter((l) => l.spans.length);
-  const topSent = Math.max(1, m.peak), topOut = Math.max(1, ...b.requests.map((q) => q.output));
-  const spend = useMemo(() => {
-    let run = 0;
-    return b.requests.map((q) => ({ pos: axis.at(ms(q.at)), run: (run += q.cost) }));
-  }, [b, axis]);
-  const path = spend.reduce((p, s) => `${p} H${s.pos * 1000} V${100 - (s.run / (m.cost || 1)) * 96}`, "M0 100") + " H1000";
+  const lanes = LANES.map((l) => ({ ...l, spans: spans.filter((s) => s.kind === l.kind && seen(ms(s.at) + s.ms)) })).filter((l) => l.spans.length);
+  const requests = b.requests.filter((q) => seen(ms(q.at)));
+  const mine = own.filter((q) => seen(ms(q.at)));
+  const helperLines = rowsOfHelpers.map((row) => row.filter((i) => seen(ms(b.helpers[i].to)))).filter((row) => row.length);
+  const peak = mine.reduce((t, q) => Math.max(t, q.input + q.cache_read + q.cache_write), 0);
+  const topSent = Math.max(1, peak), topOut = Math.max(1, ...requests.map((q) => q.output));
+  const spent = requests.reduce((t, q) => t + q.cost, 0);
+  const dense = requests.length > 300 ? " dense" : "";
+  let run = 0;
+  const path = requests.reduce((p, q) => `${p} H${axis.at(ms(q.at)) * 1000} V${100 - ((run += q.cost) / (spent || 1)) * 96}`, "M0 100") + " H1000";
+  // A long session is summarized many times; a word on every line would pile up, so only those with room get one.
+  let said = -1;
+  const compacts = b.compactions.filter((c) => seen(ms(c))).map((c) => {
+    const pos = axis.at(ms(c)), word = said < 0 || pos - said > 0.09 / Number(zoom);
+    if (word) said = pos;
+    return { pos, word };
+  });
 
   // Thousands of marks on a long session: draw them once, not on every move of the pointer.
   const marks = useMemo(() => <>
               {axis.breaks.map((g, i) => <i key={i} className="tl-break" style={{ left: `${g.pos * 100}%` }} title={`${msDuration(g.ms)} idle`} />)}
-              <div className="tl-axis">{axis.ticks.map((t, i) => <span key={i} style={{ left: `${t.pos * 100}%` }}>{(m.wall > 86_400_000 ? dateTime : clock)(new Date(t.time).toISOString())}</span>)}</div>
+              <div className="tl-axis">{axis.ticks.map((t, i) => <span key={i} style={{ left: `${t.pos * 100}%` }}>{(end - (from || end - m.wall) > 86_400_000 ? dateTime : clock)(new Date(t.time).toISOString())}</span>)}</div>
               <div className="tl-lane prompts">
                 {b.turns.map((t, i) => {
                   const next = b.turns[i + 1];
                   const end = Math.max(...t.spans.map((s) => ms(s.at) + s.ms), ...b.requests.filter((q) => q.turn === i).map((q) => ms(q.at)), ms(t.at));
+                  if (!seen(end)) return null;
                   return <button key={t.id} data-turn={i} style={place(axis.at(ms(t.at)), next ? Math.min(axis.at(end), axis.at(ms(next.at))) : axis.at(end))} aria-label={`Prompt ${i + 1}: ${t.prompt.slice(0, 80)}`}><b>{i + 1}</b><span>{t.prompt}</span></button>;
                 })}
               </div>
-              <div className="tl-lane">{b.requests.map((q, i) => <i key={i} className={"tl-mark model" + (q.helper !== null ? " by-helper" : "")} data-request={i} style={place(axis.at(ms(q.from)), axis.at(ms(q.at)))} />)}</div>
+              <div className="tl-lane">{b.requests.map((q, i) => seen(ms(q.at)) && <i key={i} className={"tl-mark model" + (q.helper !== null ? " by-helper" : "")} data-request={i} style={place(axis.at(ms(q.from)), axis.at(ms(q.at)))} />)}</div>
               {lanes.map((l) => (
                 <div key={l.kind} className="tl-lane">
                   {l.spans.map((s) => <i key={spans.indexOf(s)} className={"tl-mark" + (s.failed ? " failed" : "") + (s.helper !== null ? " by-helper" : "")} data-call={spans.indexOf(s)} style={place(axis.at(ms(s.at)), axis.at(ms(s.at) + s.ms))} />)}
                 </div>
               ))}
-              {rowsOfHelpers.map((row, n) => (
+              {helperLines.map((row, n) => (
                 <div key={n} className="tl-lane helpers">
                   {row.map((i) => { const h = b.helpers[i]; return <i key={i} className="tl-mark helper" data-helper={i} style={place(axis.at(ms(h.from)), axis.at(ms(h.to)))}><em>{h.label}</em></i>; })}
                 </div>
               ))}
-              <div className={"tl-chart tall" + (b.requests.length > 300 ? " dense" : "")} data-chart="own">
-                {own.map((q, i) => (
+              <div className={"tl-chart tall" + dense} data-chart="own">
+                {mine.map((q, i) => (
                   <span key={i} className="tl-col" style={{ left: `${axis.at(ms(q.at)) * 100}%`, height: `${((q.input + q.cache_read + q.cache_write) / topSent) * 100}%` }}>
                     <i className="input" style={{ flexGrow: q.input }} /><i className="write" style={{ flexGrow: q.cache_write }} /><i className="read" style={{ flexGrow: q.cache_read }} />
                   </span>
                 ))}
-                {b.compactions.map((c, i) => <i key={i} className="tl-compact" style={{ left: `${axis.at(ms(c)) * 100}%` }}><em>Summarized</em></i>)}
+                {compacts.map((c, i) => <i key={i} className="tl-compact" style={{ left: `${c.pos * 100}%` }} title="Summarized">{c.word && <em>Summarized</em>}</i>)}
               </div>
-              <div className={"tl-chart" + (b.requests.length > 300 ? " dense" : "")} data-chart>
-                {b.requests.map((q, i) => <span key={i} className="tl-col" style={{ left: `${axis.at(ms(q.at)) * 100}%`, height: `${(q.output / topOut) * 100}%` }}><i className="output" style={{ flexGrow: 1 }} /></span>)}
+              <div className={"tl-chart" + dense} data-chart>
+                {requests.map((q, i) => <span key={i} className="tl-col" style={{ left: `${axis.at(ms(q.at)) * 100}%`, height: `${(q.output / topOut) * 100}%` }}><i className="output" style={{ flexGrow: 1 }} /></span>)}
               </div>
               <div className="tl-chart" data-chart>
                 <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true"><path className="area" d={`${path} V100 Z`} /><path className="line" d={path} /></svg>
@@ -134,9 +152,9 @@ export function Timeline({ d, open }: { d: Detail; open: (sel: string) => void }
     else if (mark?.dataset.helper) body = helperTip(b.helpers[Number(mark.dataset.helper)]);
     else if (mark?.dataset.request) { const i = Number(mark.dataset.request); body = requestTip(b.requests[i], i); }
     else if (mark?.dataset.turn) { const t = b.turns[Number(mark.dataset.turn)]; body = <><b>Prompt {t.id + 1}</b><span className="clamp">{t.prompt}</span><span>{clock(t.at)}, {msDuration(t.seconds * 1000)}, {t.spans.length} tool calls, {money(t.cost)}</span></>; }
-    else if (el.closest("[data-chart]") && b.requests.length) {
+    else if (el.closest("[data-chart]") && requests.length) {
       // Charts answer anywhere along their height, with the nearest request. Context is the main agent's alone.
-      const among = el.closest("[data-chart=own]") ? own : b.requests;
+      const among = el.closest("[data-chart=own]") ? mine : requests;
       if (among.length) {
         const off = (q: Request) => Math.abs(axis.at(ms(q.at)) - pos);
         const best = among.reduce((x, q) => (off(q) < off(x) ? q : x));
@@ -152,16 +170,6 @@ export function Timeline({ d, open }: { d: Detail; open: (sel: string) => void }
     else if (mark?.dataset.turn) open(`t${mark.dataset.turn}`);
   };
 
-  const rows = useMemo(() => {
-    const requests = all ? b.requests : b.requests.slice(0, 50);
-    return (
-          <tbody>{requests.map((q, i) => (
-            <tr key={i}><td className="right">{i + 1}</td><td>{dateTimeSec(q.at)}</td><td className="tl-label" title={who(q.helper)}>{who(q.helper)}</td><td className="right">{q.turn + 1}</td><td>{model(q.model)}</td>
-              <td className="right">{int(q.input)}</td><td className="right">{int(q.cache_write)}</td><td className="right">{int(q.cache_read)}</td><td className="right">{pct(q.cache_read / Math.max(1, q.input + q.cache_read + q.cache_write))}</td>
-              <td className="right">{int(q.output)}</td><td className="right">{q.tools}</td><td className="right">{msDuration(ms(q.at) - ms(q.from))}</td><td className="right">{money(q.cost)}</td></tr>))}</tbody>
-    );
-  }, [b, all]);
-
   return (
     <div className="tl">
       <dl className="tl-head">
@@ -175,26 +183,29 @@ export function Timeline({ d, open }: { d: Detail; open: (sel: string) => void }
         <div className="tl-tools">
           <h3>Timeline</h3>
           <span className="tl-legend">{KINDS.slice(0, 3).map((k) => <span key={k.id}><i className={k.id} />{k.label}</span>)}<span><i className="failed" />Failed</span>{b.helpers.length > 0 && <span><i className="helper" />Helper's work</span>}</span>
-          <Seg<"folded" | "real"> value={time} onChange={setTime} options={[{ id: "folded", label: "Skip idle time" }, { id: "real", label: "Real time" }]} />
-          <Seg<Zoom> value={zoom} onChange={setZoom} options={(["1", "2", "4", "8", "16"] as Zoom[]).map((z) => ({ id: z, label: z === "1" ? "Fit" : `${z}×` }))} />
+          <div className="tl-segs">
+            {m.wall > 86_400_000 && <Seg<Range> value={range} onChange={setRange} options={RANGES.filter((r) => r.id === "all" || Number(r.id) * 3_600_000 < m.wall)} />}
+            <Seg<"folded" | "real"> value={time} onChange={setTime} options={[{ id: "folded", label: "Skip idle time" }, { id: "real", label: "Real time" }]} />
+            <Seg<Zoom> value={zoom} onChange={setZoom} options={(["1", "2", "4", "8", "16"] as Zoom[]).map((z) => ({ id: z, label: z === "1" ? "Fit" : `${z}×` }))} />
+          </div>
         </div>
         <div className="tl-body">
           <div className="tl-names" aria-hidden="true">
             <span className="axis" /><span>Prompts</span><span>Model</span>
             {lanes.map((l) => <span key={l.kind}>{l.label}<em>{l.spans.length}</em></span>)}
-            {rowsOfHelpers.map((_, n) => <span key={n}>{n === 0 && <>Helpers<em>{b.helpers.length}</em></>}</span>)}
-            <span className="chart tall">Context sent<em>up to {tokens(m.peak)}</em></span>
+            {helperLines.map((_, n) => <span key={n}>{n === 0 && <>Helpers<em>{helperLines.reduce((t, row) => t + row.length, 0)}</em></>}</span>)}
+            <span className="chart tall">Context sent<em>up to {tokens(peak)}</em></span>
             <span className="chart">Output<em>up to {tokens(topOut)}</em></span>
-            <span className="chart">Spend<em>{money(m.cost)}</em></span>
+            <span className="chart">Spend<em>{money(spent)}</em></span>
           </div>
           <div className="tl-scroll">
-            <div className={"tl-track" + (b.requests.length > 300 ? " dense" : "")} style={{ width: `${Number(zoom) * 100}%` }} onMouseMove={hover} onMouseLeave={() => { setTip(null); setCross(null); }} onClick={click}>
+            <div className={"tl-track" + dense} style={{ width: `${Number(zoom) * 100}%` }} onMouseMove={hover} onMouseLeave={() => { setTip(null); setCross(null); }} onClick={click}>
               {marks}
               {cross !== null && <i className="tl-cross" style={{ left: `${cross * 100}%` }} />}
             </div>
           </div>
         </div>
-        <p className="tl-note">Click a prompt or a tool call to open it in Steps. Hover for details.{m.helpers > 0 && " Faded marks are work done by helpers. Context is the main agent's only."}</p>
+        <p className="tl-note">{from > 0 && `Showing ${dateTime(new Date(from).toISOString())} to ${dateTime(new Date(end).toISOString())}. The figures above and below cover the whole session. `}Click a prompt or a tool call to open it in Steps. Hover for details.{m.helpers > 0 && " Faded marks are work done by helpers. Context is the main agent's only."}</p>
       </section>
       {tip && <div className={"tl-tip" + (tip.flip ? " flip" : "")} style={{ left: tip.x, top: Math.min(tip.y, window.innerHeight - 240) }} role="tooltip">{tip.body}</div>}
 
@@ -251,14 +262,7 @@ export function Timeline({ d, open }: { d: Detail; open: (sel: string) => void }
         </table></div>
       </section>
 
-      <section className="tl-card">
-        <h3>Every model request</h3>
-        <div className="tbl-wrap"><table className="tbl">
-          <thead><tr><th className="right">#</th><th>When</th><th>Who</th><th className="right">Prompt</th><th>Model</th><th className="right">New input</th><th className="right">Cache write</th><th className="right">Cache read</th><th className="right">Hit rate</th><th className="right">Output</th><th className="right">Tools</th><th className="right">Took</th><th className="right">Cost</th></tr></thead>
-          {rows}
-        </table></div>
-        {b.requests.length > 50 && <div><Btn onClick={() => setAll(!all)}>{all ? "Show the first 50" : `Show all ${int(b.requests.length)}`}</Btn></div>}
-      </section>
+      <Requests b={b} agent={d.agent} open={open} />
     </div>
   );
 }

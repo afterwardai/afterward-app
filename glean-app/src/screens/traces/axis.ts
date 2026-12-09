@@ -49,8 +49,13 @@ function moments(b: DetailBody): Interval[] {
   ];
 }
 
-export function axisOf(b: DetailBody, real: boolean, ticks: number): Axis {
-  const busy = merge(moments(b), real ? Number.MAX_SAFE_INTEGER : IDLE_MS);
+/** When the log's last moment is. */
+export const lastMoment = (b: DetailBody) => moments(b).reduce((t, [, z]) => Math.max(t, z), 0);
+
+/** `from` cuts the axis off before that moment. */
+export function axisOf(b: DetailBody, real: boolean, ticks: number, from = 0): Axis {
+  const seen = moments(b).filter(([, z]) => z >= from).map(([a, z]): Interval => [Math.max(a, from), z]);
+  const busy = merge(seen, real ? Number.MAX_SAFE_INTEGER : IDLE_MS);
   if (!busy.length) return { at: () => 0, breaks: [], ticks: [] };
   // Each busy stretch keeps its length; the quiet between two is a small fixed step.
   let used = 0;

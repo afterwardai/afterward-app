@@ -24,8 +24,8 @@ export function App() {
   useEffect(() => {
     call<boolean>("settings", "first_run").then((r) => !r.sample && setOnboard(!!r.data)).catch(() => {});
     const run = () => setOnboard(true);
-    window.addEventListener("glean:run-setup", run);
-    return () => window.removeEventListener("glean:run-setup", run);
+    window.addEventListener("afterward:run-setup", run);
+    return () => window.removeEventListener("afterward:run-setup", run);
   }, []);
   const cur = area(route.area);
   const Page = route.area === "today" ? null : REGISTRY[`${route.area}/${route.page}`];

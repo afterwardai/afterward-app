@@ -13,7 +13,7 @@ import type { ChartDay, History, HistoryArgs, Note, SessionRow } from "./types";
 
 const PAGE = 100;
 const PERIODS = [{ id: "1", label: "24 hours" }, { id: "7", label: "7 days" }, { id: "30", label: "30 days" }, { id: "90", label: "90 days" }];
-const PERIOD_KEY = "glean.traces.period";
+const PERIOD_KEY = "afterward.traces.period";
 const storedPeriod = () => { const v = localStorage.getItem(PERIOD_KEY) ?? ""; return PERIODS.some((p) => p.id === v) ? Number(v) : 7; };
 
 export function HistoryPage() {

@@ -1,7 +1,7 @@
 mod menubar;
 
+use afterward_core::today;
 use afterward_notify::{Deliver, Note};
-use glean_core::today;
 use std::sync::Arc;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
@@ -29,7 +29,7 @@ async fn today_summary(days: u32) -> today::Summary {
 #[tauri::command]
 async fn call(module: String, method: String, args: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
     let args = args.unwrap_or(serde_json::Value::Null);
-    tauri::async_runtime::spawn_blocking(move || glean_core::dispatch(&module, &method, args)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || afterward_core::dispatch(&module, &method, args)).await.map_err(|e| e.to_string())?
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -37,10 +37,10 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
-            glean_core::activity::start(Arc::new(Banner(app.handle().clone())));
+            afterward_core::activity::start(Arc::new(Banner(app.handle().clone())));
             menubar::setup(app.handle())?;
             // Read the session logs now, so the first screen that needs them does not wait.
-            std::thread::spawn(glean_core::traces::warm);
+            std::thread::spawn(afterward_core::traces::warm);
             Ok(())
         })
         .on_window_event(menubar::on_window_event)

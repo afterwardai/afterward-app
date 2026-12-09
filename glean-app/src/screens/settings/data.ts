@@ -1,4 +1,4 @@
-// Shapes returned by glean-core `settings.*` (crates/glean-core/src/settings) and samples for the browser.
+// Shapes returned by afterward-core `settings.*` (crates/afterward-core/src/settings) and samples for the browser.
 import { useCallback, useEffect, useState } from "react";
 import { call } from "../../api";
 import { applyAppearance, rememberUnits, type Look, type Units } from "./appearance";
@@ -20,7 +20,7 @@ export const samplePrefs = (): Prefs => ({
 export interface Root { path: string; repos: number }
 export const sampleRoots = (): Root[] => [{ path: "/Users/you/Developer", repos: 24 }, { path: "/Users/you/code", repos: 3 }];
 export interface DataInfo { dir: string; bytes: number; prefs_file: string; quarantine: string; reads: { label: string; path: string; exists: boolean }[] }
-export const sampleData = (): DataInfo => ({ dir: "/Users/you/Library/Application Support/Glean", bytes: 2_400_000, prefs_file: "/Users/you/Library/Application Support/Glean/prefs.json", quarantine: "/Users/you/Library/Application Support/Glean/SkillQuarantine",
+export const sampleData = (): DataInfo => ({ dir: "/Users/you/Library/Application Support/Afterward", bytes: 2_400_000, prefs_file: "/Users/you/Library/Application Support/Afterward/prefs.json", quarantine: "/Users/you/Library/Application Support/Afterward/SkillQuarantine",
   reads: [{ label: "Claude Code sessions", path: "/Users/you/.claude/projects", exists: true }, { label: "Claude Code settings", path: "/Users/you/.claude/settings.json", exists: true }, { label: "Claude Code MCP servers", path: "/Users/you/.claude.json", exists: true }, { label: "Codex sessions", path: "/Users/you/.codex/sessions", exists: true }, { label: "Codex settings", path: "/Users/you/.codex/config.toml", exists: false }, { label: "Shared skills", path: "/Users/you/.agents/skills", exists: true }] });
 export interface NotifyState { paused: boolean; paused_until: number; digest_due: boolean; week_id: string }
 

@@ -35,7 +35,7 @@ export function costSample(days: number, agent: string | null): CostData {
     codex: { primary_pct: 34, primary_resets: new Date(Date.now() + 3 * 3600e3).toISOString(), weekly_pct: 72, weekly_resets: new Date(Date.now() + 2 * 86400e3).toISOString() },
   };
 }
-export const csvSample = (days: number) => ({ filename: `glean-cost-${days}d-sample.csv`, rows: 2, csv: "date,agent,model,project,sessions,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,cost_usd\n2026-12-05,Claude Code,claude-sonnet-5-5,api-server,3,1200,88000,9100000,410000,12.4400\n" });
+export const csvSample = (days: number) => ({ filename: `afterward-cost-${days}d-sample.csv`, rows: 2, csv: "date,agent,model,project,sessions,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,cost_usd\n2026-12-05,Claude Code,claude-sonnet-5-5,api-server,3,1200,88000,9100000,410000,12.4400\n" });
 
 const kpi = (id: string, label: string, value: number, prev: number, change: number | null, good: boolean | null, series: number[] | null = null, note?: string) => ({ id, label, value, prev, change, good, series, note });
 

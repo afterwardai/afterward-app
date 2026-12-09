@@ -1,4 +1,4 @@
-// Mirrors glean-core::insights (views.rs, advice.rs, machine.rs). Keep the two in step.
+// Mirrors afterward-core::insights (views.rs, advice.rs, machine.rs). Keep the two in step.
 export interface AgentInfo { id: string; name: string; rows?: number; sessions?: number }
 export interface Parts { input: number; output: number; cache_read: number; cache_write: number }
 export interface DayCost { date: string; cost: number; tokens: number; by_agent: Record<string, number>; by_family: Record<string, number> }

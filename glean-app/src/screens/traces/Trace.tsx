@@ -10,7 +10,8 @@ import { sampleDetail } from "./sample";
 import { Meter } from "./parts";
 import { CompareModal } from "./Compare";
 import { ShareModal } from "./Dialogs";
-import { SessionPane, Steps } from "./Steps";
+import { Steps } from "./Steps";
+import { Summary } from "./Summary";
 import { Timeline } from "./Timeline";
 import type { Filter } from "./layout";
 import { AgentLink, ProjectLink } from "../../links";
@@ -74,7 +75,7 @@ export function TraceView({ row, others, onNote, onTrashed, toast }: Props) {
             <Annotate file={file} note={d.note ?? row.note} onNote={onNote} />
           </div>
           {!d.readable ? <Card pad><b>Steps are available for Claude Code and OpenCode sessions</b><p className="dim">Everything in the list comes from {row.agent}'s own history: {int(row.tokens)} tokens, {money(row.cost)} at list prices. Its steps and messages are not recorded in a form that can be read in full.</p></Card> : <>
-            {tab === "summary" && <div className="trs-pane tr-summary"><SessionPane d={d} jump={(id) => { setSel(id); setFilter("all"); setTab("trace") }} produced={<Produced d={d} open={(url) => tr("open_pr", { file, url }, () => ({})).catch((e) => toast(String(e)))} />} /></div>}
+            {tab === "summary" && <Summary d={d} jump={(id) => { setSel(id); setFilter("all"); setTab("trace") }} open={(url) => tr("open_pr", { file, url }, () => ({})).catch((e) => toast(String(e)))} />}
             {tab === "timeline" && <Timeline d={d} open={(id) => { setSel(id); setFilter("all"); setTab("trace") }} />}
             {tab === "trace" && <Steps d={d} sel={sel} setSel={setSel} filter={filter} setFilter={setFilter} />}
             {tab === "messages" && <Messages b={d.detail} />}
@@ -89,22 +90,6 @@ export function TraceView({ row, others, onNote, onTrashed, toast }: Props) {
         body={<>{title}. The log is {bytes(row.bytes)}. You can put it back from the Trash. Nothing else is touched.</>}
         onConfirm={() => { setDialog(null); tr("trash_log", { file, confirm: true }, () => ({})).then(() => { toast("Moved to the Trash"); onTrashed() }).catch((e) => toast(String(e))) }} />
     </div>
-  );
-}
-
-// MARK: what it produced
-
-const PR_STATE: Record<string, { label: string; tone?: "green" | "blue" | "amber" }> = { MERGED: { label: "Merged", tone: "green" }, OPEN: { label: "Open", tone: "blue" }, CLOSED: { label: "Closed", tone: "amber" } };
-
-function Produced({ d, open }: { d: Detail; open: (url: string) => void }) {
-  const { prs, commits, pushed } = d.made;
-  const some = `${commits} commit${commits === 1 ? "" : "s"}`;
-  return (
-    <section><h3>What it produced</h3>
-      {prs.map((p) => { const s = PR_STATE[p.state] ?? { label: "State unknown" };
-        return <div className="tr-pr" key={p.url}><b>Pull request #{p.number}</b><Tag tone={s.tone}>{s.label}</Tag><Btn onClick={() => open(p.url)}>Open on GitHub</Btn></div>; })}
-      <p className="tr-made">{commits > 0 ? `${some}, ${pushed ? "pushed" : "not pushed by this session"}.` : prs.length ? "No commit command was recorded." : d.detail.files.length ? "Files were edited and nothing was committed." : "No files were edited."}</p>
-    </section>
   );
 }
 

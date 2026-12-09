@@ -10,7 +10,7 @@ import type { CostData, CsvExport, ModelRow } from "./types";
 import { AgentLink, ProjectLink, SessionLink } from "../../links";
 import { ToolLogo } from "../../brand";
 
-const BUDGET_KEY = "glean.budget.daily";
+const BUDGET_KEY = "afterward.budget.daily";
 const readBudget = () => { const v = Number(localStorage.getItem(BUDGET_KEY)); return v > 0 ? v : null; };
 const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 

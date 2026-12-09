@@ -13,7 +13,7 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: "budgets", label: "Budgets", icon: "spend" }, { id: "notifications", label: "Notifications", icon: "activity" }, { id: "privacy", label: "Privacy and data", icon: "eye" },
 ];
 /** The shell listens for this to show first-run setup again. */
-export const RUN_SETUP_EVENT = "glean:run-setup";
+export const RUN_SETUP_EVENT = "afterward:run-setup";
 
 export function General({ go }: { go: Go }) {
   const { prefs, set, sample, error } = usePrefs();

@@ -1,4 +1,4 @@
-// Mirrors crates/glean-core/src/disk. Keep the two in step.
+// Mirrors crates/afterward-core/src/disk. Keep the two in step.
 export type Tier = "rebuildable" | "on_remote" | "only_here";
 export const TIERS: { id: Tier; title: string; meaning: string }[] = [
   { id: "rebuildable", title: "Rebuildable", meaning: "your next build recreates it" },

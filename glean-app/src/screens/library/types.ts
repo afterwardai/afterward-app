@@ -1,4 +1,4 @@
-// Shapes returned by crates/glean-core/src/library. Keep in step with the Rust structs.
+// Shapes returned by crates/afterward-core/src/library. Keep in step with the Rust structs.
 export type Tier = "rebuildable" | "onRemote" | "onlyHere";
 
 export interface Planned { name: string; path: string; kind: string; bytes: number; command?: string }

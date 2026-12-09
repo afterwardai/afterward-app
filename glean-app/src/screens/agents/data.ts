@@ -1,4 +1,4 @@
-// Shapes returned by glean-core `agents.*` (crates/glean-core/src/agents) and realistic samples for the browser.
+// Shapes returned by afterward-core `agents.*` (crates/afterward-core/src/agents) and realistic samples for the browser.
 import { call } from "../../api";
 
 export interface Detection {
