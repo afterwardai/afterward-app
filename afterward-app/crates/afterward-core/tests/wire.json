@@ -142,27 +142,25 @@
     "onboarded": "bool",
     "tools": [
       {
-        "app": "optional",
-        "binary": "optional",
+        "app": "null",
+        "binary": "null",
         "blurb": "text",
         "capabilities": [
           "text"
         ],
-        "config_paths": [
-          "text"
-        ],
+        "config_paths": "null",
         "daily_budget": "null",
-        "data_path": "optional",
-        "enabled": "bool",
-        "evidence": "text",
-        "found": "bool",
-        "hooks": "number",
+        "data_path": "null",
+        "enabled": "null",
+        "evidence": "null",
+        "found": "null",
+        "hooks": "null",
         "id": "text",
-        "mcp_servers": "number",
+        "mcp_servers": "null",
         "name": "text",
-        "note": "optional",
-        "rss": "number",
-        "running": "number",
+        "note": "null",
+        "rss": "null",
+        "running": "null",
         "spend_today": "null",
         "version": "null"
       }
@@ -2322,8 +2320,8 @@
           0.0,
           0.0,
           0.0,
-          0.0,
-          40.0
+          40.0,
+          0.0
         ],
         "cost": [
           0.0,
@@ -2340,8 +2338,8 @@
           0.0,
           0.0,
           0.0,
-          0.0,
-          1.0
+          1.0,
+          0.0
         ],
         "sessions": [
           0.0,
@@ -2349,8 +2347,8 @@
           0.0,
           0.0,
           0.0,
-          0.0,
-          3.0
+          2.0,
+          1.0
         ],
         "tokens": [
           0.0,
@@ -2367,8 +2365,8 @@
           0.0,
           0.0,
           0.0,
-          0.0,
-          2.0
+          2.0,
+          0.0
         ]
       },
       "sessions": 3,

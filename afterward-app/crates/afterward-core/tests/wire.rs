@@ -2,7 +2,7 @@
 //! home folder. A change here means a screen or an existing user's files would see something different.
 //!
 //! `UPDATE_WIRE=1 cargo test -p afterward-core --test wire` records the new answers; read the diff before keeping it.
-use chrono::{Duration, Local, NaiveTime, TimeZone, Utc};
+use chrono::{Duration, NaiveTime, TimeZone, Utc};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
@@ -14,11 +14,12 @@ fn put(path: &Path, lines: &[Value]) {
     std::fs::write(path, text).unwrap();
 }
 
-/// Noon yesterday plus `seconds`: always inside every period, never across midnight.
+/// Noon yesterday (UTC, which the test sets as its time zone) plus `seconds`: always inside every period, never
+/// across midnight, and on the same day whatever zone the machine running it is in.
 fn at(seconds: i64) -> String {
-    let day = Local::now().date_naive() - Duration::days(1);
-    let noon = Local.from_local_datetime(&day.and_time(NaiveTime::from_hms_opt(12, 0, 0).unwrap())).unwrap();
-    (noon.with_timezone(&Utc) + Duration::seconds(seconds)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+    let day = Utc::now().date_naive() - Duration::days(1);
+    let noon = Utc.from_utc_datetime(&day.and_time(NaiveTime::from_hms_opt(12, 0, 0).unwrap()));
+    (noon + Duration::seconds(seconds)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 
 /// One session for each agent that writes plain files, one Claude helper, and a project with something to rebuild.
@@ -172,6 +173,10 @@ impl Record {
     }
     /// Keep only its shape, leaving out fields that depend on how fast this machine is.
     fn shaped_without(&mut self, module: &str, method: &str, args: Value, skip: &[&str]) {
+        self.shaped_with(module, method, args, skip, |_| {});
+    }
+    /// Like `shaped_without`, then lets the caller blank out values that depend on this machine.
+    fn shaped_with(&mut self, module: &str, method: &str, args: Value, skip: &[&str], tidy: impl Fn(&mut Value)) {
         let label = format!("{module}.{method} {args} (shape)");
         let mut v = self.call(&label, module, method, args);
         if let Value::Object(o) = &mut v {
@@ -179,6 +184,7 @@ impl Record {
                 o.remove(*k);
             }
         }
+        tidy(&mut v);
         self.out.insert(stable(&json!(label), &self.home).as_str().unwrap().to_string(), stable(&shape(&v), &self.home));
     }
 }
@@ -268,8 +274,18 @@ fn screens_and_saved_files_are_unchanged() {
     for method in ["skills", "mcp", "hooks", "budgets", "safety"] {
         r.shaped("agents", method, Value::Null);
     }
-    // Which agents are running right now depends on the machine, so only the installed list is recorded.
-    r.shaped_without("agents", "tools", Value::Null, &["running"]);
+    // Which agents are running, and which tools and apps are installed, depends on the machine. Keep each
+    // tool's name, description and the fields it has, and blank the values that change from one Mac to the next.
+    r.shaped_with("agents", "tools", Value::Null, &["running"], |v| {
+        let stable = ["id", "name", "blurb", "capabilities"];
+        for tool in v.get_mut("tools").and_then(Value::as_array_mut).into_iter().flatten() {
+            for (k, x) in tool.as_object_mut().into_iter().flatten() {
+                if !stable.contains(&k.as_str()) {
+                    *x = Value::Null;
+                }
+            }
+        }
+    });
     r.shaped("library", "files_large", Value::Null);
     r.shaped("library", "dups_scan", Value::Null);
     r.shaped("library", "tiers", Value::Null);
@@ -295,12 +311,21 @@ fn screens_and_saved_files_are_unchanged() {
     if before != now {
         let at = before.lines().zip(now.lines()).position(|(a, b)| a != b).unwrap_or(before.lines().count().min(now.lines().count()));
         let around = |s: &str| s.lines().skip(at.saturating_sub(6)).take(14).collect::<Vec<_>>().join("\n");
+        let others: Vec<String> = before
+            .lines()
+            .zip(now.lines())
+            .enumerate()
+            .filter(|(_, (a, b))| a != b)
+            .take(12)
+            .map(|(i, (a, b))| format!("line {}: recorded {} / now {}", i + 1, a.trim(), b.trim()))
+            .collect();
         std::fs::write(Path::new(env!("CARGO_TARGET_TMPDIR")).join("wire.json"), &now).unwrap();
         panic!(
-            "Screens or saved files changed, first at line {}.\n--- recorded\n{}\n--- now\n{}\nFull answer: {}/wire.json",
+            "Screens or saved files changed, first at line {}.\n--- recorded\n{}\n--- now\n{}\n--- lines that differ\n{}\nFull answer: {}/wire.json",
             at + 1,
             around(&before),
             around(&now),
+            others.join("\n"),
             env!("CARGO_TARGET_TMPDIR")
         );
     }
