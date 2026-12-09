@@ -1,0 +1,2729 @@
+{
+  "activity.get null (shape)": {
+    "agents": "null",
+    "notes": [],
+    "tasks": [],
+    "unread": "number"
+  },
+  "agents.budgets null (shape)": {
+    "agents": [
+      {
+        "id": "text",
+        "limit": "null",
+        "name": "text"
+      }
+    ],
+    "caps": {
+      "agent": "number",
+      "daily": "number",
+      "weekly": "number"
+    },
+    "limits": {
+      "daily": "number",
+      "weekly": "number"
+    },
+    "note": "text",
+    "spend": {
+      "available": "bool",
+      "by_agent": {},
+      "today": "number",
+      "week": "number"
+    }
+  },
+  "agents.hooks null (shape)": {
+    "days": "number",
+    "fail_rate": "number",
+    "failures": "number",
+    "hooks": [
+      {
+        "failed": "number",
+        "hook": {
+          "agent": "text",
+          "agent_id": "text",
+          "command": "text",
+          "event": "text",
+          "kind": "text",
+          "matcher": "text",
+          "source": "text"
+        },
+        "measured": "bool",
+        "runs": "null"
+      }
+    ],
+    "runs": "number",
+    "sessions": "number"
+  },
+  "agents.mcp null (shape)": {
+    "agents": "number",
+    "calls": "number",
+    "context_note": "text",
+    "days": "number",
+    "never_called": [],
+    "servers": [],
+    "servers_used": "number",
+    "servers_used_unconfigured": "number",
+    "sessions": "number"
+  },
+  "agents.safety null (shape)": {
+    "checked_at": "number",
+    "hooks": {
+      "findings": [],
+      "total": "number"
+    },
+    "mcp": {
+      "findings": [],
+      "total": "number"
+    },
+    "skills": {
+      "findings": [],
+      "total": "number"
+    }
+  },
+  "agents.skills null (shape)": {
+    "quarantined": [],
+    "roots": [
+      {
+        "exists": "bool",
+        "path": "text",
+        "tool": "text"
+      }
+    ],
+    "scanner": {
+      "install_command": "text",
+      "installed": "bool",
+      "path": "null",
+      "pinned_ref": "text",
+      "project_url": "text",
+      "uv": "bool"
+    },
+    "skills": [
+      {
+        "bytes": "number",
+        "description": "text",
+        "files": "number",
+        "has_scripts": "bool",
+        "locations": [
+          "text"
+        ],
+        "modified": "text",
+        "name": "text",
+        "plugin": "null",
+        "plugin_version": "null",
+        "real_path": "text",
+        "scan": "null",
+        "scope": "text",
+        "signature": "text",
+        "tools": [
+          "text"
+        ],
+        "verdict": "text",
+        "verdict_label": "text"
+      }
+    ]
+  },
+  "agents.tools null (shape)": {
+    "not_found": [
+      {
+        "app": "null",
+        "binary": "null",
+        "blurb": "text",
+        "capabilities": [
+          "text"
+        ],
+        "config_paths": [],
+        "data_path": "null",
+        "enabled": "bool",
+        "evidence": "text",
+        "found": "bool",
+        "id": "text",
+        "name": "text",
+        "note": "optional",
+        "version": "null"
+      }
+    ],
+    "onboarded": "bool",
+    "running": [
+      {
+        "busy_children": "bool",
+        "command": "text",
+        "cpu": "number",
+        "cwd": "text",
+        "elapsed_secs": "number",
+        "kind": "text",
+        "label": "text",
+        "orphaned": "bool",
+        "pid": "number",
+        "ppid": "number",
+        "rss": "number",
+        "state": "text"
+      }
+    ],
+    "tools": [
+      {
+        "app": "optional",
+        "binary": "optional",
+        "blurb": "text",
+        "capabilities": [
+          "text"
+        ],
+        "config_paths": [
+          "text"
+        ],
+        "daily_budget": "null",
+        "data_path": "optional",
+        "enabled": "bool",
+        "evidence": "text",
+        "found": "bool",
+        "hooks": "number",
+        "id": "text",
+        "mcp_servers": "number",
+        "name": "text",
+        "note": "optional",
+        "rss": "number",
+        "running": "number",
+        "spend_today": "null",
+        "version": "null"
+      }
+    ]
+  },
+  "background.status null (shape)": {
+    "agents": "null",
+    "budget_daily": "number",
+    "disk_free": "number",
+    "disk_total": "number",
+    "last": {
+      "at": "number",
+      "projects": "number",
+      "safe_bytes": "number",
+      "workspaces": "number"
+    },
+    "plans": [],
+    "scanning": "bool",
+    "spend": {
+      "by_agent": {},
+      "days": [
+        {
+          "cost": "number",
+          "date": "text"
+        }
+      ],
+      "today": "number",
+      "week": "number",
+      "yesterday": "number"
+    }
+  },
+  "disk.clean {\"entries\":[],\"confirm\":false} (shape)": {
+    "dry_run": "bool",
+    "failures": [],
+    "freed": "number",
+    "plan": {
+      "bytes": "number",
+      "count": "number",
+      "refused": "number",
+      "rows": [],
+      "snapshots": "number"
+    },
+    "removed": "number",
+    "restores": [],
+    "snapshots": []
+  },
+  "disk.history null (shape)": {
+    "archives": [],
+    "recent": [],
+    "restores": [],
+    "summary": {
+      "active_days": "number",
+      "best": "null",
+      "current_streak": "number",
+      "days": [],
+      "first": "null",
+      "longest_streak": "number",
+      "runs": "number",
+      "total_bytes": "number"
+    },
+    "weeks": [
+      [
+        "text"
+      ]
+    ]
+  },
+  "disk.nope null (shape)": {
+    "error": "text",
+    "from": "text"
+  },
+  "disk.rule_history null": [],
+  "disk.rule_set {\"id\":\"build\",\"enabled\":true,\"days\":30}": {
+    "archived_not_deleted": false,
+    "days": 30,
+    "detail": "Runs when free space is below 60 GB",
+    "enabled": true,
+    "gb": 60,
+    "id": "build",
+    "interval_hours": 20,
+    "last_freed": 0,
+    "last_run": null,
+    "name": "Clear old build folders",
+    "next": "<time>",
+    "tier": "rebuildable",
+    "title": "Clear build folders nobody opened for 30 days"
+  },
+  "disk.rules null": {
+    "allow_unattended": false,
+    "rules": [
+      {
+        "archived_not_deleted": false,
+        "days": 14,
+        "detail": "Runs when free space is below 60 GB",
+        "enabled": false,
+        "gb": 60,
+        "id": "build",
+        "interval_hours": 20,
+        "last_freed": 0,
+        "last_run": null,
+        "name": "Clear old build folders",
+        "next": null,
+        "tier": "rebuildable",
+        "title": "Clear build folders nobody opened for 14 days"
+      },
+      {
+        "archived_not_deleted": false,
+        "days": 3,
+        "detail": "Asks first when a workspace holds more than 5 GB",
+        "enabled": false,
+        "gb": 5,
+        "id": "merged",
+        "interval_hours": 20,
+        "last_freed": 0,
+        "last_run": null,
+        "name": "Clean merged workspaces",
+        "next": null,
+        "tier": "on_remote",
+        "title": "Remove a workspace 3 days after its pull request merges"
+      },
+      {
+        "archived_not_deleted": false,
+        "days": 0,
+        "detail": "Checks once a day",
+        "enabled": false,
+        "gb": 20,
+        "id": "docker",
+        "interval_hours": 20,
+        "last_freed": 0,
+        "last_run": null,
+        "name": "Prune Docker build cache",
+        "next": null,
+        "tier": "rebuildable",
+        "title": "Prune Docker build cache above 20 GB"
+      },
+      {
+        "archived_not_deleted": true,
+        "days": 60,
+        "detail": "Once a month, packed into a file you can restore",
+        "enabled": false,
+        "gb": 0,
+        "id": "transcripts",
+        "interval_hours": 672,
+        "last_freed": 0,
+        "last_run": null,
+        "name": "Archive old transcripts",
+        "next": null,
+        "tier": "only_here",
+        "title": "Archive transcripts older than 60 days"
+      }
+    ]
+  },
+  "disk.scan {\"force\":true} (shape)": {
+    "items": [],
+    "roots": [
+      "text"
+    ],
+    "safe_bytes": "number",
+    "scanned_at": "text",
+    "total_bytes": "number",
+    "warnings": []
+  },
+  "disk.settings null": {
+    "keep": [
+      "<home>/Developer/keep-me"
+    ],
+    "settings": {
+      "allow_unattended": false,
+      "floor_gb": 50.0,
+      "keep_days_claude": 60,
+      "keep_days_codex": 60,
+      "rate_gb": 10.0,
+      "roots": [
+        "<home>/Developer"
+      ],
+      "stale_days": 21,
+      "vault_days": 30
+    }
+  },
+  "disk.settings_set {\"allow_unattended\":false}": {
+    "allow_unattended": false,
+    "floor_gb": 50.0,
+    "keep_days_claude": 60,
+    "keep_days_codex": 60,
+    "rate_gb": 10.0,
+    "roots": [
+      "<home>/Developer"
+    ],
+    "stale_days": 21,
+    "vault_days": 30
+  },
+  "disk.sources null (shape)": {
+    "clearable": [],
+    "docker": {
+      "build_cache": "null",
+      "reclaimable": "null",
+      "state": "text",
+      "total": "null"
+    },
+    "sources": [
+      {
+        "archivable": "bool",
+        "bytes": "number",
+        "detail": "text",
+        "id": "text",
+        "keep_days": "optional",
+        "name": "text",
+        "paths": [
+          "text"
+        ],
+        "tier": "text"
+      }
+    ]
+  },
+  "disk.storage {\"hours\":24} (shape)": {
+    "alerts": [],
+    "disk": {
+      "free": "number",
+      "name": "text",
+      "total": "number",
+      "used": "number"
+    },
+    "floor_bytes": "number",
+    "safe_bytes": "number",
+    "samples": [
+      {
+        "free": "number",
+        "t": "number",
+        "used": "number"
+      }
+    ]
+  },
+  "disk.vault null (shape)": [],
+  "file .migrated-v1": "not JSON",
+  "file cleanup/disk-samples.json": [
+    {
+      "free": "number",
+      "t": "number",
+      "used": "number"
+    }
+  ],
+  "file cleanup/disk-settings.json": {
+    "allow_unattended": false,
+    "floor_gb": 50.0,
+    "keep_days_claude": 60,
+    "keep_days_codex": 60,
+    "rate_gb": 10.0,
+    "roots": [
+      "<home>/Developer"
+    ],
+    "stale_days": 21,
+    "vault_days": 30
+  },
+  "file cleanup/last-scan.json": {
+    "at": "number",
+    "projects": "number",
+    "safe_bytes": "number",
+    "workspaces": "number"
+  },
+  "file cleanup/rules.json": [
+    {
+      "days": 30,
+      "enabled": true,
+      "gb": 60,
+      "id": "build",
+      "last_check": null,
+      "last_freed": 0,
+      "last_run": null
+    },
+    {
+      "days": 3,
+      "enabled": false,
+      "gb": 5,
+      "id": "merged",
+      "last_check": null,
+      "last_freed": 0,
+      "last_run": null
+    },
+    {
+      "days": 0,
+      "enabled": false,
+      "gb": 20,
+      "id": "docker",
+      "last_check": null,
+      "last_freed": 0,
+      "last_run": null
+    },
+    {
+      "days": 60,
+      "enabled": false,
+      "gb": 0,
+      "id": "transcripts",
+      "last_check": null,
+      "last_freed": 0,
+      "last_run": null
+    }
+  ],
+  "file prefs.json": {
+    "agent_budgets": {},
+    "alerts_paused_until": 0.0,
+    "appearance": "light",
+    "budget_daily": 20.0,
+    "budget_weekly": 0.0,
+    "digest_enabled": true,
+    "guard_floor_gb": 50.0,
+    "guard_rate_gb": 10.0,
+    "keep_folders": [
+      "~/Developer/keep-me"
+    ],
+    "last_digest_week": "",
+    "launch_at_login": false,
+    "menu_bar_content": "safe",
+    "notify": true,
+    "notify_agents": true,
+    "notify_min_gb": 20.0,
+    "onboarded": false,
+    "reclaim_delete_now": true,
+    "repo_roots": [
+      "<home>/Developer"
+    ],
+    "rules_notify": true,
+    "scan_every_hours": 6,
+    "scan_on_battery": true,
+    "show_dock_icon": true,
+    "show_menu_bar": true,
+    "stale_days": 21,
+    "tools_enabled": null,
+    "tools_seen": [],
+    "units": "decimal",
+    "vault_days": 30
+  },
+  "file skill-scans.json": {
+    "<home>/.claude/skills/sample-skill": {
+      "complete": "bool",
+      "engine": "text",
+      "issues": [],
+      "recommendation": "text",
+      "scanned_at": "text",
+      "scanner_version": "text",
+      "score": "number",
+      "severity": "text",
+      "signature": "text"
+    }
+  },
+  "file trace-notes.json": {
+    "<home>/.claude/projects/-sample-app/aaaa.jsonl": {
+      "starred": "bool",
+      "tags": [
+        "text"
+      ],
+      "text": "text",
+      "verdict": "number"
+    }
+  },
+  "file traces-index-v1.json": {
+    "items": {
+      "<home>/.claude/projects/-sample-app/aaaa.jsonl": {
+        "s": {
+          "agent": "text",
+          "api_errors": "number",
+          "bash_calls": "number",
+          "bash_errors": "number",
+          "branch": "text",
+          "bytes": "number",
+          "cache_read": "number",
+          "cache_write": "number",
+          "cmd_fails": {
+            "cargo test": "number"
+          },
+          "cmd_runs": {
+            "cargo test": "number"
+          },
+          "compactions": "number",
+          "context": [
+            "number"
+          ],
+          "cost": "number",
+          "cwd": "text",
+          "daily": {
+            "<number>": [
+              "number"
+            ]
+          },
+          "denials": "number",
+          "edits": "number",
+          "error_days": {
+            "<number>": [
+              "number"
+            ]
+          },
+          "events": [
+            {
+              "at": "text",
+              "id": "text",
+              "level": "text",
+              "message": "text",
+              "tool": "text",
+              "what": "text",
+              "why": "text"
+            }
+          ],
+          "file": "text",
+          "files": {
+            "src/billing.rs": "number"
+          },
+          "first": "text",
+          "first_edit_seconds": "number",
+          "helper_spend": [],
+          "hook_errors": "number",
+          "hook_fails": {},
+          "hook_runs": "number",
+          "hooks": {},
+          "idle_breaks": "number",
+          "input": "number",
+          "last": "text",
+          "last_text": "text",
+          "loops": [],
+          "made": {
+            "commits": "number",
+            "prs": [],
+            "pushed": "bool"
+          },
+          "mcp": {},
+          "model_switches": "number",
+          "models": {
+            "claude-sonnet-5": "number"
+          },
+          "output": "number",
+          "output_tokens": "number",
+          "paid": [
+            "number"
+          ],
+          "peak_context": "number",
+          "prompts": [
+            {
+              "at": "text",
+              "cost": "number",
+              "in_tokens": "number",
+              "names_file": "bool",
+              "out_tokens": "number",
+              "peak_context": "number",
+              "seconds": "number",
+              "text": "text",
+              "turns": "number",
+              "wait_before": "number",
+              "words": "number"
+            }
+          ],
+          "replies": "number",
+          "session_id": "text",
+          "sidechain_only": "bool",
+          "skills": {},
+          "spans": [
+            [
+              "number"
+            ]
+          ],
+          "steps": [
+            {
+              "at": "text",
+              "detail": "text",
+              "failed": "bool",
+              "kind": "text",
+              "ms": "number",
+              "title": "text"
+            }
+          ],
+          "thinking_ms": "number",
+          "title": "text",
+          "tool_calls": "number",
+          "tool_errors": "number",
+          "tool_ms": "number",
+          "tools": {
+            "Bash": "number",
+            "Edit": "number"
+          },
+          "wait_seconds": "number"
+        },
+        "sig": "text"
+      },
+      "<home>/.claude/projects/-sample-app/aaaa/subagents/agent-1.jsonl": {
+        "s": {
+          "agent": "text",
+          "api_errors": "number",
+          "bash_calls": "number",
+          "bash_errors": "number",
+          "branch": "text",
+          "bytes": "number",
+          "cache_read": "number",
+          "cache_write": "number",
+          "cmd_fails": {},
+          "cmd_runs": {},
+          "compactions": "number",
+          "context": [],
+          "cost": "number",
+          "cwd": "text",
+          "daily": {
+            "<number>": [
+              "number"
+            ]
+          },
+          "denials": "number",
+          "edits": "number",
+          "error_days": {},
+          "events": [],
+          "file": "text",
+          "files": {},
+          "first": "text",
+          "first_edit_seconds": "null",
+          "helper_spend": [
+            {
+              "cache_read": "number",
+              "cache_write": "number",
+              "day": "number",
+              "id": "number",
+              "input": "number",
+              "model": "text",
+              "output": "number"
+            }
+          ],
+          "hook_errors": "number",
+          "hook_fails": {},
+          "hook_runs": "number",
+          "hooks": {},
+          "idle_breaks": "number",
+          "input": "number",
+          "last": "text",
+          "last_text": "text",
+          "loops": [],
+          "made": {
+            "commits": "number",
+            "prs": [],
+            "pushed": "bool"
+          },
+          "mcp": {},
+          "model_switches": "number",
+          "models": {
+            "claude-sonnet-5": "number"
+          },
+          "output": "number",
+          "output_tokens": "number",
+          "paid": [
+            "number"
+          ],
+          "peak_context": "number",
+          "prompts": [],
+          "replies": "number",
+          "session_id": "text",
+          "sidechain_only": "bool",
+          "skills": {},
+          "spans": [],
+          "steps": [],
+          "thinking_ms": "number",
+          "title": "text",
+          "tool_calls": "number",
+          "tool_errors": "number",
+          "tool_ms": "number",
+          "tools": {},
+          "wait_seconds": "number"
+        },
+        "sig": "text"
+      },
+      "<home>/.codex/sessions/2026/01/01/rollout-b.jsonl": {
+        "s": {
+          "agent": "text",
+          "api_errors": "number",
+          "bash_calls": "number",
+          "bash_errors": "number",
+          "branch": "text",
+          "bytes": "number",
+          "cache_read": "number",
+          "cache_write": "number",
+          "cmd_fails": {},
+          "cmd_runs": {},
+          "compactions": "number",
+          "context": [],
+          "cost": "number",
+          "cwd": "text",
+          "daily": {
+            "<number>": [
+              "number"
+            ]
+          },
+          "denials": "number",
+          "edits": "number",
+          "error_days": {},
+          "events": [],
+          "file": "text",
+          "files": {},
+          "first": "text",
+          "first_edit_seconds": "null",
+          "helper_spend": [],
+          "hook_errors": "number",
+          "hook_fails": {},
+          "hook_runs": "number",
+          "hooks": {},
+          "idle_breaks": "number",
+          "input": "number",
+          "last": "text",
+          "last_text": "text",
+          "loops": [],
+          "made": {
+            "commits": "number",
+            "prs": [],
+            "pushed": "bool"
+          },
+          "mcp": {},
+          "model_switches": "number",
+          "models": {
+            "gpt-5": "number"
+          },
+          "output": "number",
+          "output_tokens": "number",
+          "paid": [],
+          "peak_context": "number",
+          "prompts": [],
+          "replies": "number",
+          "session_id": "text",
+          "sidechain_only": "bool",
+          "skills": {},
+          "spans": [],
+          "steps": [],
+          "thinking_ms": "number",
+          "title": "text",
+          "tool_calls": "number",
+          "tool_errors": "number",
+          "tool_ms": "number",
+          "tools": {},
+          "wait_seconds": "number"
+        },
+        "sig": "text"
+      },
+      "<home>/.pi/agent/sessions/s/p.jsonl": {
+        "s": {
+          "agent": "text",
+          "api_errors": "number",
+          "bash_calls": "number",
+          "bash_errors": "number",
+          "branch": "text",
+          "bytes": "number",
+          "cache_read": "number",
+          "cache_write": "number",
+          "cmd_fails": {},
+          "cmd_runs": {},
+          "compactions": "number",
+          "context": [],
+          "cost": "number",
+          "cwd": "text",
+          "daily": {
+            "<number>": [
+              "number"
+            ]
+          },
+          "denials": "number",
+          "edits": "number",
+          "error_days": {},
+          "events": [],
+          "file": "text",
+          "files": {},
+          "first": "text",
+          "first_edit_seconds": "null",
+          "helper_spend": [],
+          "hook_errors": "number",
+          "hook_fails": {},
+          "hook_runs": "number",
+          "hooks": {},
+          "idle_breaks": "number",
+          "input": "number",
+          "last": "text",
+          "last_text": "text",
+          "loops": [],
+          "made": {
+            "commits": "number",
+            "prs": [],
+            "pushed": "bool"
+          },
+          "mcp": {},
+          "model_switches": "number",
+          "models": {
+            "m": "number"
+          },
+          "output": "number",
+          "output_tokens": "number",
+          "paid": [],
+          "peak_context": "number",
+          "prompts": [],
+          "replies": "number",
+          "session_id": "text",
+          "sidechain_only": "bool",
+          "skills": {},
+          "spans": [],
+          "steps": [],
+          "thinking_ms": "number",
+          "title": "text",
+          "tool_calls": "number",
+          "tool_errors": "number",
+          "tool_ms": "number",
+          "tools": {},
+          "wait_seconds": "number"
+        },
+        "sig": "text"
+      }
+    },
+    "version": "number"
+  },
+  "file usage-cache.json": {
+    "<home>/.claude/projects/-sample-app/aaaa.jsonl": {
+      "mtime": "number",
+      "size": "number",
+      "usage": {
+        "hook_fails": {},
+        "hook_runs": {},
+        "mcp_calls": {},
+        "mcp_tools": {}
+      }
+    }
+  },
+  "insights.advisor null (shape)": {
+    "agents": [
+      {
+        "id": "text",
+        "name": "text"
+      }
+    ],
+    "harness": [
+      {
+        "name": "text",
+        "status": "text",
+        "tone": "text",
+        "usage": "text",
+        "what": "text"
+      }
+    ],
+    "min_sessions": "number",
+    "monthly": "number",
+    "rows": [
+      {
+        "best": "null",
+        "cells": {
+          "claude": {
+            "cost": "number",
+            "minutes": "number",
+            "n": "number"
+          },
+          "pi": {
+            "cost": "number",
+            "minutes": "number",
+            "n": "number"
+          }
+        },
+        "kind": "text",
+        "saving": "number",
+        "tip": "text",
+        "total": "number"
+      }
+    ],
+    "sessions": "number"
+  },
+  "insights.agents null (shape)": [
+    {
+      "id": "text",
+      "name": "text",
+      "rows": "number",
+      "sessions": "number"
+    }
+  ],
+  "insights.context null (shape)": {
+    "big_context": "number",
+    "cache": [
+      {
+        "agent": "text",
+        "hit_pct": "number",
+        "name": "text",
+        "prompt_tokens": "number",
+        "saved": "number"
+      }
+    ],
+    "cache_hit_pct": "number",
+    "cache_saved": "number",
+    "curves": [],
+    "days": "number",
+    "enough": "bool",
+    "habits": [
+      {
+        "count": "number",
+        "id": "text",
+        "title": "text",
+        "why": "text"
+      }
+    ],
+    "kpis": [
+      {
+        "change": "null",
+        "good": "null",
+        "id": "text",
+        "label": "text",
+        "note": "text",
+        "value": "number"
+      }
+    ],
+    "peak_histogram": [
+      {
+        "count": "number",
+        "label": "text",
+        "lo": "number"
+      }
+    ],
+    "sessions": "number"
+  },
+  "insights.cost null (shape)": {
+    "agent": "null",
+    "agents": [
+      {
+        "id": "text",
+        "name": "text",
+        "rows": "number",
+        "sessions": "number"
+      }
+    ],
+    "cache_rate": "number",
+    "cache_saved": "number",
+    "codex": "null",
+    "daily": [
+      {
+        "by_agent": {
+          "claude": "number",
+          "codex": "number"
+        },
+        "by_family": {
+          "GPT-5": "number",
+          "Sonnet": "number"
+        },
+        "cost": "number",
+        "date": "text",
+        "tokens": "number"
+      }
+    ],
+    "days": "number",
+    "families": [
+      {
+        "cost": "number",
+        "name": "text",
+        "tokens": "number"
+      }
+    ],
+    "has_usage": "bool",
+    "models": [
+      {
+        "agent": "text",
+        "agent_name": "text",
+        "cost": "number",
+        "id": "text",
+        "label": "text",
+        "model": "text",
+        "parts": {
+          "cache_read": "number",
+          "cache_write": "number",
+          "input": "number",
+          "output": "number"
+        },
+        "sessions": "number",
+        "tokens": "number"
+      }
+    ],
+    "month_to_date": "number",
+    "parts": {
+      "cache_read": "number",
+      "cache_write": "number",
+      "input": "number",
+      "output": "number"
+    },
+    "projected_month": "number",
+    "projects": [
+      {
+        "cost": "number",
+        "name": "text",
+        "tokens": "number"
+      }
+    ],
+    "sessions": "number",
+    "today": "number",
+    "token_parts": {
+      "cache_read": "number",
+      "cache_write": "number",
+      "input": "number",
+      "output": "number"
+    },
+    "tokens": "number",
+    "top_sessions": [
+      {
+        "agent": "text",
+        "agent_name": "text",
+        "cost": "number",
+        "file": "text",
+        "last": "text",
+        "project": "text",
+        "title": "text",
+        "tokens": "number"
+      }
+    ],
+    "total": "number",
+    "yesterday": "number"
+  },
+  "insights.cost_csv null (shape)": {
+    "csv": "text",
+    "filename": "text",
+    "rows": "number"
+  },
+  "insights.findings null (shape)": {
+    "dismissed": "number",
+    "sessions": "number",
+    "summaries": {
+      "big_context": "number",
+      "fail_rate": "number",
+      "median_turn": "number",
+      "spent_week": "number",
+      "tool_calls": "number"
+    },
+    "tips": [],
+    "traces_ready": "bool"
+  },
+  "insights.reliability null (shape)": {
+    "commands": [],
+    "dates": [
+      "text"
+    ],
+    "days": "number",
+    "enough": "bool",
+    "kinds": [
+      "text"
+    ],
+    "kpis": [
+      {
+        "change": "null",
+        "good": "null",
+        "id": "text",
+        "label": "text",
+        "note": "text",
+        "ratio": "optional",
+        "value": "number"
+      }
+    ],
+    "loops": [],
+    "per_day": [
+      [
+        "number"
+      ]
+    ],
+    "sessions": "number",
+    "totals": [
+      "number"
+    ]
+  },
+  "insights.speed null (shape)": {
+    "compare": [
+      {
+        "change": "null",
+        "good": "null",
+        "label": "text",
+        "n": "number",
+        "now": "number",
+        "prev": "null",
+        "prev_n": "number"
+      }
+    ],
+    "dates": [
+      "text"
+    ],
+    "days": "number",
+    "enough": "bool",
+    "histogram": [
+      {
+        "count": "number",
+        "label": "text",
+        "lo": "number"
+      }
+    ],
+    "kpis": [
+      {
+        "change": "null",
+        "good": "null",
+        "id": "text",
+        "label": "text",
+        "prev": "null",
+        "series": "optional",
+        "value": "number"
+      }
+    ],
+    "phases": [
+      {
+        "id": "text",
+        "label": "text",
+        "seconds": "number",
+        "share": "number"
+      }
+    ],
+    "prev_sessions": "number",
+    "session_median": "number",
+    "session_prev": "number",
+    "sessions": "number",
+    "slowest": [
+      {
+        "at": "text",
+        "file": "text",
+        "project": "text",
+        "seconds": "number",
+        "text": "text",
+        "turns": "number"
+      }
+    ],
+    "total_seconds": "number",
+    "turn_p50": "number",
+    "turn_p95": "number",
+    "turns": "number",
+    "wait_seconds": "number"
+  },
+  "library.dups_scan null (shape)": {
+    "duplicate_files": "number",
+    "group_count": "number",
+    "groups": [],
+    "reclaim": "number",
+    "roots": [
+      "text"
+    ],
+    "scanned_files": "number"
+  },
+  "library.files_large null (shape)": {
+    "count": "number",
+    "files": [],
+    "min_bytes": "number",
+    "root": "text",
+    "total_bytes": "number"
+  },
+  "library.tiers null (shape)": [
+    {
+      "id": "text",
+      "meaning": "text",
+      "safe": "bool",
+      "title": "text"
+    }
+  ],
+  "limits.status null (shape)": {
+    "claude_connected": "bool",
+    "plans": []
+  },
+  "settings.data_info null (shape)": {
+    "bytes": "number",
+    "dir": "text",
+    "prefs_file": "text",
+    "quarantine": "text",
+    "reads": [
+      {
+        "exists": "bool",
+        "label": "text",
+        "path": "text"
+      }
+    ]
+  },
+  "settings.detect_roots null (shape)": [],
+  "settings.first_run null": {
+    "first_run": true
+  },
+  "settings.get null": {
+    "agent_budgets": {},
+    "alerts_paused_until": 0.0,
+    "appearance": "light",
+    "budget_daily": 0.0,
+    "budget_weekly": 0.0,
+    "digest_enabled": true,
+    "guard_floor_gb": 50.0,
+    "guard_rate_gb": 10.0,
+    "keep_folders": [],
+    "last_digest_week": "",
+    "launch_at_login": false,
+    "menu_bar_content": "safe",
+    "notify": true,
+    "notify_agents": true,
+    "notify_min_gb": 20.0,
+    "onboarded": false,
+    "reclaim_delete_now": true,
+    "repo_roots": null,
+    "rules_notify": true,
+    "scan_every_hours": 6,
+    "scan_on_battery": true,
+    "show_dock_icon": true,
+    "show_menu_bar": true,
+    "stale_days": 14,
+    "tools_enabled": null,
+    "tools_seen": [],
+    "units": "decimal",
+    "vault_days": 30
+  },
+  "settings.notify_state null": {
+    "digest_due": false,
+    "kinds": [
+      {
+        "actions": [],
+        "goto": "today/briefing",
+        "kind": "general"
+      },
+      {
+        "actions": [
+          "clearBuild",
+          "open"
+        ],
+        "goto": "cleanup/clean",
+        "kind": "disk"
+      },
+      {
+        "actions": [
+          "openSession",
+          "later"
+        ],
+        "goto": "sessions/live",
+        "kind": "agent"
+      },
+      {
+        "actions": [
+          "raiseBudget",
+          "seeSpend"
+        ],
+        "goto": "insights/cost",
+        "kind": "budget"
+      },
+      {
+        "actions": [
+          "undoClean",
+          "review"
+        ],
+        "goto": "cleanup/clean",
+        "kind": "rule"
+      },
+      {
+        "actions": [
+          "undoClean",
+          "review"
+        ],
+        "goto": "today/briefing",
+        "kind": "digest"
+      }
+    ],
+    "paused": false,
+    "paused_until": 0.0,
+    "week_id": "2026-W50"
+  },
+  "settings.pause_alerts {\"until\":0}": {
+    "agent_budgets": {},
+    "alerts_paused_until": 0.0,
+    "appearance": "light",
+    "budget_daily": 20.0,
+    "budget_weekly": 0.0,
+    "digest_enabled": true,
+    "guard_floor_gb": 50.0,
+    "guard_rate_gb": 10.0,
+    "keep_folders": [
+      "~/Developer/keep-me"
+    ],
+    "last_digest_week": "",
+    "launch_at_login": false,
+    "menu_bar_content": "safe",
+    "notify": true,
+    "notify_agents": true,
+    "notify_min_gb": 20.0,
+    "onboarded": false,
+    "reclaim_delete_now": true,
+    "repo_roots": [
+      "<home>/Developer"
+    ],
+    "rules_notify": true,
+    "scan_every_hours": 6,
+    "scan_on_battery": true,
+    "show_dock_icon": true,
+    "show_menu_bar": true,
+    "stale_days": 21,
+    "tools_enabled": null,
+    "tools_seen": [],
+    "units": "decimal",
+    "vault_days": 30
+  },
+  "settings.set {\"key\":\"nope\",\"value\":1}": {
+    "error": "unknown setting nope",
+    "from": "settings.set {\"key\":\"nope\",\"value\":1}"
+  },
+  "settings.set_many {\"values\":{\"stale_days\":21,\"keep_folders\":[\"~/Developer/keep-me\"],\"budget_daily\":20.0}}": {
+    "agent_budgets": {},
+    "alerts_paused_until": 0.0,
+    "appearance": "light",
+    "budget_daily": 20.0,
+    "budget_weekly": 0.0,
+    "digest_enabled": true,
+    "guard_floor_gb": 50.0,
+    "guard_rate_gb": 10.0,
+    "keep_folders": [
+      "~/Developer/keep-me"
+    ],
+    "last_digest_week": "",
+    "launch_at_login": false,
+    "menu_bar_content": "safe",
+    "notify": true,
+    "notify_agents": true,
+    "notify_min_gb": 20.0,
+    "onboarded": false,
+    "reclaim_delete_now": true,
+    "repo_roots": null,
+    "rules_notify": true,
+    "scan_every_hours": 6,
+    "scan_on_battery": true,
+    "show_dock_icon": true,
+    "show_menu_bar": true,
+    "stale_days": 21,
+    "tools_enabled": null,
+    "tools_seen": [],
+    "units": "decimal",
+    "vault_days": 30
+  },
+  "settings.set_roots {\"roots\":[\"<home>/Developer\"]}": {
+    "agent_budgets": {},
+    "alerts_paused_until": 0.0,
+    "appearance": "light",
+    "budget_daily": 20.0,
+    "budget_weekly": 0.0,
+    "digest_enabled": true,
+    "guard_floor_gb": 50.0,
+    "guard_rate_gb": 10.0,
+    "keep_folders": [
+      "~/Developer/keep-me"
+    ],
+    "last_digest_week": "",
+    "launch_at_login": false,
+    "menu_bar_content": "safe",
+    "notify": true,
+    "notify_agents": true,
+    "notify_min_gb": 20.0,
+    "onboarded": false,
+    "reclaim_delete_now": true,
+    "repo_roots": [
+      "<home>/Developer"
+    ],
+    "rules_notify": true,
+    "scan_every_hours": 6,
+    "scan_on_battery": true,
+    "show_dock_icon": true,
+    "show_menu_bar": true,
+    "stale_days": 21,
+    "tools_enabled": null,
+    "tools_seen": [],
+    "units": "decimal",
+    "vault_days": 30
+  },
+  "traces.detail {\"file\":\"<home>/.claude/projects/-sample-app/aaaa.jsonl\"}": {
+    "agent": "Claude",
+    "branch": "main",
+    "cost": 0.02535,
+    "cwd": "<home>/Developer/sample-app",
+    "detail": {
+      "compactions": [],
+      "cost": 0.02535,
+      "failed": 1,
+      "files": [
+        {
+          "added": 0,
+          "edits": 1,
+          "path": "src/billing.rs",
+          "removed": 0
+        }
+      ],
+      "helpers": [
+        {
+          "cache_read": 500,
+          "cache_write": 50,
+          "cost": 0.006338,
+          "from": "<time>",
+          "input": 1000,
+          "label": "Session start",
+          "model": "claude-sonnet-5",
+          "output": 200,
+          "requests": 1,
+          "role": "",
+          "span": null,
+          "steps": [
+            {
+              "at": "<time>",
+              "denied": false,
+              "failed": false,
+              "kind": "read",
+              "ms": 0.0,
+              "name": "Read",
+              "target": "package.json",
+              "title": "Read package.json"
+            }
+          ],
+          "to": "<time>",
+          "turn": 0
+        }
+      ],
+      "model_calls": 4,
+      "models": [
+        {
+          "cache_read": 2000,
+          "cache_write": 200,
+          "cost": 0.02535,
+          "input": 4000,
+          "model": "claude-sonnet-5",
+          "output": 800
+        }
+      ],
+      "requests": [
+        {
+          "at": "<time>",
+          "cache_read": 500,
+          "cache_write": 50,
+          "cost": 0.006338,
+          "cost_input": 0.003,
+          "cost_output": 0.003,
+          "cost_read": 0.00015,
+          "cost_write": 0.000188,
+          "from": "<time>",
+          "helper": null,
+          "input": 1000,
+          "model": "claude-sonnet-5",
+          "output": 200,
+          "saved": 0.00135,
+          "tools": 1,
+          "turn": 0
+        },
+        {
+          "at": "<time>",
+          "cache_read": 500,
+          "cache_write": 50,
+          "cost": 0.006338,
+          "cost_input": 0.003,
+          "cost_output": 0.003,
+          "cost_read": 0.00015,
+          "cost_write": 0.000188,
+          "from": "<time>",
+          "helper": 0,
+          "input": 1000,
+          "model": "claude-sonnet-5",
+          "output": 200,
+          "saved": 0.00135,
+          "tools": 1,
+          "turn": 0
+        },
+        {
+          "at": "<time>",
+          "cache_read": 500,
+          "cache_write": 50,
+          "cost": 0.006338,
+          "cost_input": 0.003,
+          "cost_output": 0.003,
+          "cost_read": 0.00015,
+          "cost_write": 0.000188,
+          "from": "<time>",
+          "helper": null,
+          "input": 1000,
+          "model": "claude-sonnet-5",
+          "output": 200,
+          "saved": 0.00135,
+          "tools": 1,
+          "turn": 0
+        },
+        {
+          "at": "<time>",
+          "cache_read": 500,
+          "cache_write": 50,
+          "cost": 0.006338,
+          "cost_input": 0.003,
+          "cost_output": 0.003,
+          "cost_read": 0.00015,
+          "cost_write": 0.000188,
+          "from": "<time>",
+          "helper": null,
+          "input": 1000,
+          "model": "claude-sonnet-5",
+          "output": 200,
+          "saved": 0.00135,
+          "tools": 0,
+          "turn": 0
+        }
+      ],
+      "seconds": 40.0,
+      "tool_calls": 3,
+      "turns": [
+        {
+          "at": "<time>",
+          "cost": 0.02535,
+          "id": 0,
+          "in_tokens": 6200,
+          "offset": 0.0,
+          "out_tokens": 800,
+          "peak_context": 1550,
+          "prompt": "fix the retry loop in src/billing.rs",
+          "replies": 3,
+          "reply": "Fixed the loop.",
+          "rss_peak": null,
+          "seconds": 40.0,
+          "spans": [
+            {
+              "added": 0,
+              "at": "<time>",
+              "denied": false,
+              "failed": true,
+              "id": 1,
+              "input": "cargo test",
+              "key": "cargo test",
+              "kind": "shell",
+              "ms": 15000.0,
+              "name": "Bash",
+              "offset": 6.349206,
+              "output": "error: test failed",
+              "removed": 0,
+              "say": "",
+              "target": "cargo test",
+              "title": "cargo test",
+              "turn": 0
+            },
+            {
+              "added": 0,
+              "at": "<time>",
+              "denied": false,
+              "failed": false,
+              "id": 2,
+              "input": "src/billing.rs\n\n− a\n\n+ b",
+              "key": "Editing files",
+              "kind": "edit",
+              "ms": 1000.0,
+              "name": "Edit",
+              "offset": 38.095238,
+              "output": "ok",
+              "removed": 0,
+              "say": "",
+              "target": "src/billing.rs",
+              "title": "Edit billing.rs",
+              "turn": 0
+            }
+          ]
+        }
+      ]
+    },
+    "facts": {
+      "cache_hit_rate": 0.322581,
+      "compactions": 0,
+      "context": [
+        1550,
+        1550,
+        1550
+      ],
+      "last_text": "Fixed the loop.",
+      "loops": [],
+      "model_switches": 0,
+      "peak_context": 1550,
+      "wait_seconds": 0.0
+    },
+    "file": "<home>/.claude/projects/-sample-app/aaaa.jsonl",
+    "first": "<time>",
+    "folder_exists": true,
+    "last": "<time>",
+    "made": {
+      "commits": 0,
+      "prs": [],
+      "pushed": false
+    },
+    "note": {
+      "starred": false,
+      "tags": [],
+      "text": "",
+      "verdict": 0
+    },
+    "outcome": {
+      "label": "Not committed",
+      "tone": "amber"
+    },
+    "project": "sample-app",
+    "readable": true,
+    "title": "fix the retry loop in src/billing.rs",
+    "tokens": 7000,
+    "usual_cost": 0.02535
+  },
+  "traces.export_markdown {\"file\":\"<home>/.claude/projects/-sample-app/aaaa.jsonl\"}": {
+    "path": "<home>/Downloads/trace-aaaa.md"
+  },
+  "traces.history null": {
+    "agents": [
+      "Claude",
+      "Codex",
+      "Pi",
+      "OpenCode"
+    ],
+    "bytes": 3326,
+    "chart": [
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          1,
+          1,
+          0,
+          0
+        ],
+        "day": "<time>"
+      },
+      {
+        "counts": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "day": "<time>"
+      }
+    ],
+    "has_more": false,
+    "rows": [
+      {
+        "agent": "Pi",
+        "branch": "",
+        "bytes": 488,
+        "cost": 0.5,
+        "cwd": "<home>/Developer/sample-app",
+        "first": "<time>",
+        "folder_exists": true,
+        "id": "<home>/.pi/agent/sessions/s/p.jsonl",
+        "last": "<time>",
+        "note": {
+          "starred": false,
+          "tags": [],
+          "text": "",
+          "verdict": 0
+        },
+        "outcome": {
+          "label": "Running",
+          "tone": "blue"
+        },
+        "project": "sample-app",
+        "prs": [],
+        "resumable": true,
+        "session_id": "cccc",
+        "title": "tidy the readme",
+        "tokens": 15,
+        "trace": null
+      },
+      {
+        "agent": "Codex",
+        "branch": "",
+        "bytes": 540,
+        "cost": 0.004938,
+        "cwd": "<home>/Developer/sample-app",
+        "first": "<time>",
+        "folder_exists": true,
+        "id": "<home>/.codex/sessions/2026/01/01/rollout-b.jsonl",
+        "last": "<time>",
+        "note": {
+          "starred": false,
+          "tags": [],
+          "text": "",
+          "verdict": 0
+        },
+        "outcome": {
+          "label": "Finished",
+          "tone": "gray"
+        },
+        "project": "sample-app",
+        "prs": [],
+        "resumable": true,
+        "session_id": "bbbb",
+        "title": "port the parser",
+        "tokens": 2300,
+        "trace": null
+      },
+      {
+        "agent": "Claude",
+        "branch": "main",
+        "bytes": 2298,
+        "cost": 0.02535,
+        "cwd": "<home>/Developer/sample-app",
+        "first": "<time>",
+        "folder_exists": true,
+        "id": "<home>/.claude/projects/-sample-app/aaaa.jsonl",
+        "last": "<time>",
+        "note": {
+          "starred": false,
+          "tags": [],
+          "text": "",
+          "verdict": 0
+        },
+        "outcome": {
+          "label": "Not committed",
+          "tone": "amber"
+        },
+        "project": "sample-app",
+        "prs": [],
+        "resumable": true,
+        "session_id": "aaaa",
+        "title": "fix the retry loop in src/billing.rs",
+        "tokens": 7000,
+        "trace": {
+          "active_seconds": 40.0,
+          "compactions": 0,
+          "edits": 1,
+          "files": 1,
+          "last_text": "Fixed the loop.",
+          "loop_note": null,
+          "loops": 0,
+          "peak_context": 1550,
+          "prompts": 1,
+          "tool_calls": 2,
+          "tool_errors": 1,
+          "top_files": [
+            [
+              "src/billing.rs",
+              1
+            ]
+          ],
+          "wait_seconds": 0.0
+        }
+      }
+    ],
+    "shown": 3,
+    "stats": {
+      "active_seconds": 40.0,
+      "avg_cost": 0.176763,
+      "cache_read": 2500.0,
+      "cache_write": 200.0,
+      "cost": 0.530288,
+      "cost_per_merged": 0.0,
+      "edits": 1,
+      "fail_rate": 0.5,
+      "hourly": false,
+      "input": 5510.0,
+      "loops": 0,
+      "merged_prs": 0,
+      "output": 1105.0,
+      "period": 7,
+      "series": {
+        "active": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          40.0
+        ],
+        "cost": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.030288,
+          0.5
+        ],
+        "errors": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "sessions": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          3.0
+        ],
+        "tokens": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          9300.0,
+          15.0
+        ],
+        "tool_calls": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          2.0
+        ]
+      },
+      "sessions": 3,
+      "tokens": 9315.0,
+      "tool_calls": 2,
+      "tool_errors": 1
+    },
+    "tags": [],
+    "total": 3
+  },
+  "traces.logs null": {
+    "days": 30,
+    "errors": 1,
+    "found": 1,
+    "groups": [
+      {
+        "count": 1,
+        "first": "<time>",
+        "key": "error|bash|cargo test|",
+        "last": "<time>",
+        "level": "error",
+        "projects": [
+          "sample-app"
+        ],
+        "recent": [
+          {
+            "at": "<time>",
+            "file": "<home>/.claude/projects/-sample-app/aaaa.jsonl",
+            "id": "<home>/.claude/projects/-sample-app/aaaa.jsonlaaaa-1",
+            "level": "error",
+            "message": "Bash failed: cargo test",
+            "project": "sample-app",
+            "session": "fix the retry loop in src/billing.rs",
+            "tool": "Bash",
+            "what": "cargo test",
+            "why": "error: test failed"
+          }
+        ],
+        "sessions": 1,
+        "title": "cargo test failed",
+        "why": "error: test failed"
+      }
+    ],
+    "projects": [
+      "sample-app"
+    ],
+    "shown": 1,
+    "slots": [
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "total": 1
+  },
+  "traces.note_set {\"id\":\"<home>/.claude/projects/-sample-app/aaaa.jsonl\",\"starred\":true,\"tags\":[\"sample\"],\"text\":\"note\"} (shape)": {
+    "starred": "bool",
+    "tags": [
+      "text"
+    ],
+    "text": "text",
+    "verdict": "number"
+  },
+  "traces.notes null": {
+    "notes": {
+      "<home>/.claude/projects/-sample-app/aaaa.jsonl": {
+        "starred": true,
+        "tags": [
+          "sample"
+        ],
+        "text": "note",
+        "verdict": 0
+      }
+    },
+    "tags": [
+      "sample"
+    ]
+  },
+  "traces.prompts null": {
+    "days": 30,
+    "has_more": false,
+    "pattern": {
+      "file_n": 1,
+      "file_turns": 3.0,
+      "long_n": 0,
+      "long_turns": 0.0,
+      "median_words": 6.0,
+      "plain_n": 0,
+      "plain_turns": 0.0,
+      "short_n": 1,
+      "short_turns": 3.0
+    },
+    "rows": [
+      {
+        "at": "<time>",
+        "cost": 0.019013,
+        "file": "<home>/.claude/projects/-sample-app/aaaa.jsonl",
+        "id": "<home>/.claude/projects/-sample-app/aaaa.jsonl#0",
+        "in_tokens": 4650,
+        "index": 0,
+        "out_tokens": 600,
+        "peak_context": 1550,
+        "project": "sample-app",
+        "seconds": 40.0,
+        "session": "fix the retry loop in src/billing.rs",
+        "text": "fix the retry loop in src/billing.rs",
+        "turns": 3,
+        "wait_before": 0.0,
+        "words": 6
+      }
+    ],
+    "shown": 1,
+    "total": 1,
+    "total_cost": 0.019013
+  },
+  "traces.share_scan {\"file\":\"<home>/.claude/projects/-sample-app/aaaa.jsonl\"} (shape)": {
+    "empty": "bool",
+    "found": [
+      {
+        "count": "number",
+        "id": "text",
+        "label": "text",
+        "sample": "text",
+        "tone": "text"
+      }
+    ]
+  },
+  "traces.timeline {\"hours\":48} (shape)": {
+    "from": "number",
+    "sessions": [
+      {
+        "agent": "text",
+        "cost": "number",
+        "errors": "number",
+        "file": "text",
+        "first": "number",
+        "last": "number",
+        "outcome": "text",
+        "project": "text",
+        "spans": [
+          [
+            "number"
+          ]
+        ],
+        "title": "text",
+        "tone": "text"
+      }
+    ],
+    "to": "number",
+    "total": "number"
+  }
+}
