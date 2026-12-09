@@ -6,17 +6,17 @@
 
 It reads from your own disk. There is no account.
 
-This folder is the app's source. Downloads, bug reports and requests live in the public repository, [afterwardai/afterward](https://github.com/afterwardai/afterward).
+This folder is the app's source. The website is [after-ward.com](https://after-ward.com). Downloads, bug reports and requests live in the public repository, [afterwardai/afterward](https://github.com/afterwardai/afterward).
 
 ## What it does
 
 - **Cleanup.** Worktrees, build folders (`target`, `node_modules` and so on) and caches, sorted by what losing them would cost: rebuildable, on a remote, or only on this Mac.
-- **Traces.** A session from your first prompt to its last tool call, with the cost of each request and of any helper agents it started. Compare two sessions side by side.
+- **Traces.** A session from your first prompt to its last tool call. A summary page shows where it ended up (pull request, commits, files changed), what it cost and what needs a look. A timeline you can drag to zoom, a table of every request with its cost and cache hit rate, and a step list. Compare two sessions side by side.
 - **Menu bar.** What is safe to clear, what you spent today and who needs you. Scans run on a schedule you set.
 - **Safety check.** Skills, MCP servers and hooks that run with your permissions, with the ones worth a second look on top. A skill can be quarantined and restored later.
 - **Disk.** A storage map, large and duplicate files, Docker and OrbStack data, and apps removed together with what they leave in your Library.
 - **Local models.** Ollama, LM Studio, Hugging Face, llama.cpp, ComfyUI and Whisper downloads in one list.
-- **Budgets.** Daily and weekly spending limits, and a limit for each agent.
+- **Budgets.** Daily and weekly spending limits, a limit for each agent, and how close each plan is to running out.
 
 ## Supported tools
 
