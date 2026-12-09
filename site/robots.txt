@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://after-ward.com/sitemap.xml
+Sitemap: https://app.after-ward.com/sitemap.xml
