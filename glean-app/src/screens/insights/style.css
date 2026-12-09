@@ -47,3 +47,4 @@
 .in-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
 .in-spin { color: var(--faint); }
 @media (max-width: 720px) { .in-find { grid-template-columns: 1fr; } .in-find .val { text-align: left; } .in-row { padding: 10px 16px; } .in-panel .in-body, .in-panel .ch { padding-left: 16px; padding-right: 16px; } }
+.in-mark { stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; opacity: .55; }

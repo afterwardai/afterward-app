@@ -6,6 +6,7 @@ import { Mark } from "./brand";
 import { ago, bytes } from "./format";
 import { Ico } from "./icons";
 import { Btn, useLoad } from "./kit";
+import { PlanMeters, samplePlans, type Plan } from "./limits";
 import { applyAppearance, type Look } from "./screens/settings/appearance";
 import "./screens/settings/style.css";
 
@@ -13,13 +14,13 @@ interface Waiting { pid: number; kind: string; project: string; title: string; r
 interface Status {
   last: { at: number; safe_bytes: number; projects: number; workspaces: number } | null; scanning: boolean;
   spend: { today: number; yesterday: number; days: { date: string; cost: number }[] }; budget_daily: number;
-  disk_total: number; disk_free: number; agents: { running: number; working: number; needs_input: number; waiting: Waiting[] } | null;
+  disk_total: number; disk_free: number; agents: { running: number; working: number; needs_input: number; waiting: Waiting[] } | null; plans: Plan[];
 }
 
 const sample = (): Status => ({
   last: { at: Date.now() / 1000 - 7200, safe_bytes: 103e9, projects: 13, workspaces: 7 }, scanning: false,
   spend: { today: 12.4, yesterday: 18.1, days: [8.2, 21.4, 15.9, 26.3, 9.1, 18.1, 12.4].map((cost, i) => ({ date: new Date(Date.now() - (6 - i) * 864e5).toISOString().slice(0, 10), cost })) },
-  budget_daily: 30, disk_total: 994e9, disk_free: 612e9,
+  plans: samplePlans(), budget_daily: 30, disk_total: 994e9, disk_free: 612e9,
   agents: { running: 4, working: 2, needs_input: 1, waiting: [{ pid: 1, kind: "Claude Code", project: "web-app", title: "Add a CSV export to the orders table", route: "sessions/live" }] },
 });
 
@@ -58,6 +59,7 @@ export function Popover() {
             <i className="dock-dot wait" aria-hidden="true" /><span><b>{w.kind} needs you in {w.project}</b><small>{w.title}</small></span><span aria-hidden="true">›</span>
           </button>
         ))}
+        {s.plans.length > 0 && <button className="card pop-limits" onClick={() => open("agents/budgets")} title="Open Budgets"><small>Plan limits</small><PlanMeters plans={s.plans} /></button>}
         <Space s={s} />
         <Spent s={s} />
       </>}

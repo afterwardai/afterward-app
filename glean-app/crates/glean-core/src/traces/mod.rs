@@ -2,7 +2,7 @@
 //! The window calls `traces.<method>` through `glean_core::dispatch`; everything below is worked out here, not in the UI.
 //!
 //! Methods: history, detail, prompts, logs, live, notes, note_set, share_scan, share_save, export_markdown, export_good_runs,
-//! resume, reveal, trash_log.
+//! resume, reveal, open_pr, trash_log.
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -15,6 +15,8 @@ pub mod lists;
 pub mod live;
 pub mod memlog;
 pub mod notes;
+pub mod opencode;
+pub mod outcome;
 pub mod parse;
 pub mod pricing;
 pub mod share;
@@ -34,7 +36,43 @@ fn text<'a>(v: &'a Value, k: &str) -> Result<&'a str, String> { v.get(k).and_the
 /// A session log the UI named, checked to be a real session log in an agent's folder before anything reads or acts on it.
 fn log_file(v: &Value) -> Result<PathBuf, String> { share::trash_plan(text(v, "file")?, &share::session_roots()) }
 
+/// The OpenCode database and session a file argument names, if it names one.
+fn opencode_session(v: &Value) -> Option<(PathBuf, String)> {
+    let db = opencode::db_path()?;
+    let id = opencode::session_in(v.get("file")?.as_str()?, &db)?;
+    Some((db, id))
+}
+
+/// What can be done with an OpenCode session. It is one row in a shared database, so nothing here changes or removes it.
+fn opencode_call(method: &str, db: &Path, id: &str) -> Option<Result<Value, String>> {
+    let sum = opencode::summary(db, id)?;
+    Some(match method {
+        "detail" => detail_of(Path::new(&sum.file), &sum, opencode::detail(db, id)),
+        "export_markdown" => export(Path::new(&sum.file), &sum, &opencode::detail(db, id)),
+        "resume" => resume(Path::new(&sum.file), &sum),
+        _ => Err("OpenCode keeps every session in one database, so this is not available for its sessions.".into()),
+    })
+}
+
+fn export(file: &Path, sum: &parse::Summary, det: &detail::Detail) -> Result<Value, String> {
+    let note = notes::with(|n| n.get(&file.to_string_lossy()));
+    let agent = if sum.agent.is_empty() { "Claude" } else { &sum.agent };
+    let md = share::session_markdown(if sum.title.is_empty() { &sum.cwd } else { &sum.title }, agent, &sum.project(), "", det, &note);
+    let p = share::save_download(&share::downloads_dir(), &format!("trace-{}.md", sum.session_id.chars().take(12).collect::<String>()), &md)?;
+    Ok(json!({ "path": p }))
+}
+
+fn resume(file: &Path, sum: &parse::Summary) -> Result<Value, String> {
+    let script = share::resume_script(&sum.agent, &sum.session_id, &file.to_string_lossy(), &sum.cwd).ok_or("This session cannot be resumed from here.")?;
+    if !history::folder_exists(&sum.cwd) { return Err("The session's folder is gone, so there is nothing to resume in.".into()) }
+    share::open_resume(&script, &sum.session_id)?;
+    Ok(json!({ "ok": true }))
+}
+
 pub fn call(method: &str, a: &Value) -> Result<Value, String> {
+    if matches!(method, "detail" | "export_markdown" | "resume" | "reveal" | "trash_log" | "share_scan" | "share_save") {
+        if let Some(done) = opencode_session(a).and_then(|(db, id)| opencode_call(method, &db, &id)) { return done }
+    }
     match method {
         "history" => {
             let q: history::Query = args(a)?;
@@ -45,6 +83,7 @@ pub fn call(method: &str, a: &Value) -> Result<Value, String> {
         "detail" => detail_call(&log_file(a)?),
         "prompts" => crate::json(lists::prompts(&sessions(), &args(a)?)),
         "logs" => crate::json(lists::logs(&sessions(), &args(a)?)),
+        "timeline" => Ok(lists::timeline(&sessions(), a.get("hours").and_then(Value::as_i64).unwrap_or(24), chrono::Utc::now(), &outcome::states())),
         "live" => crate::json(live::live(a.get("record").and_then(Value::as_bool).unwrap_or(false))),
         "notes" => Ok(notes::with(|n| json!({ "notes": n.notes, "tags": n.all_tags() }))),
         "note_set" => {
@@ -75,12 +114,7 @@ pub fn call(method: &str, a: &Value) -> Result<Value, String> {
         }
         "export_markdown" => {
             let f = log_file(a)?;
-            let sum = index::summary_of(&f);
-            let det = detail::load(&f);
-            let note = notes::with(|n| n.get(&f.to_string_lossy()));
-            let md = share::session_markdown(if sum.title.is_empty() { &sum.cwd } else { &sum.title }, &sum.agent, &sum.project(), "", &det, &note);
-            let p = share::save_download(&share::downloads_dir(), &format!("trace-{}.md", sum.session_id.chars().take(8).collect::<String>()), &md)?;
-            Ok(json!({ "path": p }))
+            export(&f, &index::summary_of(&f), &detail::load(&f))
         }
         "export_good_runs" => {
             let all = sessions();
@@ -88,7 +122,11 @@ pub fn call(method: &str, a: &Value) -> Result<Value, String> {
             let good: Vec<&index::Session> = all.iter().filter(|s| map.get(s.id()).is_some_and(|n| n.verdict == 1)).collect();
             if good.is_empty() { return Err("No runs are marked good yet. Press the thumbs-up on a trace first.".into()) }
             let lines: Vec<String> = good.iter().map(|s| {
-                let det = if s.agent() == "Claude" { detail::load(Path::new(s.id())) } else { Default::default() };
+                let det = match opencode_session(&json!({ "file": s.id() })) {
+                    Some((db, id)) => opencode::detail(&db, &id),
+                    None if s.agent() == "Claude" => detail::load(Path::new(s.id())),
+                    None => Default::default(),
+                };
                 let n = map.get(s.id()).cloned().unwrap_or_default();
                 json!({ "session": s.sum.session_id, "agent": s.agent(), "project": s.project(), "title": s.title(),
                     "turns": det.turns.iter().map(|t| json!({ "prompt": t.prompt, "reply": t.reply, "tools": t.spans.iter().map(|x| x.name.clone()).collect::<Vec<_>>(), "failed_steps": t.spans.iter().filter(|x| x.failed).count() })).collect::<Vec<_>>(),
@@ -99,10 +137,15 @@ pub fn call(method: &str, a: &Value) -> Result<Value, String> {
         }
         "resume" => {
             let f = log_file(a)?;
+            resume(&f, &index::summary_of(&f))
+        }
+        // Only an address this session's own log recorded is opened.
+        "open_pr" => {
+            let f = log_file(a)?;
+            let url = text(a, "url")?;
             let sum = index::summary_of(&f);
-            let script = share::resume_script(&sum.agent, &sum.session_id, &f.to_string_lossy(), &sum.cwd).ok_or("This session cannot be resumed from here.")?;
-            if !history::folder_exists(&sum.cwd) { return Err("The session's folder is gone, so there is nothing to resume in.".into()) }
-            share::open_resume(&script, &sum.session_id)?;
+            if !url.starts_with("https://github.com/") || !sum.made.prs.iter().any(|p| p.url == url) { return Err("That pull request is not from this session.".into()) }
+            std::process::Command::new("open").arg(url).status().map_err(|e| e.to_string())?;
             Ok(json!({ "ok": true }))
         }
         "reveal" => { share::reveal(&log_file(a)?)?; Ok(json!({ "ok": true })) }
@@ -121,8 +164,12 @@ pub fn call(method: &str, a: &Value) -> Result<Value, String> {
 
 fn detail_call(file: &Path) -> Result<Value, String> {
     let sum = index::summary_of(file);
-    let claude = sum.agent.is_empty() || sum.agent == "Claude";
-    let mut det = if claude { detail::load(file) } else { Default::default() };
+    let det = if sum.agent.is_empty() || sum.agent == "Claude" { detail::load(file) } else { Default::default() };
+    detail_of(file, &sum, det)
+}
+
+fn detail_of(file: &Path, sum: &parse::Summary, mut det: detail::Detail) -> Result<Value, String> {
+    let full = index::read_in_full(&sum.agent);
     // Memory the live sampler saw while each prompt ran.
     let samples = memlog::read(&memlog::log_path());
     if !samples.is_empty() {
@@ -138,15 +185,18 @@ fn detail_call(file: &Path) -> Result<Value, String> {
         lists::median(&costs)
     };
     let note = notes::with(|n| n.get(&file.to_string_lossy()));
+    // One session was asked for, so it is worth a moment to ask GitHub where its pull requests stand.
+    let states = outcome::refresh(&sum.made.prs.iter().map(|p| p.url.clone()).collect::<Vec<_>>());
     let cache_total = det.models.iter().map(|m| m.input + m.cache_read + m.cache_write).sum::<u64>();
     let cache_read = det.models.iter().map(|m| m.cache_read).sum::<u64>();
     Ok(json!({
-        "file": file, "agent": if claude { "Claude" } else { &sum.agent }, "readable": claude && !det.turns.is_empty(),
+        "file": file, "agent": if sum.agent.is_empty() { "Claude" } else { &sum.agent }, "readable": full && !det.turns.is_empty(),
         "title": if sum.title.is_empty() { "Untitled session".to_string() } else { sum.title.clone() },
         "project": sum.project(), "cwd": sum.cwd, "branch": sum.branch, "first": sum.first, "last": sum.last,
         "folder_exists": history::folder_exists(&sum.cwd),
         "cost": sum.cost, "usual_cost": usual, "tokens": sum.tokens(),
-        "outcome": history::outcome(sum.last.unwrap_or_default()),
+        "outcome": history::outcome(sum.last.unwrap_or_default(), sum, full, &states),
+        "made": { "prs": outcome::with_states(&sum.made, &states), "commits": sum.made.commits, "pushed": sum.made.pushed },
         "facts": {
             "last_text": sum.last_text.chars().take(700).collect::<String>(), "wait_seconds": sum.wait_seconds, "peak_context": sum.peak_context,
             "compactions": sum.compactions, "loops": sum.loops, "context": sum.context, "model_switches": sum.model_switches,

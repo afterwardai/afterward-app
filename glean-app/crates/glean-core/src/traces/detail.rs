@@ -108,7 +108,7 @@ fn text_of(content: Option<&Value>) -> String {
 }
 
 /// A step in words a person would use, and what it acted on.
-struct Act { kind: &'static str, title: String, target: String, key: String }
+pub(super) struct Act { pub kind: &'static str, pub title: String, pub target: String, pub key: String }
 
 /// A command as one reads it in a list: without the trip to its folder, and with short paths.
 /// The full command stays in the step's input.
@@ -130,7 +130,7 @@ fn bare_command(c: &str, cwd: &str) -> String {
     home.replace_all(&out, "~").into_owned()
 }
 
-fn describe(name: &str, input: &Value, cwd: &str) -> Act {
+pub(super) fn describe(name: &str, input: &Value, cwd: &str) -> Act {
     let text = |k: &str| input.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
     let act = |kind: &'static str, title: String, target: &str, key: &str| Act { kind, title, target: target.to_string(), key: key.to_string() };
     let file = text("file_path").or_else(|| text("notebook_path")).map(|p| short_path(p, cwd));
@@ -374,7 +374,7 @@ pub fn load(path: &Path) -> Detail {
 }
 
 /// Puts every turn and tool call on one working-time axis (time you were away is left out), and totals the rest.
-fn finish(d: &mut Detail, mut files: Vec<FileEdit>, mut models: Vec<ModelCost>) {
+pub(super) fn finish(d: &mut Detail, mut files: Vec<FileEdit>, mut models: Vec<ModelCost>) {
     let empty_start = |t: &Turn| t.replies == 0 && t.spans.is_empty() && t.prompt == "Session start";
     if d.turns.first().is_some_and(empty_start) { d.turns.remove(0); for q in &mut d.requests { q.turn = q.turn.saturating_sub(1) } for h in &mut d.helpers { h.turn = h.turn.saturating_sub(1) } }
     for (i, t) in d.turns.iter_mut().enumerate() { t.id = i; for s in &mut t.spans { s.turn = i } }

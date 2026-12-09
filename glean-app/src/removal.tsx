@@ -1,6 +1,6 @@
 // Watching things leave: one list from the first item to the last, each marked as the core reports it.
 // The marks may trail the work, so they can be followed by eye, but they never run ahead of it.
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { refreshActivity, useTask } from "./activity";
 import { bytes } from "./format";
 import { Ico } from "./icons";
@@ -11,6 +11,19 @@ export interface RemovalItem { id: string; name: string; detail: string; bytes: 
 export interface RemovalResult { why: Record<string, string>; freed: number }
 export interface Skipped { name: string; why: string }
 export interface Run { since: number; taskKey: string; items: RemovalItem[]; skipped: Skipped[]; result: RemovalResult | null }
+
+// The latest run of each kind, kept outside the page that started it, so the sidebar can show it from anywhere.
+type Kept = { run: Run; trash: boolean };
+let runs: Record<string, Kept> = {};
+const watchers = new Set<() => void>();
+export function keepRun(run: Run, trash: boolean) { runs = { ...runs, [run.taskKey]: { run, trash } }; watchers.forEach((f) => f()); }
+export function dropRun(taskKey: string) { const { [taskKey]: _, ...rest } = runs; runs = rest; watchers.forEach((f) => f()); }
+const subscribe = (f: () => void) => { watchers.add(f); return () => { watchers.delete(f); }; };
+/** The run behind a task, if this window started it. */
+export function useKeptRun(taskKey: string, startedMs: number): Kept | null {
+  const kept = useSyncExternalStore(subscribe, () => runs[taskKey]);
+  return kept && startedMs >= kept.run.since - 1000 ? kept : null;
+}
 
 // "going", not "moving" or "now": both classes already style other things.
 type State = "waiting" | "going" | "moved" | "failed";

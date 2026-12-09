@@ -139,6 +139,7 @@ pub fn resume_script(agent: &str, session_id: &str, file: &str, cwd: &str) -> Op
         "Claude" => format!("claude --resume {}", shell_quote(session_id)),
         "Codex" => format!("codex resume {}", shell_quote(session_id)),
         "Pi" => format!("pi --session {}", shell_quote(file)),
+        "OpenCode" => format!("opencode --session {}", shell_quote(session_id)),
         _ => return None,
     };
     Some(format!("#!/bin/zsh -l\ncd {} && {cmd}\n", shell_quote(cwd)))

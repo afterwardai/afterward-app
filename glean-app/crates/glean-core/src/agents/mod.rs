@@ -360,10 +360,12 @@ fn hooks_page() -> Value {
 
 // MARK: Budgets
 
-/// TODO(insights): spend per day, week and agent comes from the cost estimate in the `insights` module, which does not
-/// expose anything yet. When it does, fill `spend` here (today, week, by agent id). Limits are stored and enforced by
-/// whoever reads `spend` and `limits`; they are a warning, never a block.
-fn spend() -> Value { json!({ "available": false, "today": null, "week": null, "by_agent": {} }) }
+/// From the same local logs and list prices as Cost. A budget is a warning, never a block.
+fn spend() -> Value {
+    if cfg!(test) { return json!({ "available": false, "today": null, "week": null, "by_agent": {} }) }
+    let s = crate::background::spend();
+    json!({ "available": true, "today": s.today, "week": s.week, "by_agent": s.by_agent })
+}
 
 fn budgets() -> Value {
     let p = settings::load();
@@ -374,8 +376,8 @@ fn budgets() -> Value {
         "limits": { "daily": p.budget_daily, "weekly": p.budget_weekly },
         "agents": agents,
         "spend": spend(),
-        "caps": { "daily": 1000.0, "weekly": 5000.0, "agent": 1000.0 },
-        "note": "Budgets are a warning, not a block: Glean never pauses or stops an agent.",
+        "caps": { "daily": prefs::MAX_DAILY, "weekly": prefs::MAX_WEEKLY, "agent": prefs::MAX_DAILY },
+        "note": "Budgets are a warning, not a block: Afterward never pauses or stops an agent.",
     })
 }
 

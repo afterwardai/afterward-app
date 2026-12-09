@@ -20,7 +20,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ni { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; background: none; border-radius: 8px; color: var(--muted); text-align: left; }
 .ni .ico { flex: none; }
 .ni:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); } .ni.on { background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 86%, #fff), var(--primary)); color: var(--on-primary); font-weight: 500; box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 1px 2px rgba(20,20,19,.16); }
-.pg { overflow: auto; min-width: 0; } .page { max-width: 1240px; padding: 44px 28px 40px; display: flex; flex-direction: column; gap: 16px; }
+.pg-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; } .pg-drag { flex: none; height: 28px; }
+.pg { flex: 1; min-height: 0; overflow: auto; min-width: 0; } .pg .page { padding-top: 16px; } .page { max-width: 1240px; padding: 44px 28px 40px; display: flex; flex-direction: column; gap: 16px; }
 .lead { font-size: 30px; font-weight: 600; letter-spacing: -.02em; margin: 0 0 2px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); min-width: 0; } .pad { padding: 16px 20px; }
 .dim { color: var(--muted); } .faint { color: var(--faint); } .mono { font-family: var(--mono); font-size: 12px; }
@@ -174,9 +175,19 @@ input[type="checkbox"] { accent-color: var(--primary); }
 .agent-link { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; white-space: nowrap; }
 
 /* Activity: agents, background tasks and notifications, pinned to the foot of the sidebar. */
-.sb { min-height: 0; overflow-y: auto; }
+/* Only the page list scrolls, so nothing slides under the window buttons. */
+.sb { min-height: 0; }
 .sb > * { flex: none; }
-.dock { margin-top: auto; display: flex; flex-direction: column; gap: 2px; padding-top: 12px; border-top: 1px solid var(--line); }
+.sb > nav { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.sb > nav > * { flex: none; }
+.dock { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
+.dock-bar { display: flex; align-items: center; gap: 4px; }
+.dock-now { flex: 1; min-width: 0; }
+.dock-more { flex: none; color: var(--faint); }
+.dock-fly { position: fixed; z-index: 30; left: 224px; bottom: 10px; width: 300px; max-height: min(420px, calc(100vh - 60px)); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 1px 2px rgba(20,20,19,.08), 0 18px 40px -16px rgba(20,20,19,.4); }
+.dock-fly > * { flex: none; }
+.dock-group { display: flex; flex-direction: column; gap: 2px; }
+.dock-fly > * + .dock-group { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
 .dock-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
 .dock-row.elink:hover, button.dock-row:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); color: var(--fg); text-decoration: none; }
 .dock-row.sub { padding-left: 24px; padding-top: 2px; padding-bottom: 2px; }
@@ -192,13 +203,15 @@ input[type="checkbox"] { accent-color: var(--primary); }
 @keyframes dock-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .dock-spin { animation: none; } }
 .dock-task { display: flex; align-items: center; min-width: 0; } .dock-task .dock-row { flex: 1; }
-.dock-task.done .dock-row > .ico { color: var(--ok); } .dock-task.failed .dock-row > .ico, .dock-task.failed small { color: var(--bad); }
+.dock-task.done .dock-row > .ico, .dock-now > .dock-row.done > .ico { color: var(--ok); }
+.dock-now > .dock-row.failed > .ico { color: var(--bad); } .dock-task.failed .dock-row > .ico, .dock-task.failed small { color: var(--bad); }
 .dock-x { flex: none; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: none; color: var(--faint); cursor: pointer; }
 .dock-x:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg); }
 .dock-x:focus-visible, .dock-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.dock-inbox em { font-style: normal; font-size: 11px; font-weight: 600; min-width: 18px; padding: 0 5px; border-radius: 999px; text-align: center; background: var(--primary); color: #fff; }
-/* Notifications stays in reach when the sidebar has to scroll */
-.dock-inbox { position: sticky; bottom: 0; background: var(--sec); box-shadow: 0 12px 0 var(--sec); } button.dock-row.dock-inbox:hover { background: color-mix(in srgb, var(--fg) 6%, var(--sec)); }
+.dock-inbox { flex: none; position: relative; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.dock-inbox:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); color: var(--fg); }
+.dock-inbox:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.dock-inbox em { position: absolute; top: 0; right: -2px; font-style: normal; font-size: 10px; line-height: 15px; font-weight: 600; min-width: 15px; padding: 0 4px; border-radius: 999px; text-align: center; background: var(--primary); color: var(--on-primary); }
 /* Removal: one list from first item to last. Cobalt while it works, status colours only for how it ended. */
 .rm { display: flex; flex-direction: column; gap: 16px; }
 .rm-head { position: sticky; top: -16px; z-index: 1; display: flex; flex-direction: column; gap: 12px; margin-top: -16px; padding: 16px 0 12px; background: var(--card); border-bottom: 1px solid var(--line); }
@@ -264,6 +277,8 @@ html.is-popover, html.is-popover body { background: transparent; overflow: hidde
 .pop-legend { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; } .pop-legend b { color: var(--primary); font-weight: 600; }
 .pop .pop-go { width: 100%; justify-content: center; margin-top: 12px; }
 .pop button.pop-spend, .pop-wait { width: 100%; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.pop button.pop-limits { display: block; width: 100%; text-align: left; color: inherit; font: inherit; cursor: pointer; padding: 12px 14px; }
+.pop button.pop-limits > small { display: block; margin-bottom: 8px; }
 .pop button.pop-spend { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding: 12px 14px; }
 .pop-days { display: flex; align-items: flex-end; gap: 5px; } .pop-days > span { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 14px; }
 .pop-days i { display: block; width: 100%; border-radius: 3px 3px 1px 1px; background: color-mix(in srgb, var(--primary) 30%, var(--card)); } .pop-days i.today { background: var(--primary); } .pop-days i.over { background: var(--warn); }
@@ -274,3 +289,18 @@ html.is-popover, html.is-popover body { background: transparent; overflow: hidde
 .pop footer { display: flex; align-items: center; gap: 8px; padding: 0 0 0 6px; } .pop footer > span { flex: 1; font-size: 12px; }
 .pop-icon { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; } .pop-icon:hover:not(:disabled) { background: var(--sec); color: var(--fg); } .pop-icon:disabled { opacity: .4; cursor: default; }
 .pop button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+/* Plan limits */
+.lim { display: flex; flex-direction: column; gap: 12px; }
+.lim-plan > b { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; } .lim-plan > b small { font-weight: 400; }
+.lim-row { display: grid; grid-template-columns: 56px minmax(60px, 1fr) 40px; align-items: center; gap: 4px 8px; padding: 4px 0; }
+.lim-row .bar { width: 100%; } .lim-pct { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.lim-name { color: var(--muted); } .lim-row small { grid-column: 2 / -1; } .lim-warn { color: var(--warn); }
+.lim-card { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.lim-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.lim-card .lim { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px 32px; }
+.lim-card p { margin: 0; }
+/* The menu bar has little height: one line a window, and words only when one will run out. */
+.pop .lim { gap: 8px; } .pop .lim-row { padding: 2px 0; } .pop .lim-plan > b { margin-bottom: 0; }
+.pop .lim-row small.faint { display: none; } .pop .lim-row small.lim-warn { color: var(--warn); }
+.task-bar { width: 100%; height: 6px; appearance: none; -webkit-appearance: none; border: 0; border-radius: 3px; overflow: hidden; background: var(--line); } .task-bar::-webkit-progress-bar { background: var(--line); } .task-bar::-webkit-progress-value { background: var(--primary); } .task-steps { list-style: none; margin: 0; padding: 0; } .task-steps li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); min-width: 0; } .task-steps .mono { overflow-wrap: anywhere; } .task-steps li.failed { color: var(--bad); }

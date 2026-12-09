@@ -105,7 +105,7 @@ export const sampleHooks = (): HooksPage => ({
 });
 export const sampleBudgets = (): BudgetsPage => ({
   limits: { daily: 20, weekly: 100 }, agents: [{ id: "claude", name: "Claude Code", limit: 25 }, { id: "codex", name: "Codex", limit: null }, { id: "pi", name: "Pi", limit: null }],
-  spend: { available: false, today: null, week: null, by_agent: {} }, caps: { daily: 1000, weekly: 5000, agent: 1000 },
+  spend: { available: true, today: 12.4, week: 118.4, by_agent: { claude: 9.8, codex: 2.6 } }, caps: { daily: 100_000, weekly: 500_000, agent: 100_000 },
   note: "Budgets are a warning, not a block: Afterward never pauses or stops an agent.",
 });
 
@@ -121,7 +121,7 @@ const nf1 = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 const nf0 = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 export const num = (n: number) => nf0.format(n);
 export const cpu = (n: number) => `${nf1.format(n)}%`;
-export const money = (n: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", minimumFractionDigits: n % 1 === 0 ? 0 : 2 }).format(n);
+export const money = (n: number) => new Intl.NumberFormat(undefined, { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol", minimumFractionDigits: n % 1 === 0 ? 0 : 2 }).format(n);
 export function dur(s: number): string {
   if (s >= 86_400) return `${Math.floor(s / 86_400)}d ${Math.floor((s % 86_400) / 3600)}h`;
   if (s >= 3600) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;

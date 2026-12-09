@@ -15,8 +15,8 @@ const fromNote = (n: Note, fresh: Set<number>): Row => {
   const failed = n.title.endsWith(" failed");
   return {
     key: `n${n.id}`, at: n.at_ms, title: n.title, body: n.body, route: n.route, agent, unread: fresh.has(n.id),
-    icon: n.kind === "disk" ? "disk" : failed ? "warn" : n.kind === "agent" ? "bell" : "check",
-    tone: failed || n.kind === "disk" ? "bad" : n.kind === "agent" ? "" : "ok",
+    icon: n.kind === "disk" ? "disk" : n.kind === "spend" ? "spend" : failed ? "warn" : n.kind === "agent" ? "bell" : "check",
+    tone: failed || n.kind === "disk" || n.kind === "spend" ? "bad" : n.kind === "agent" ? "" : "ok",
     dismiss: () => void act("dismiss_note", n.id),
   };
 };

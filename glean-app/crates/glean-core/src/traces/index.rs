@@ -19,11 +19,14 @@ use std::{
 };
 
 /// Bump when the parser changes what it stores, so old cached summaries are read again.
-const PARSER_VERSION: u32 = 2;
+const PARSER_VERSION: u32 = 6;
 pub const MAX_FILES: usize = 3000;
 
 /// The agents this module can list, in the order the activity chart stacks them.
-pub const AGENTS: [&str; 3] = ["Claude", "Codex", "Pi"];
+pub const AGENTS: [&str; 4] = ["Claude", "Codex", "Pi", "OpenCode"];
+
+/// Agents whose every prompt and tool call can be read, not just their totals.
+pub fn read_in_full(agent: &str) -> bool { matches!(agent, "" | "Claude" | "OpenCode") }
 
 #[derive(Clone)]
 pub struct Session {
@@ -99,11 +102,13 @@ fn signature(p: &Path) -> String {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind { Claude, Codex, Pi }
 
-pub struct Roots { pub claude: Option<PathBuf>, pub codex: Option<PathBuf>, pub pi: Option<PathBuf> }
+pub struct Roots { pub claude: Option<PathBuf>, pub codex: Option<PathBuf>, pub pi: Option<PathBuf>,
+    /// OpenCode's database.
+    pub opencode: Option<PathBuf> }
 impl Roots {
     pub fn real() -> Roots {
         let h = dirs::home_dir();
-        Roots { claude: h.as_ref().map(|h| h.join(".claude/projects")), codex: h.as_ref().map(|h| h.join(".codex/sessions")), pi: h.as_ref().map(|h| h.join(".pi/agent/sessions")) }
+        Roots { claude: h.as_ref().map(|h| h.join(".claude/projects")), codex: h.as_ref().map(|h| h.join(".codex/sessions")), pi: h.as_ref().map(|h| h.join(".pi/agent/sessions")), opencode: super::opencode::db_path() }
     }
 }
 
@@ -162,7 +167,12 @@ pub fn load(roots: &Roots, days: u64) -> Vec<Session> {
     if changed { save(&files.iter().map(|f| f.0.to_string_lossy().to_string()).collect()); }
     let mut all: Vec<Arc<Summary>> = have.into_iter().map(|h| h.1).collect();
     all.extend(parsed.into_iter().map(|p| p.2));
-    assemble(all)
+    let mut out = assemble(all);
+    if let Some(db) = &roots.opencode {
+        out.extend(super::opencode::sessions(db, days));
+        out.sort_by(|a, b| b.last().cmp(&a.last()).then_with(|| a.id().cmp(b.id())));
+    }
+    out
 }
 
 /// Subagent logs fold into the session they belong to; logs with nothing in them are dropped.
@@ -301,7 +311,7 @@ mod tests {
     use super::*;
     use std::io::Write;
 
-    fn roots(dir: &Path) -> Roots { Roots { claude: Some(dir.join("claude")), codex: Some(dir.join("codex")), pi: Some(dir.join("pi")) } }
+    fn roots(dir: &Path) -> Roots { Roots { claude: Some(dir.join("claude")), codex: Some(dir.join("codex")), pi: Some(dir.join("pi")), opencode: None } }
     fn put(p: &Path, lines: &[String]) { std::fs::create_dir_all(p.parent().unwrap()).unwrap(); let mut f = File::create(p).unwrap(); for l in lines { writeln!(f, "{l}").unwrap() } }
 
     #[test]

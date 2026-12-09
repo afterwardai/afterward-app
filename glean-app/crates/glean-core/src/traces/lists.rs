@@ -18,7 +18,7 @@ pub fn percentile(a: &[f64], p: f64) -> f64 {
 
 fn recent<'a>(all: &'a [Session]) -> impl Iterator<Item = &'a Session> {
     let cutoff = Utc::now() - chrono::Duration::days(DAYS);
-    all.iter().filter(move |s| s.agent() == "Claude" && s.last() >= cutoff)
+    all.iter().filter(move |s| super::index::read_in_full(s.agent()) && s.last() >= cutoff)
 }
 
 // MARK: prompts
@@ -79,48 +79,171 @@ pub fn prompts(all: &[Session], q: &PromptQuery) -> Value {
     })
 }
 
+// MARK: timeline
+
+const MOST: usize = 600;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Block { pub file: String, pub title: String, pub agent: String, pub project: String, pub first: i64, pub last: i64,
+    /// When it was busy, cut to the window. Empty when the log does not say, so only the whole extent is known.
+    pub spans: Vec<[i64; 2]>,
+    pub cost: f64, pub outcome: String, pub tone: String, pub errors: u32 }
+
+/// Every session that was alive in the last `hours`, newest first.
+pub fn timeline(all: &[Session], hours: i64, now: DateTime<Utc>, states: &super::outcome::States) -> Value {
+    let hours = hours.clamp(1, 24 * 30);
+    let (from, to) = (now.timestamp() - hours * 3600, now.timestamp());
+    let mut found: Vec<&Session> = all.iter().filter(|s| s.sum.is_session() && s.sum.first.is_some() && s.last().timestamp() >= from).collect();
+    found.sort_by(|a, b| b.last().cmp(&a.last()));
+    let total = found.len();
+    found.truncate(MOST);
+    let blocks: Vec<Block> = found.into_iter().map(|s| {
+        let o = super::history::outcome(s.last(), &s.sum, super::index::read_in_full(s.agent()), states);
+        Block { file: s.id().into(), title: s.title(), agent: s.agent().into(), project: s.project(), first: s.first().timestamp(), last: s.last().timestamp(),
+            spans: s.sum.spans.iter().filter(|x| x[1] >= from).map(|x| [x[0].max(from), x[1].min(to)]).collect(),
+            cost: s.cost(), outcome: o.label, tone: o.tone, errors: s.sum.tool_errors + s.sum.api_errors }
+    }).collect();
+    json!({ "from": from, "to": to, "total": total, "sessions": blocks })
+}
+
 // MARK: logs
+
+const SLOTS: usize = 48;
+/// How many of a problem's latest occurrences are listed.
+const SHOWN: usize = 6;
 
 #[derive(Debug, Clone, Deserialize, Default)]
 #[serde(default)]
 pub struct LogQuery { /// all, warn, error
-    pub level: String, pub query: String, pub offset: usize, pub limit: usize }
+    pub level: String, pub query: String, pub project: String,
+    /// 1, 7 or 30
+    pub days: i64,
+    /// "recent" or, by default, most often first
+    pub sort: String }
 
 #[derive(Debug, Clone, Serialize)]
-pub struct LogLine { pub id: String, pub file: String, pub at: DateTime<Utc>, pub level: String, pub project: String, pub session: String, pub message: String }
+pub struct LogLine { pub id: String, pub file: String, pub at: DateTime<Utc>, pub level: String, pub project: String, pub session: String, pub message: String,
+    pub tool: String, pub what: String, pub why: String }
+
+/// One problem, however many times it happened.
+#[derive(Debug, Clone, Serialize)]
+pub struct Group { pub key: String, pub level: String, pub title: String, pub why: String, pub count: usize, pub sessions: usize,
+    pub projects: Vec<String>, pub first: DateTime<Utc>, pub last: DateTime<Utc>, pub recent: Vec<LogLine> }
 
 pub fn all_lines(all: &[Session]) -> Vec<LogLine> {
     let mut lines: Vec<LogLine> = recent(all).flat_map(|s| s.sum.events.iter().map(move |e| LogLine {
-        id: format!("{}{}", s.id(), e.id), file: s.id().into(), at: e.at, level: e.level.clone(), project: s.project(), session: s.title(), message: e.message.clone() })).collect();
+        id: format!("{}{}", s.id(), e.id), file: s.id().into(), at: e.at, level: e.level.clone(), project: s.project(), session: s.title(), message: e.message.clone(),
+        tool: e.tool.clone(), what: e.what.clone(), why: e.why.clone() })).collect();
     lines.sort_by(|a, b| b.at.cmp(&a.at));
     lines.truncate(MAX_LOGS);
     lines
 }
 
-/// Events per half hour for the last 24 hours: [errors, everything else], oldest slot first.
-pub fn slots(lines: &[LogLine], now: DateTime<Utc>) -> (Vec<[u32; 2]>, u32) {
-    let mut s = vec![[0u32; 2]; 48]; let mut errs = 0;
+/// Events over the last `span` seconds in 48 equal slots: [errors, everything else], oldest first.
+pub fn slots(lines: &[&LogLine], now: DateTime<Utc>, span: i64) -> Vec<[u32; 2]> {
+    let mut s = vec![[0u32; 2]; SLOTS];
     for l in lines {
         let ago = (now - l.at).num_seconds();
-        if !(0..86_400).contains(&ago) { continue }
-        let i = 47 - (ago / 1800) as usize;
-        if l.level == "error" { s[i][0] += 1; errs += 1 } else { s[i][1] += 1 }
+        if !(0..span).contains(&ago) { continue }
+        let i = SLOTS - 1 - ((ago * SLOTS as i64 / span) as usize).min(SLOTS - 1);
+        s[i][if l.level == "error" { 0 } else { 1 }] += 1;
     }
-    (s, errs)
+    s
+}
+
+/// "mcp__server__do_thing" reads as "server: do thing".
+fn tool_name(tool: &str) -> String {
+    match tool.strip_prefix("mcp__").and_then(|t| t.split_once("__")) {
+        Some((server, call)) => format!("{}: {}", server.trim_start_matches("plugin_"), call.replace('_', " ")),
+        None => tool.to_string(),
+    }
+}
+
+/// The same complaint about another file or another line number is the same problem.
+fn shape(text: &str) -> String {
+    static PATH: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    static NUM: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let path = PATH.get_or_init(|| regex::Regex::new(r"(?:~|\.)?(?:/[\w.@+-]+){2,}/?").unwrap());
+    let num = NUM.get_or_init(|| regex::Regex::new(r"\d+(?:\.\d+)?").unwrap());
+    num.replace_all(&path.replace_all(text, "a file"), "N").into_owned()
+}
+
+/// What makes two events one problem, and what to call it.
+fn problem(l: &LogLine) -> (String, String) {
+    let tool = tool_name(&l.tool);
+    let shell = l.tool.eq_ignore_ascii_case("bash");
+    let (id, title) = if l.tool.is_empty() {
+        let m = shape(&l.message);
+        let title = if m.starts_with("Context was compacted") { "Context was compacted".to_string() } else { l.message.clone() };
+        (title.clone(), title)
+    } else if l.level == "warn" {
+        (format!("{}|{}", l.tool, shape(&l.what)), format!("You declined {}", if shell { l.what.clone() } else { tool }))
+    } else if shell {
+        // "cargo test" names a job. "grep" or "sed" alone does not, so there the reason tells problems apart.
+        let title = if ["", "for", "while", "if", "echo", "cd"].contains(&l.what.as_str()) { "A shell script failed".to_string() } else { format!("{} failed", l.what) };
+        let reason = if l.what.contains(' ') { String::new() } else { shape(&l.why) };
+        (format!("bash|{}|{reason}", l.what), title)
+    } else if l.tool == "Hook" {
+        (format!("hook|{}", shape(&l.what)), format!("Hook failed: {}", l.what))
+    } else if l.why.is_empty() {
+        (format!("{}|", l.tool), format!("{tool} failed"))
+    } else {
+        (format!("{}|{}", l.tool, shape(&l.why)), format!("{tool} failed: {}", shape(&l.why)))
+    };
+    (format!("{}|{id}", l.level), title)
+}
+
+pub fn group(lines: &[&LogLine]) -> Vec<Group> {
+    let mut at: std::collections::HashMap<String, usize> = Default::default();
+    let mut groups: Vec<(Group, std::collections::HashMap<String, usize>, std::collections::HashSet<String>)> = vec![];
+    // Newest first, so the first line seen is the latest one.
+    for l in lines {
+        let (key, title) = problem(l);
+        let i = *at.entry(key.clone()).or_insert_with(|| {
+            groups.push((Group { key, level: l.level.clone(), title, why: String::new(), count: 0, sessions: 0, projects: vec![], first: l.at, last: l.at, recent: vec![] }, Default::default(), Default::default()));
+            groups.len() - 1
+        });
+        let (g, projects, sessions) = &mut groups[i];
+        g.count += 1;
+        g.first = g.first.min(l.at);
+        if g.why.is_empty() { g.why = l.why.clone() }
+        if g.recent.len() < SHOWN { g.recent.push((*l).clone()) }
+        if !l.project.is_empty() { *projects.entry(l.project.clone()).or_insert(0) += 1 }
+        sessions.insert(l.file.clone());
+    }
+    groups.into_iter().map(|(mut g, projects, sessions)| {
+        let mut p: Vec<(String, usize)> = projects.into_iter().collect();
+        p.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        g.projects = p.into_iter().map(|x| x.0).collect();
+        g.sessions = sessions.len();
+        g
+    }).collect()
 }
 
 pub fn logs(all: &[Session], q: &LogQuery) -> Value {
+    let days = if q.days <= 0 { DAYS } else { q.days.min(DAYS) };
+    let now = Utc::now();
+    let from = now - chrono::Duration::days(days);
     let lines = all_lines(all);
-    let (slot, errors24) = slots(&lines, Utc::now());
+    let within: Vec<&LogLine> = lines.iter().filter(|l| l.at >= from).collect();
+    let mut names: std::collections::BTreeSet<&str> = within.iter().map(|l| l.project.as_str()).filter(|p| !p.is_empty()).collect();
+    if !q.project.is_empty() { names.insert(&q.project); }
     let ql = q.query.to_lowercase();
-    let shown: Vec<&LogLine> = lines.iter().filter(|l| {
-        (q.level.is_empty() || q.level == "all" || l.level == q.level) && (ql.is_empty() || l.message.to_lowercase().contains(&ql) || l.project.to_lowercase().contains(&ql))
+    let shown: Vec<&LogLine> = within.iter().copied().filter(|l| {
+        (q.level.is_empty() || q.level == "all" || l.level == q.level)
+            && (q.project.is_empty() || l.project == q.project)
+            && (ql.is_empty() || [&l.message, &l.why, &l.project].iter().any(|t| t.to_lowercase().contains(&ql)))
     }).collect();
-    let limit = if q.limit == 0 { 300 } else { q.limit.min(1000) };
+    let mut groups = group(&shown);
+    if q.sort == "recent" { groups.sort_by(|a, b| b.last.cmp(&a.last)) }
+    else { groups.sort_by(|a, b| b.count.cmp(&a.count).then(b.last.cmp(&a.last))) }
+    let found = groups.len();
+    groups.truncate(100);
     json!({
-        "total": lines.len(), "shown": shown.len(), "days": DAYS, "errors24": errors24, "slots": slot,
-        "has_more": q.offset + limit < shown.len(),
-        "lines": shown.iter().skip(q.offset).take(limit).collect::<Vec<_>>(),
+        "total": within.len(), "shown": shown.len(), "days": days,
+        "errors": shown.iter().filter(|l| l.level == "error").count(),
+        "slots": slots(&shown, now, days * 86_400),
+        "projects": names, "found": found, "groups": groups,
     })
 }
 
@@ -169,23 +292,63 @@ mod tests {
         assert_eq!(found["shown"], 1);
     }
 
+    fn ev(id: &str, level: &str, mins: i64, tool: &str, what: &str, why: &str) -> Event {
+        Event { id: id.into(), at: Utc::now() - chrono::Duration::minutes(mins), level: level.into(), message: format!("{tool} failed: {what}"), tool: tool.into(), what: what.into(), why: why.into() }
+    }
+
     #[test]
-    fn logs_filter_by_level_and_bucket_last_day() {
+    fn logs_filter_by_level_range_and_bucket() {
+        let s = [session("/a", vec![], vec![ev("1", "error", 1, "Bash", "cargo test", ""), ev("2", "warn", 45, "Bash", "git push", ""), ev("3", "info", 60 * 30, "", "", "")])];
+        let day = logs(&s, &LogQuery { days: 1, ..Default::default() });
+        assert_eq!(day["total"], 2, "the 30 hour old event is outside one day");
+        assert_eq!(day["errors"], 1);
+        let slots = day["slots"].as_array().unwrap();
+        assert_eq!(slots[47][0], 1);
+        assert_eq!(slots[46][1], 1, "45 minutes ago falls one slot back");
+        let all = logs(&s, &LogQuery::default());
+        assert_eq!(all["total"], 3);
+        assert_eq!(logs(&s, &LogQuery { level: "error".into(), ..Default::default() })["shown"], 1);
+        assert_eq!(logs(&s, &LogQuery { query: "GIT PUSH".into(), ..Default::default() })["shown"], 1);
+        assert_eq!(logs(&s, &LogQuery { project: "elsewhere".into(), ..Default::default() })["shown"], 0);
+    }
+
+    #[test]
+    fn repeats_of_one_problem_are_counted_together() {
+        let s = [session("/a", vec![], vec![
+            ev("1", "error", 9, "Bash", "cargo test", "test a failed"),
+            ev("2", "error", 5, "Bash", "cargo test", "test b failed"),
+            ev("3", "error", 4, "Edit", "/w/app/a.rs", "String to replace not found in /w/app/a.rs"),
+            ev("4", "error", 3, "Edit", "/w/app/b.rs", "String to replace not found in /w/app/b.rs"),
+            ev("5", "error", 2, "mcp__github__list_issues", "x", ""),
+            ev("6", "warn", 1, "Bash", "cargo test", ""),
+        ])];
+        let grep = [session("/b", vec![], vec![ev("1", "error", 3, "Bash", "grep", "a: No such file or directory"), ev("2", "error", 2, "Bash", "grep", "bad regex")])];
+        assert_eq!(logs(&grep, &LogQuery::default())["found"], 2, "one word is not a job, so reasons split it");
+        let v = logs(&s, &LogQuery::default());
+        assert_eq!(v["found"], 4);
+        let titles: Vec<&str> = v["groups"].as_array().unwrap().iter().map(|g| g["title"].as_str().unwrap()).collect();
+        assert_eq!(titles, ["Edit failed: String to replace not found in a file", "cargo test failed", "You declined cargo test", "github: list issues failed"],
+            "most often first, then newest");
+        assert_eq!(v["groups"][1]["count"], 2);
+        assert_eq!(v["groups"][1]["why"], "test b failed", "the newest reason is the one shown");
+        assert_eq!(v["groups"][1]["sessions"], 1);
+    }
+
+    #[test]
+    fn the_timeline_keeps_sessions_alive_in_the_window_and_cuts_their_spans() {
         let now = Utc::now();
-        let ev = |id: &str, level: &str, mins: i64| Event { id: id.into(), at: now - chrono::Duration::minutes(mins), level: level.into(), message: format!("{level} thing {id}") };
-        let s = [session("/a", vec![], vec![ev("1", "error", 1), ev("2", "warn", 45), ev("3", "info", 60 * 30)])];
-        let v = logs(&s, &LogQuery { level: "error".into(), ..Default::default() });
-        assert_eq!(v["total"], 3);
-        assert_eq!(v["shown"], 1);
-        assert_eq!(v["errors24"], 1);
-        let lines = all_lines(&s);
-        let (sl, errs) = slots(&lines, now);
-        assert_eq!(sl.len(), 48);
-        assert_eq!(errs, 1);
-        assert_eq!(sl[47][0], 1);
-        assert_eq!(sl[46][1], 1, "45 minutes ago falls one slot back");
-        assert_eq!(sl.iter().map(|x| x[0] + x[1]).sum::<u32>(), 2, "the 30 hour old event is outside the window");
-        let q = logs(&s, &LogQuery { query: "THING 2".into(), ..Default::default() });
-        assert_eq!(q["shown"], 1);
+        let at = |mins: i64| now.timestamp() - mins * 60;
+        let with = |file: &str, first: i64, last: i64, spans: Vec<[i64; 2]>| {
+            let mut s = session(file, vec![prompt("go", 1, 1, 1.0, false)], vec![]);
+            let sum = Arc::make_mut(&mut s.sum);
+            (sum.first, sum.last, sum.spans) = (DateTime::from_timestamp(at(first), 0), DateTime::from_timestamp(at(last), 0), spans);
+            s
+        };
+        let all = [with("/old", 600, 500, vec![]), with("/long", 600, 5, vec![[at(600), at(590)], [at(90), at(30)], [at(10), at(5)]]), with("/new", 20, 1, vec![])];
+        let v = timeline(&all, 1, now, &Default::default());
+        assert_eq!(v["total"], 2);
+        assert_eq!(v["sessions"][0]["file"], "/new", "newest first");
+        assert_eq!(v["sessions"][1]["spans"], json!([[at(60), at(30)], [at(10), at(5)]]));
+        assert_eq!(v["sessions"][1]["first"], at(600), "the true start is kept");
     }
 }

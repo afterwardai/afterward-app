@@ -99,3 +99,15 @@ export function repeats(b: DetailBody) {
   }
   return [...by.values()].filter((g) => g.count >= 3).sort((a, c) => c.failed - a.failed || c.count - a.count);
 }
+
+/** The same step failing the same way is one thing to read, with a count. */
+export function failureGroups(list: { span: Span; id: string }[]) {
+  const by = new Map<string, { title: string; line: string; count: number; id: string }>();
+  for (const { span: s, id } of list) {
+    const line = errorLine(s), key = `${s.title}\n${line}`;
+    const g = by.get(key) ?? { title: s.title, line, count: 0, id };
+    g.count++;
+    by.set(key, g);
+  }
+  return [...by.values()];
+}

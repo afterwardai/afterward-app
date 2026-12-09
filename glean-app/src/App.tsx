@@ -50,9 +50,13 @@ export function App() {
         </nav>
         <ActivityDock />
       </aside>
-      <main className="pg" ref={main}>
-        {route.area === "today" ? <Today go={go} /> : Page ? <Page go={go} /> : <div className="soon"><h1>{cur?.label}</h1></div>}
-      </main>
+      <div className="pg-col">
+        {/* The window has no title bar of its own: this strip is where you grab it. */}
+        <div className="pg-drag" data-tauri-drag-region />
+        <main className="pg" ref={main}>
+          {route.area === "today" ? <Today go={go} /> : Page ? <Page go={go} /> : <div className="soon"><h1>{cur?.label}</h1></div>}
+        </main>
+      </div>
     </div>
   );
 }

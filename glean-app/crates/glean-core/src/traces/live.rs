@@ -101,6 +101,8 @@ pub struct Agent {
     pub cwd: Option<String>, pub project: String, pub command: String, pub busy_children: bool,
     pub state: State, pub title: Option<String>, pub cost: Option<f64>, pub session_file: Option<String>, pub last_event: Option<DateTime<Utc>>,
     pub orphaned: bool, pub git: Option<Git>, pub memory: Vec<(i64, u64)>,
+    /// What to call an MCP server. Empty for agents.
+    pub name: String,
 }
 
 /// Agent processes, newest work first (MCP servers last). Port of `AgentScanner.scan`.
@@ -121,9 +123,25 @@ pub fn scan_agents(procs: &[Proc], me: u32, now_epoch: i64) -> Vec<Agent> {
         pid: p.pid, ppid: p.ppid, kind: k.label().into(), is_mcp: k == Kind::Mcp, elapsed: (now_epoch - p.started).max(0) as f64, cpu: p.cpu, rss: p.rss,
         project: p.cwd.as_deref().map(project_from).unwrap_or_default(), cwd: p.cwd.clone(), command: short_command(&p.command), busy_children: desc(p.pid, 0, &kids, &table) >= 5.0,
         state: State::Unknown, title: None, cost: None, session_file: None, last_event: None, orphaned: k == Kind::Mcp && p.ppid == 1, git: None, memory: vec![],
+        name: if k == Kind::Mcp { mcp_name(&p.command) } else { String::new() },
     }).collect();
     out.sort_by(|a, b| (a.is_mcp as u8).cmp(&(b.is_mcp as u8)).then(b.cpu.partial_cmp(&a.cpu).unwrap_or(std::cmp::Ordering::Equal)));
     out
+}
+
+/// The word of a command line that names the server: `npx -y @scope/server-x` is "server-x".
+pub fn mcp_name(command: &str) -> String {
+    let words: Vec<&str> = command.split_whitespace().filter(|w| !w.starts_with('-')).collect();
+    let named = |w: &&&str| { let w = w.to_lowercase(); w.contains("mcp") || w.contains("modelcontextprotocol") };
+    let word = words.iter().rev().find(named).or_else(|| words.first()).copied().unwrap_or(command);
+    let plain = |w: &str| { let b = w.trim_end_matches('/').rsplit('/').next().unwrap_or(w); b.split('@').next().filter(|s| !s.is_empty()).unwrap_or(b).to_string() };
+    let mut name = plain(word);
+    // "node …/some-mcp/dist/index.js": the folder says more than the script.
+    if ["index.js", "main.js", "cli.js", "server.js", "index.mjs"].contains(&name.as_str()) {
+        if let Some(part) = word.split('/').rev().skip(1).find(|p| p.to_lowercase().contains("mcp")) { name = part.to_string() }
+    }
+    // "railway mcp": the subcommand alone names nothing.
+    match words.first().map(|w| plain(w)) { Some(program) if name.eq_ignore_ascii_case("mcp") && program != name => format!("{program} mcp"), _ => name }
 }
 
 fn short_command(c: &str) -> String { let one: String = c.chars().take(160).collect(); one }
@@ -217,6 +235,26 @@ pub fn assign(agents: &mut [Agent], projects_root: &Path) {
     peek_cache().lock().unwrap().retain(|k, v| keep.contains(k) || v.0.elapsed().as_secs() < 600);
 }
 
+/// The same for OpenCode, from its database. Only a session written to since the process started can be that process's.
+pub fn assign_opencode(agents: &mut [Agent], db: &Path) {
+    let mut by_cwd: HashMap<String, Vec<usize>> = HashMap::new();
+    for (i, a) in agents.iter().enumerate() { if a.kind == "OpenCode" { if let Some(c) = &a.cwd { by_cwd.entry(c.clone()).or_default().push(i) } } }
+    for (cwd, mut idxs) in by_cwd {
+        idxs.sort_by(|a, b| agents[*a].elapsed.partial_cmp(&agents[*b].elapsed).unwrap_or(std::cmp::Ordering::Equal));
+        let oldest = idxs.last().map_or(0.0, |i| agents[*i].elapsed);
+        let open = super::opencode::open_in(db, &cwd, Utc::now() - chrono::Duration::seconds(oldest as i64 + 5));
+        for (i, s) in idxs.into_iter().zip(open) {
+            let a = &mut agents[i];
+            let age = (Utc::now() - s.last).num_milliseconds().max(0) as f64 / 1000.0;
+            a.state = state_of(s.tail, age, a.busy_children || a.cpu > 3.0);
+            a.session_file = Some(s.file);
+            a.last_event = Some(s.last);
+            a.title = (!s.title.is_empty()).then_some(s.title);
+            a.cost = Some(s.cost);
+        }
+    }
+}
+
 // MARK: git state of a folder
 
 fn run_git(cwd: &str, args: &[&str], limit: Duration) -> Option<String> {
@@ -292,6 +330,7 @@ pub fn groups(procs: &[Proc]) -> Vec<Group> {
 pub fn agents(procs: &[Proc]) -> Vec<Agent> {
     let mut agents = scan_agents(procs, std::process::id(), Utc::now().timestamp());
     if let Some(root) = dirs::home_dir().map(|h| h.join(".claude/projects")) { assign(&mut agents, &root) }
+    if let Some(db) = super::opencode::db_path() { assign_opencode(&mut agents, &db) }
     agents
 }
 
@@ -324,6 +363,17 @@ pub fn live(record: bool) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_mcp_server_is_named_by_the_word_that_says_so() {
+        assert_eq!(mcp_name("npx -y @modelcontextprotocol/server-github"), "server-github");
+        assert_eq!(mcp_name("node /a/b/node_modules/.bin/playwright-mcp --headless"), "playwright-mcp");
+        assert_eq!(mcp_name("/usr/local/bin/uvx mcp-server-postgres@1.2.0"), "mcp-server-postgres");
+        assert_eq!(mcp_name("python3 serve.py"), "python3");
+        assert_eq!(mcp_name("railway mcp"), "railway mcp");
+        assert_eq!(mcp_name("/opt/bin/arc mcp serve"), "arc mcp");
+        assert_eq!(mcp_name("node /w/some-mcp/dist/index.js"), "some-mcp");
+    }
 
     #[test]
     fn classifies_agents_and_ignores_helpers() {

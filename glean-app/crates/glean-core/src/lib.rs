@@ -7,6 +7,7 @@ pub mod background;
 pub mod disk;
 pub mod insights;
 pub mod library;
+pub mod limits;
 pub mod safety;
 pub mod sessions;
 pub mod settings;
@@ -29,6 +30,7 @@ fn route(module: &str, method: &str, args: &Value) -> Result<Value, String> {
         "insights" => insights::call(method, args),
         "disk" => disk::call(method, args),
         "library" => library::call(method, args),
+        "limits" => limits::call(method, args),
         "agents" => agents::call(method, args),
         "settings" => settings::call(method, args),
         _ => Err(format!("unknown module {module}")),

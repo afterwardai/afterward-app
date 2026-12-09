@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, useRef } from "react";
 import { call } from "../../api";
 import { ago, bytes } from "../../format";
 import { atLeast, Btn, Card, CardHead, Confirm, Drawer, Empty, Page, Seg, StatStrip, Table, Tag, useLoad } from "../../kit";
-import { Removal, type Run } from "../../removal";
+import { Removal, type Run, dropRun, keepRun } from "../../removal";
 import { Contribution, Stack } from "./charts";
 import { CleanResult } from "./CleanResult";
 import { sampleHistory, samplePlan, sampleScan, sampleSources } from "./samples";
@@ -168,9 +168,9 @@ export function ReviewDrawer({ req, onClose, onDone, onResult }: { req: { entrie
     const started: Run = { since: Date.now(), taskKey: "disk.clean", result: null,
       items: ok.map((r) => ({ id: r.id, name: r.name, detail: gone.length && kept.length ? `${whatGoes(r)}, ${r.permanent ? "deleted for good" : "to the Trash"}` : whatGoes(r), bytes: r.bytes })),
       skipped: refused.map((r) => ({ name: r.name, why: r.refused! })) };
-    setRun(started);
+    setRun(started); keepRun(started, !gone.length);
     const r = await act<Outcome>("clean", "disk", "clean", { entries: req!.entries, build_only: req!.buildOnly, permanent, confirm: true }, () => samplePlan(req!.entries, true, permanent));
-    if (!r) { setRun(null); return; }
+    if (!r) { setRun(null); dropRun(started.taskKey); return; }
     // The core plans again before moving, so a row it refused this time did not move either.
     const why: Record<string, string> = {};
     for (const i of started.items) {
@@ -178,6 +178,7 @@ export function ReviewDrawer({ req, onClose, onDone, onResult }: { req: { entrie
       if (!row || row.refused) why[i.id] = row?.refused ?? "It was not moved.";
     }
     for (const f of r.failures) why[f.id] = f.why;
+    keepRun({ ...started, result: { why, freed: r.freed } }, !gone.length);
     if (away.current) { setRun(null); onDone(); return; }
     setDone(r);
     setRun({ ...started, result: { why, freed: r.freed } });

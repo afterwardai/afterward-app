@@ -34,7 +34,7 @@ pub fn open_main(app: AppHandle, route: Option<String>) { show_main(&app, route.
 /// The popover is as tall as what it has to say.
 #[tauri::command]
 pub fn popover_height(app: AppHandle, height: f64) {
-    if let Some(p) = app.get_webview_window(POPOVER) { let _ = p.set_size(LogicalSize::new(WIDTH, height.clamp(120.0, 640.0))); }
+    if let Some(p) = app.get_webview_window(POPOVER) { let _ = p.set_size(LogicalSize::new(WIDTH, height.clamp(120.0, 800.0))); }
 }
 
 fn toggle(app: &AppHandle, item: Rect) {

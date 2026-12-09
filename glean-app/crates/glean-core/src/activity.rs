@@ -18,6 +18,8 @@ const NOTIFY_AFTER_MS: u64 = 15_000;
 const WATCH_EVERY: Duration = Duration::from_secs(8);
 /// Disk space is checked once in this many watcher rounds (about five minutes).
 const DISK_EVERY: u32 = 38;
+/// Limits and budgets move slowly, and reading spend opens log files.
+const SPEND_EVERY: u32 = 20;
 
 pub static TASKS: LazyLock<Arc<Registry>> = LazyLock::new(|| Registry::new(QUIET_MS));
 pub static NOTES: LazyLock<Center> = LazyLock::new(Center::default);
@@ -171,6 +173,16 @@ fn watch(agents: &[live::Agent], before: &mut HashMap<u32, live::State>) -> (Age
     (out, messages)
 }
 
+fn check_spend() {
+    let p = crate::settings::prefs::load();
+    if !p.onboarded { return }
+    crate::limits::limit_warnings(&crate::limits::plans()).into_iter().for_each(say);
+    if p.budget_daily > 0.0 || p.budget_weekly > 0.0 || !p.agent_budgets.is_empty() {
+        let today = crate::insights::usage::today().to_string();
+        crate::limits::budget_warnings(&crate::background::spend(), &p, &today).into_iter().for_each(say);
+    }
+}
+
 fn check_disk() {
     let d = crate::disk::storage::disk_info();
     let floor = (crate::disk::settings::get().floor_gb * 1e9) as u64;
@@ -196,6 +208,7 @@ pub fn start(out: Arc<dyn Deliver>) {
                     *AGENTS.lock().unwrap_or_else(|e| e.into_inner()) = Some(agents);
                     messages.into_iter().for_each(say);
                     if round % DISK_EVERY == 0 { check_disk() }
+                    if round % SPEND_EVERY == 0 { check_spend() }
                     crate::background::tick();
                 }));
                 std::thread::sleep(WATCH_EVERY);
@@ -241,7 +254,7 @@ mod tests {
     fn agent(pid: u32, state: live::State) -> live::Agent {
         live::Agent {
             pid, ppid: 1, kind: "Claude Code".into(), is_mcp: false, elapsed: 60.0, cpu: 1.0, rss: 1, cwd: None, project: "api-server".into(), command: "claude".into(),
-            busy_children: false, state, title: Some("Add retry".into()), cost: None, session_file: Some("/tmp/a&b.jsonl".into()), last_event: None, orphaned: false, git: None, memory: vec![],
+            busy_children: false, state, title: Some("Add retry".into()), cost: None, session_file: Some("/tmp/a&b.jsonl".into()), last_event: None, orphaned: false, git: None, memory: vec![], name: String::new(),
         }
     }
 

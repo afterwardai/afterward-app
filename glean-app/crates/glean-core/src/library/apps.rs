@@ -3,6 +3,7 @@
 //! unless `confirm` is true, and only moves to the Trash.
 use super::trust::{leftover_holds_data, leftover_tier, Tier};
 use super::*;
+use base64::Engine;
 use regex::Regex;
 use std::collections::{BTreeMap, HashMap};
 
@@ -27,6 +28,8 @@ pub struct App {
     pub removable: bool,
     pub developer_tool: bool,
     pub running: bool,
+    /// The app's own icon as a `data:` URL, when its icon file holds a PNG. Only a full scan fills it in.
+    pub icon: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -74,6 +77,7 @@ pub fn scan_in(env: &Env, now: SystemTime) -> Scan {
         a.leftovers = leftovers_for(&a, &env.library);
         a.leftover_bytes = a.leftovers.iter().map(|l| l.bytes).sum();
         a.total_bytes = a.bytes + a.leftover_bytes;
+        a.icon = icon_of(Path::new(&a.path));
         a
     });
     apps.sort_by(|a, b| b.total_bytes.cmp(&a.total_bytes));
@@ -98,6 +102,33 @@ pub fn plist_strings(path: &Path) -> Option<HashMap<String, String>> {
         m.entry(un(&c[1])).or_insert_with(|| un(&c[2]));
     }
     Some(m)
+}
+
+/// The icon named by the app's Info.plist, from inside its own Resources folder.
+fn icon_of(app: &Path) -> Option<String> {
+    let p = plist_strings(&app.join("Contents/Info.plist"))?;
+    let name = Path::new(p.get("CFBundleIconFile")?).file_name()?;
+    let mut file = app.join("Contents/Resources").join(name);
+    if file.extension().is_none() { file.set_extension("icns"); }
+    let png = icns_png(&fs::read(file).ok()?)?.to_vec();
+    Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
+}
+
+/// An `.icns` file is a list of `type, length, data` blocks, and the larger sizes are plain PNGs.
+/// Takes the one closest to what a list row needs on a Retina screen.
+fn icns_png(data: &[u8]) -> Option<&[u8]> {
+    const WANTED: [&[u8; 4]; 9] = [b"ic12", b"icp6", b"ic07", b"ic13", b"ic08", b"ic11", b"icp5", b"ic09", b"ic14"];
+    if !data.starts_with(b"icns") { return None; }
+    let mut blocks: HashMap<&[u8], &[u8]> = HashMap::new();
+    let mut at = 8;
+    while at + 8 <= data.len() {
+        let len = u32::from_be_bytes(data[at + 4..at + 8].try_into().ok()?) as usize;
+        if len < 8 || len > data.len() - at { break; }
+        let body = &data[at + 8..at + len];
+        if body.starts_with(b"\x89PNG") { blocks.insert(&data[at..at + 4], body); }
+        at += len;
+    }
+    WANTED.iter().find_map(|k| blocks.get(&k[..]).copied())
 }
 
 fn source_of(path: &Path, name: &str, env: &Env) -> (&'static str, String) {
@@ -126,7 +157,7 @@ pub fn list_apps(env: &Env) -> Vec<App> {
             out.push(App {
                 name, path: path.to_string_lossy().into_owned(), bundle_id: id, version: p.get("CFBundleShortVersionString").cloned().unwrap_or_default(),
                 source: source.into(), cask, bytes: 0, last_opened: None, days_unused: None, leftovers: vec![], leftover_bytes: 0, total_bytes: 0,
-                removable, developer_tool, running: is_running(&path, env),
+                removable, developer_tool, running: is_running(&path, env), icon: None,
             });
         }
     }
@@ -319,6 +350,38 @@ mod tests {
         assert!(l.windows(2).all(|w| w[0].bytes >= w[1].bytes), "largest first");
         assert!(l.iter().find(|x| x.kind == "Application Support").unwrap().holds_data);
         assert!(!l.iter().find(|x| x.kind == "Caches").unwrap().holds_data);
+    }
+
+    fn icns(blocks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
+        let mut body = vec![];
+        for (kind, data) in blocks {
+            body.extend_from_slice(*kind);
+            body.extend_from_slice(&(data.len() as u32 + 8).to_be_bytes());
+            body.extend_from_slice(data);
+        }
+        [b"icns".to_vec(), (body.len() as u32 + 8).to_be_bytes().to_vec(), body].concat()
+    }
+
+    #[test]
+    fn icon_comes_from_the_png_closest_to_row_size() {
+        let big: &[u8] = b"\x89PNG-512";
+        let small: &[u8] = b"\x89PNG-64";
+        let file = icns(&[(b"ic09", big), (b"ic04", b"old format"), (b"ic12", small)]);
+        assert_eq!(icns_png(&file), Some(small));
+        assert_eq!(icns_png(&icns(&[(b"ic09", big)])), Some(big));
+        assert_eq!(icns_png(&icns(&[(b"il32", b"not a png")])), None);
+        // A damaged length must not read past the end or loop.
+        let mut broken = file.clone();
+        broken[12..16].copy_from_slice(&u32::MAX.to_be_bytes());
+        assert_eq!(icns_png(&broken), None);
+        assert_eq!(icns_png(b"icns"), None);
+
+        let t = tempfile::tempdir().unwrap();
+        let app = t.path().join("Figma.app");
+        write(&app.join("Contents/Info.plist"), PLIST.replace("</dict>", "<key>CFBundleIconFile</key><string>../../icon</string></dict>").as_bytes());
+        assert_eq!(icon_of(&app), None, "no icon file yet");
+        write(&app.join("Contents/Resources/icon.icns"), &file);
+        assert!(icon_of(&app).unwrap().starts_with("data:image/png;base64,"), "the name is taken without its folders");
     }
 
     #[test]

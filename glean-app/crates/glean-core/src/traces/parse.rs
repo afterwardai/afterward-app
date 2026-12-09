@@ -52,6 +52,15 @@ pub struct Event {
     /// info, warn, error
     pub level: String,
     pub message: String,
+    /// The tool that failed or was declined; empty for other events.
+    #[serde(default)]
+    pub tool: String,
+    /// What it ran, short enough to count repeats by (a command such as "cargo test").
+    #[serde(default)]
+    pub what: String,
+    /// The line of its output that says why.
+    #[serde(default)]
+    pub why: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -71,6 +80,9 @@ pub struct Summary {
     pub title: String,
     pub first: Option<DateTime<Utc>>,
     pub last: Option<DateTime<Utc>>,
+    /// Stretches of activity as [start, end] in seconds since 1970; a pause over five minutes starts another.
+    #[serde(default)]
+    pub spans: Vec<[i64; 2]>,
     pub bytes: u64,
     /// True when every line is a subagent's (those logs belong to a parent session).
     pub sidechain_only: bool,
@@ -78,6 +90,8 @@ pub struct Summary {
     pub steps: Vec<Step>,
     pub events: Vec<Event>,
     pub last_text: String,
+    /// Pull requests, commits and pushes this session made.
+    pub made: super::outcome::Made,
     pub tool_calls: u32, pub tool_errors: u32, pub bash_calls: u32, pub bash_errors: u32, pub denials: u32, pub edits: u32,
     pub hook_runs: u32, pub hook_errors: u32, pub api_errors: u32, pub compactions: u32, pub model_switches: u32, pub idle_breaks: u32,
     pub tools: HashMap<String, u32>, pub cmd_runs: HashMap<String, u32>, pub cmd_fails: HashMap<String, u32>,
@@ -121,9 +135,13 @@ pub fn local_day(t: DateTime<Utc>) -> i64 {
     (t.timestamp() + off).div_euclid(86_400)
 }
 
-struct Pending { name: String, at: DateTime<Utc>, detail: String, key: String }
+struct Pending { name: String, at: DateTime<Utc>, detail: String, key: String, command: String }
 struct Msg { turn: Option<usize>, model: String, i: u64, o: u64, cr: u64, cw: u64, at: DateTime<Utc> }
 
+/// Seconds of silence after which the agent counts as paused.
+const PAUSE: i64 = 300;
+
+#[derive(Default)]
 struct P {
     s: Summary,
     pending: HashMap<String, Pending>,
@@ -150,11 +168,26 @@ impl P {
     fn tick(&mut self, ts: DateTime<Utc>) {
         if let Some(le) = self.last_event { self.turn_active += ((ts - le).num_milliseconds() as f64 / 1000.0).clamp(0.0, 300.0) }
         self.last_event = Some(ts);
+        self.touch(ts);
+    }
+    fn touch(&mut self, ts: DateTime<Utc>) {
+        let t = ts.timestamp();
+        match self.s.spans.last_mut() {
+            Some(last) if t - last[1] <= PAUSE => last[1] = last[1].max(t),
+            _ => self.s.spans.push([t, t]),
+        }
+        // A session of many weeks keeps its newest stretches.
+        if self.s.spans.len() > 300 { self.s.spans.drain(0..100); }
     }
     fn event(&mut self, at: DateTime<Utc>, level: &str, msg: &str) {
         self.event_n += 1;
-        self.s.events.push(Event { id: format!("{}-{}", self.s.session_id, self.event_n), at, level: level.into(), message: clip(msg, 220) });
+        self.s.events.push(Event { id: format!("{}-{}", self.s.session_id, self.event_n), at, level: level.into(), message: clip(msg, 220), ..Default::default() });
         if self.s.events.len() > 90 { self.s.events.drain(0..30); }
+    }
+    /// An event about a tool call, so repeats of one problem can be counted together.
+    fn tool_event(&mut self, at: DateTime<Utc>, level: &str, msg: &str, tool: &str, what: &str, why: String) {
+        self.event(at, level, msg);
+        if let Some(e) = self.s.events.last_mut() { e.tool = tool.into(); e.what = clip(what, 90); e.why = why }
     }
     fn step(&mut self, st: Step) {
         self.s.steps.push(st);
@@ -215,6 +248,8 @@ fn line(p: &mut P, o: &Value) {
     if side {
         // A subagent's messages still cost money; nothing else about them is traced.
         if ty == "assistant" { record_usage(p, o, ts, None, true) }
+        // A pull request a helper opened is still this session's.
+        if ty == "user" { super::outcome::note(&mut p.s.made, o, None, true) }
         p.side_first = Some(p.side_first.map_or(ts, |f| f.min(ts)));
         p.side_last = Some(p.side_last.map_or(ts, |f| f.max(ts)));
         return;
@@ -308,7 +343,9 @@ fn tool_use(p: &mut P, b: &Value, ts: DateTime<Utc>) {
         let sk = s(input, "skill").unwrap().to_string();
         *p.s.skills.entry(sk.clone()).or_insert(0) += 1; detail = sk;
     } else if let Some(q) = ["pattern", "query", "description", "url"].iter().find_map(|k| s(input, k)) { detail = clip(q, 120) }
-    p.pending.insert(id.to_string(), Pending { name: name.to_string(), at: ts, detail, key });
+    // Whole, because `detail` is cut short and the commit is often at the end of a long command.
+    let command = s(input, "command").unwrap_or_default().to_string();
+    p.pending.insert(id.to_string(), Pending { name: name.to_string(), at: ts, detail, key, command });
 }
 
 fn text_of_user(m: &Value) -> Option<String> {
@@ -333,11 +370,12 @@ fn user(p: &mut P, o: &Value, ts: DateTime<Utc>) {
             let denied = o.get("toolDenialKind").is_some_and(|v| !v.is_null());
             let failed = b.get("is_error").and_then(Value::as_bool) == Some(true);
             let is_bash = pd.name.eq_ignore_ascii_case("bash");
-            if denied { p.s.denials += 1; p.bump(ts, 2); p.event(ts, "warn", &format!("You declined {}: {}", pd.name, pd.detail)); }
+            super::outcome::note(&mut p.s.made, o, is_bash.then_some(pd.command.as_str()), !failed && !denied);
+            if denied { p.s.denials += 1; p.bump(ts, 2); p.tool_event(ts, "warn", &format!("You declined {}: {}", pd.name, pd.detail), &pd.name, if is_bash { &pd.key } else { &pd.detail }, String::new()); }
             else if failed {
                 p.s.tool_errors += 1; p.bump(ts, if is_bash { 0 } else { 1 });
                 if is_bash { p.s.bash_errors += 1; *p.s.cmd_fails.entry(pd.key.clone()).or_insert(0) += 1 }
-                p.event(ts, "error", &format!("{} failed: {}", pd.name, pd.detail));
+                p.tool_event(ts, "error", &format!("{} failed: {}", pd.name, pd.detail), &pd.name, if is_bash { &pd.key } else { &pd.detail }, why(b));
             }
             if is_bash {
                 if failed && pd.detail == p.fail_run.0 { p.fail_run.1 += 1 } else {
@@ -353,7 +391,7 @@ fn user(p: &mut P, o: &Value, ts: DateTime<Utc>) {
     let Some(text) = text_of_user(m) else { return };
     if p.s.title.is_empty() { if let Some(t) = clean_title(&text) { p.s.title = t } }
     let Some(cleaned) = clean_prompt(&text, 400) else { return };
-    p.close_turn(); p.last_event = Some(ts);
+    p.close_turn(); p.last_event = Some(ts); p.touch(ts);
     let words = cleaned.split(|c| c == ' ' || c == '\n').filter(|w| !w.is_empty()).count() as u32;
     let mut pr = Prompt { at: ts, text: cleaned.clone(), words, ..Default::default() };
     pr.names_file = names_file(&cleaned);
@@ -369,6 +407,24 @@ fn user(p: &mut P, o: &Value, ts: DateTime<Utc>) {
     p.s.prompts.push(pr);
     p.s.last_text.clear();
     p.step(Step { at: ts, kind: "prompt".into(), title: "You".into(), detail, ..Default::default() });
+}
+
+/// The most telling line of a failed tool's output: one shaped like an error message, else one that mentions
+/// trouble, else the last. Output often echoes source code, so a bare word like "error" is weak evidence.
+fn why(result: &Value) -> String {
+    let text = match result.get("content") {
+        Some(Value::String(t)) => t.clone(),
+        Some(Value::Array(parts)) => parts.iter().filter_map(|x| s(x, "text")).collect::<Vec<_>>().join("\n"),
+        _ => return String::new(),
+    };
+    static SHAPED: OnceLock<regex::Regex> = OnceLock::new();
+    let shaped = SHAPED.get_or_init(|| regex::Regex::new(r"^(?i:error|fatal|panic|blocked|traceback)\b|^<tool_use_error>|\b\w*(?:Error|Exception):|^error\[|command not found|no matches found|No such file or directory|(?i:permission denied)|panicked at").unwrap());
+    static SAYS: OnceLock<regex::Regex> = OnceLock::new();
+    let says = SAYS.get_or_init(|| regex::Regex::new(r"(?i)\b(error|errors|failed|failure|fatal|panicked|exception|not found|denied|cannot|can't|no such|has not been|timed out)\b").unwrap());
+    let lines: Vec<&str> = text.lines().take(400).map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with("Exit code ") && !l.starts_with("Node.js v") && !l.starts_with("Traceback ")).collect();
+    let line = lines.iter().find(|l| shaped.is_match(l)).or_else(|| lines.iter().find(|l| says.is_match(l))).or_else(|| lines.last()).copied().unwrap_or("");
+    clip(line.trim_start_matches("<tool_use_error>").trim_end_matches("</tool_use_error>"), 200)
 }
 
 fn names_file(t: &str) -> bool {
@@ -393,7 +449,7 @@ fn system(p: &mut P, o: &Value, ts: DateTime<Utc>) {
                 for e in errs {
                     let msg = e.as_str().map(String::from).or_else(|| s(e, "command").map(String::from)).unwrap_or_else(|| "hook".into());
                     *p.s.hook_fails.entry(clip(&msg, 90)).or_insert(0) += 1;
-                    p.event(ts, "error", &format!("Hook failed: {msg}"));
+                    p.tool_event(ts, "error", &format!("Hook failed: {msg}"), "Hook", &msg, String::new());
                 }
             }
         }
@@ -463,6 +519,26 @@ mod tests {
             format!(r#"{{"type":"user","timestamp":"{}","message":{{"content":"second prompt"}}}}"#, t(400)),
             format!(r#"{{"type":"assistant","isSidechain":true,"timestamp":"{}","message":{{"id":"sub1","model":"claude-haiku-4","usage":{{"input_tokens":100,"output_tokens":100}},"content":[]}}}}"#, t(401)),
         ]
+    }
+
+    #[test]
+    fn a_long_pause_starts_a_new_stretch() {
+        let mut p = P::default();
+        let at = |s: i64| DateTime::from_timestamp(1_000_000 + s, 0).unwrap();
+        for t in [0, 100, 350, 1000, 1100] { p.tick(at(t)) }
+        assert_eq!(p.s.spans, [[1_000_000, 1_000_350], [1_001_000, 1_001_100]]);
+    }
+
+    #[test]
+    fn the_telling_line_of_an_error_is_kept() {
+        let r = |c: &str| why(&serde_json::json!({ "content": c }));
+        assert_eq!(r("Exit code 101\nCompiling app\nerror[E0308]: mismatched types\n  --> src/a.rs"), "error[E0308]: mismatched types");
+        assert_eq!(r("Exit code 1\nsomething odd\nbye"), "bye");
+        assert_eq!(r("  throw new Error(`no recipe`)\nError: no recipe for x\nNode.js v24.0.0"), "Error: no recipe for x");
+        assert_eq!(r("warning: can't set that\nModuleNotFoundError: No module named 'x'"), "ModuleNotFoundError: No module named 'x'");
+        assert_eq!(r("<tool_use_error>File has not been read yet.</tool_use_error>"), "File has not been read yet.");
+        assert_eq!(why(&serde_json::json!({ "content": [{ "type": "text", "text": "boom" }] })), "boom");
+        assert_eq!(why(&serde_json::json!({})), "");
     }
 
     #[test]

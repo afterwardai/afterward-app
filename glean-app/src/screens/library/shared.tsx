@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Btn, Confirm, Drawer, Tag } from "../../kit";
-import { Removal, type Run } from "../../removal";
+import { dropRun, keepRun, Removal, type Run } from "../../removal";
 import { call } from "../../api";
 import { ago, bytes } from "../../format";
 import type { Outcome, Tier } from "./types";
@@ -50,7 +50,7 @@ export function Meter({ parts }: { parts: { id: string; label: string; value: nu
 }
 
 /** The two-step removal flow every page shares: ask the core for a dry run, show exactly what would happen, then run it. */
-export function useAction(method: string, sample: () => Outcome, onDone: () => void, module = "library") {
+export function useAction(method: string, sample: () => Outcome, onDone: () => void, module = "library", trash = true) {
   const [plan, setPlan] = useState<{ args: Record<string, unknown>; out: Outcome; sample: boolean } | null>(null);
   const [progress, setProgress] = useState<(Run & { sample: boolean }) | null>(null); // what is being removed, and how it went
   const [error, setError] = useState<string | null>(null);
@@ -71,7 +71,7 @@ export function useAction(method: string, sample: () => Outcome, onDone: () => v
     const started = { since: Date.now(), taskKey: `${module}.${method}`, sample: p.sample, result: null,
       items: p.out.items.map((i) => ({ id: i.path, name: shortName(i.name), detail: shortName(i.command ?? tilde(i.path)), bytes: i.bytes })),
       skipped: p.out.skipped.map((s) => ({ name: tilde(s.path), why: s.reason })) };
-    setPlan(null); setBusy(true); setProgress(started);
+    setPlan(null); setBusy(true); setProgress(started); keepRun(started, trash);
     try {
       let why: Record<string, string> = {}, freed = p.out.bytes;
       if (!p.sample) {
@@ -80,8 +80,9 @@ export function useAction(method: string, sample: () => Outcome, onDone: () => v
         for (const i of started.items) if (!r.moved.includes(i.id)) why[i.id] = failed.get(i.id) ?? "It was not moved.";
         freed = r.freed;
       }
+      keepRun({ ...started, result: { why, freed } }, trash);
       setProgress(away.current ? null : { ...started, result: { why, freed } }); onDone();
-    } catch (e) { setError(String(e)); setProgress(null); } finally { setBusy(false); }
+    } catch (e) { setError(String(e)); setProgress(null); dropRun(started.taskKey); } finally { setBusy(false); }
   };
   return { plan, progress, error, busy, hidden, hide, review, run, cancel: () => setPlan(null), clear: () => { setProgress(null); setError(null); } };
 }

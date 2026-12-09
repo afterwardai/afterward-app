@@ -96,7 +96,9 @@ export function HistoryPage() {
             <span className="grow" /><span className="faint">{int(h.shown)} shown · {bytes(h.bytes)}</span>
           </div>
           <Card>
-            {rows.length === 0 ? <p className="empty tr-pad">{h.total === 0 ? "No agent sessions found yet. Start Claude Code, Codex or Pi and its sessions appear here." : "No sessions match. Clear a filter or change the search."}</p> : (
+            {rows.length === 0 ? <div className="empty tr-pad">{h.total === 0 ? "No agent sessions found yet. Start Claude Code, Codex, Pi or OpenCode and its sessions appear here."
+              : project ? <>No session from the last 90 days ran in {project}. <Btn onClick={() => setProject(null)}>Show all projects</Btn></>
+              : "No sessions match. Clear a filter or change the search."}</div> : (
               <div className="tbl-wrap"><table className="tbl tr-sessions" onKeyDown={onKey}>
                 <thead><tr><th style={{ width: 64 }}>Started</th><th>Title</th><th style={{ width: 90 }}>Agent</th><th style={{ width: 96 }}>Outcome</th><th className="right" style={{ width: 70 }}>Cost</th><th className="right" style={{ width: 96 }}>Updated</th></tr></thead>
                 <tbody ref={tbody}>{groups.map((g) => (
@@ -129,7 +131,7 @@ function GroupRows({ label, rows, picked, onPick }: { label: string; rows: Sessi
           <td><span className="tr-title2"><b title={r.title}>{r.title}</b>{r.note.starred && <span className="tr-mark" title="Starred">★</span>}{r.note.verdict !== 0 && <span className={"tr-mark " + (r.note.verdict > 0 ? "ok" : "bad")} title={r.note.verdict > 0 ? "Good run" : "Bad run"}>{r.note.verdict > 0 ? "good" : "bad"}</span>}</span>
             <small className="faint"><ProjectLink name={r.project} />{!r.folder_exists && <> <Tag>Folder deleted</Tag></>}{r.trace && r.trace.tool_errors > 0 && <> · <span className="warn">{r.trace.tool_errors} failed</span></>}{r.trace && r.trace.loops > 0 && <> · <span className="warn">looped</span></>}</small></td>
           <td><AgentLink name={r.agent} /></td>
-          <td><Tag tone={r.outcome.tone === "blue" ? "blue" : undefined}>{r.outcome.label}</Tag></td>
+          <td><Tag tone={r.outcome.tone === "gray" ? undefined : r.outcome.tone as "blue" | "green" | "amber"}>{r.outcome.label}</Tag></td>
           <td className="right">{money(r.cost)}</td>
           <td className="right dim">{ago(r.last)}</td>
         </tr>
@@ -142,15 +144,15 @@ function GroupRows({ label, rows, picked, onPick }: { label: string; rows: Sessi
 
 function Metrics({ h, period, setPeriod, agent }: { h: History; period: number; setPeriod: (p: number) => void; agent: string }) {
   const s = h.stats, label = PERIODS.find((p) => p.id === String(period))?.label ?? "";
-  const claude = !agent || agent === "Claude";
+  const claude = !agent || agent === "Claude" || agent === "OpenCode";
   return (
     <div className="tr-metrics">
       <div className="tr-metrics-h"><b>Last {label}{agent ? `, ${agent}` : ""}</b><Seg value={String(period)} onChange={(v) => setPeriod(Number(v))} options={PERIODS} /></div>
       <div className="tr-strip"><StatStrip stats={[
         { label: "Sessions", value: int(s.sessions), note: s.active_seconds > 0 && s.sessions ? `${duration(s.active_seconds / s.sessions)} average` : undefined, series: s.series.sessions },
         { label: "Tokens", value: tokens(s.tokens), note: `${tokens(s.output)} written`, series: s.series.tokens },
-        { label: "Spend", value: money(s.cost), note: `${money(s.avg_cost)} a session`, series: s.series.cost },
-        { label: "Time working", value: claude ? duration(s.active_seconds) : "–", note: claude ? "agents at work" : "Claude Code only", series: s.series.active },
+        { label: "Spend", value: money(s.cost), note: s.merged_prs ? `${money(s.cost_per_merged)} per merged PR` : `${money(s.avg_cost)} a session`, series: s.series.cost },
+        { label: "Time working", value: claude ? duration(s.active_seconds) : "–", note: claude ? "agents at work" : "Claude Code and OpenCode only", series: s.series.active },
         { label: "Tool calls", value: claude ? int(s.tool_calls) : "–", note: claude ? `${int(s.edits)} edits` : undefined, series: s.series.tool_calls },
         { label: "Failed steps", value: claude && s.tool_calls > 0 ? `${Math.round(s.fail_rate * 100)}%` : "–", note: s.loops > 0 ? `${s.loops} loop${s.loops === 1 ? "" : "s"}` : "no loops", series: s.series.errors },
       ]} /></div>

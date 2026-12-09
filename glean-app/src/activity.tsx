@@ -1,16 +1,18 @@
 // What is going on right now, on every screen: agents, background tasks and notifications, each a click away.
 // Mirrors glean-core::activity. One poller serves everyone who asks.
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { call } from "./api";
 import { Ico } from "./icons";
-import { Go } from "./links";
+import { Go, navigate } from "./links";
+import { Btn, Drawer } from "./kit";
+import { Removal, useKeptRun } from "./removal";
 import { Notifications } from "./notifications";
 
 export interface Task {
   id: number; key: string; title: string; route: string; status: "running" | "done" | "failed" | "cancelled";
   note: string; done: number; total: number; steps: { id: string; ok: boolean }[]; started_ms: number; ended_ms: number | null; cancellable: boolean;
 }
-export interface Note { id: number; kind: "task" | "agent" | "disk" | "rule"; title: string; body: string; route: string; at_ms: number; read: boolean }
+export interface Note { id: number; kind: "task" | "agent" | "disk" | "rule" | "spend"; title: string; body: string; route: string; at_ms: number; read: boolean }
 export interface Waiting { pid: number; kind: string; project: string; title: string; route: string }
 export interface Activity { tasks: Task[]; notes: Note[]; unread: number; agents: { running: number; working: number; needs_input: number; waiting: Waiting[] } | null }
 
@@ -72,56 +74,144 @@ export async function act(method: "cancel" | "dismiss" | "dismiss_note" | "clear
 // MARK: the sidebar
 
 const to = (route: string) => "#/" + route;
-const FINISHED_SHOWN = 3;
+const LEAVE_MS = 220;
+
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const taskLine = (t: Task, seconds: number) =>
+  t.status !== "running" ? t.note : t.total ? `${t.done + 1} of ${t.total}${t.note ? `: ${t.note}` : ""}` : t.note || `${seconds} s`;
+
+/** One line for everything going on: what needs you first, then what is moving, then how it ended. */
+function summary(a: Activity, seconds: number) {
+  const running = a.tasks.filter((t) => t.status === "running");
+  const failed = a.tasks.filter((t) => t.status === "failed");
+  const finished = a.tasks.filter((t) => t.status !== "running");
+  const needs = a.agents?.needs_input ?? 0;
+  const agents = a.agents?.running ? `${count(a.agents.running, "agent")} running` : "";
+  if (needs) return { mark: "wait", title: `${count(needs, "agent")} need${needs === 1 ? "s" : ""} you`, line: running.length ? `${count(running.length, "task")} running` : agents };
+  if (running.length === 1) return { mark: "spin", title: running[0].title, line: taskLine(running[0], seconds) };
+  if (running.length) return { mark: "spin", title: `${count(running.length, "task")} running`, line: running.map((t) => t.title).join(", ") };
+  if (failed.length) return { mark: "failed", title: `${count(failed.length, "task")} failed`, line: failed[0].title };
+  if (agents) return { mark: a.agents!.working ? "work" : "idle", title: agents, line: finished.length ? `${count(finished.length, "task")} finished` : `${a.agents!.working} working` };
+  if (finished.length) return { mark: "done", title: finished[0].title, line: finished[0].note };
+  return { mark: "idle", title: "Nothing running", line: "" };
+}
 
 export function ActivityDock() {
   const a = useActivity();
   const [inbox, setInbox] = useState(false);
   const [fresh, setFresh] = useState(new Set<number>());
+  const [open, setOpen] = useState(false);
+  const leaving = useRef<number | undefined>(undefined);
+  const [picked, setPicked] = useState<number | null>(null);
+  const running = a?.tasks.filter((t) => t.status === "running") ?? [];
+  const seconds = useElapsed(running.length === 1 ? running[0].started_ms : null);
+  useEffect(() => () => window.clearTimeout(leaving.current), []);
   if (!a) return null;
-  const running = a.tasks.filter((t) => t.status === "running");
-  const finished = a.tasks.filter((t) => t.status !== "running");
   const { agents } = a;
+  const shown = a.tasks.find((t) => t.id === picked) ?? null;
+  const look = (id: number) => { setOpen(false); setPicked(id); };
+  const finished = a.tasks.filter((t) => t.status !== "running");
+  const more = !!agents?.running || a.tasks.length > 0;
+  const now = summary(a, seconds);
+  const show = () => { window.clearTimeout(leaving.current); setOpen(true); };
+  const hide = () => { window.clearTimeout(leaving.current); leaving.current = window.setTimeout(() => setOpen(false), LEAVE_MS); };
   return (
     <section className="dock" aria-label="Activity">
-      {agents && agents.running > 0 && (
-        <Go to={to("sessions/live")} className="dock-row">
-          <i className={"dock-dot" + (agents.needs_input ? " wait" : agents.working ? " work" : "")} />
-          <span className="dock-text"><b>{agents.running} agent{agents.running === 1 ? "" : "s"} running</b>
-            <small>{agents.needs_input ? `${agents.needs_input} need${agents.needs_input === 1 ? "s" : ""} you` : `${agents.working} working`}</small></span>
-        </Go>
-      )}
-      {agents?.waiting.slice(0, 2).map((w) => (
-        <Go key={w.pid} to={to(w.route)} className="dock-row sub" title={`${w.kind} is waiting for you`}>
-          <span className="dock-text"><small>{w.title || w.project}</small></span>
-        </Go>
-      ))}
-      {running.map((t) => <TaskRow key={t.id} t={t} />)}
-      {finished.slice(0, FINISHED_SHOWN).map((t) => <TaskRow key={t.id} t={t} />)}
-      <button className="dock-row dock-inbox" onClick={() => { setFresh(new Set(a.notes.filter((n) => !n.read).map((n) => n.id))); setInbox(true); void act("read"); }}>
-        <Ico name="bell" size={15} /><span className="dock-text"><b>Notifications</b></span>
-        {a.unread > 0 && <em aria-label={`${a.unread} unread`}>{a.unread}</em>}
-      </button>
+      <div className="dock-bar">
+        <div className="dock-now" onMouseEnter={show} onMouseLeave={hide}
+          onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) hide(); }}
+          onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+          <button className={"dock-row " + now.mark} onClick={show} aria-expanded={open && more} aria-haspopup="true">
+            {now.mark === "spin" ? <i className="dock-spin" /> : now.mark === "done" ? <Ico name="check" size={14} /> : now.mark === "failed" ? <Ico name="warn" size={14} /> : <i className={"dock-dot " + now.mark} />}
+            <span className="dock-text"><b>{now.title}</b>{now.line && <small>{now.line}</small>}</span>
+            {more && <span className="dock-more" aria-hidden="true">›</span>}
+          </button>
+          {open && more && (
+            <div className="dock-fly" onClick={(e) => { if ((e.target as Element).closest("a")) setOpen(false); }}>
+              {agents && agents.running > 0 && (
+                <Go to={to("sessions/live")} className="dock-row">
+                  <i className={"dock-dot" + (agents.needs_input ? " wait" : agents.working ? " work" : "")} />
+                  <span className="dock-text"><b>{count(agents.running, "agent")} running</b>
+                    <small>{agents.needs_input ? `${agents.needs_input} need${agents.needs_input === 1 ? "s" : ""} you` : `${agents.working} working`}</small></span>
+                </Go>
+              )}
+              {agents?.waiting.map((w) => (
+                <Go key={w.pid} to={to(w.route)} className="dock-row sub" title={`${w.kind} is waiting for you`}>
+                  <span className="dock-text"><small>{w.title || w.project}</small></span>
+                </Go>
+              ))}
+              {running.length > 0 && <div className="dock-group">{running.map((t) => <TaskRow key={t.id} t={t} onLook={look} />)}</div>}
+              {finished.length > 0 && <div className="dock-group">{finished.map((t) => <TaskRow key={t.id} t={t} onLook={look} />)}</div>}
+            </div>
+          )}
+        </div>
+        <button className="dock-inbox" aria-label={a.unread ? `Notifications, ${a.unread} unread` : "Notifications"} title="Notifications"
+          onClick={() => { setFresh(new Set(a.notes.filter((n) => !n.read).map((n) => n.id))); setInbox(true); void act("read"); }}>
+          <Ico name="bell" size={16} />
+          {a.unread > 0 && <em>{a.unread > 99 ? "99+" : a.unread}</em>}
+        </button>
+      </div>
+      <Drawer open={!!shown} onClose={() => setPicked(null)} title={shown?.title ?? ""}>
+        {shown && <TaskDetail key={shown.id} t={shown} onClose={() => setPicked(null)} />}
+      </Drawer>
       <Notifications open={inbox} onClose={() => setInbox(false)} activity={a} fresh={fresh} />
     </section>
   );
 }
 
-function TaskRow({ t }: { t: Task }) {
+/** Work that changes this Mac is watched in a drawer. A read takes you to the page that shows what it found. */
+const changes = (t: Task) => /remove|move|clean|archive|maintenance|rule_run|install/.test(t.key);
+
+function TaskRow({ t, onLook }: { t: Task; onLook: (id: number) => void }) {
   const running = t.status === "running";
   const seconds = useElapsed(running ? t.started_ms : null);
-  const line = running ? (t.total ? `${t.done + 1} of ${t.total}${t.note ? `: ${t.note}` : ""}` : t.note || `${seconds} s`) : t.note;
+  const line = taskLine(t, seconds);
+  const title = `${t.title}${t.note ? `\n${t.note}` : ""}`;
+  const inside = <>
+    {running ? <i className="dock-spin" /> : <Ico name={t.status === "done" ? "check" : t.status === "failed" ? "warn" : "stop"} size={14} />}
+    <span className="dock-text"><b>{t.title}</b><small>{line}</small>
+      {running && t.total > 0 && <progress value={t.done} max={t.total} aria-label={`${t.title} progress`} />}</span>
+  </>;
   return (
     <div className={"dock-task " + t.status}>
-      <Go to={to(t.route)} className="dock-row" title={`${t.title}${t.note ? `\n${t.note}` : ""}`}>
-        {running ? <i className="dock-spin" /> : <Ico name={t.status === "done" ? "check" : t.status === "failed" ? "warn" : "stop"} size={14} />}
-        <span className="dock-text"><b>{t.title}</b><small>{line}</small>
-          {running && t.total > 0 && <progress value={t.done} max={t.total} aria-label={`${t.title} progress`} />}</span>
-      </Go>
+      {changes(t) ? <button type="button" className="dock-row" title={title} aria-haspopup="dialog" onClick={() => onLook(t.id)}>{inside}</button>
+        : <Go to={to(t.route)} className="dock-row" title={title}>{inside}</Go>}
       {running ? t.cancellable && <button className="dock-x" aria-label={`Stop: ${t.title}`} title="Stop" onClick={() => void act("cancel", t.id)}><Ico name="stop" size={12} /></button>
         : <button className="dock-x" aria-label={`Dismiss: ${t.title}`} title="Dismiss" onClick={() => void act("dismiss", t.id)}>×</button>}
     </div>
   );
+}
+
+/** Docker names unnamed things with 64 hex digits. */
+const short = (id: string) => id.replace(/(?:sha256:)?\b([0-9a-f]{12})[0-9a-f]{20,}\b/g, "$1…");
+
+function TaskDetail({ t, onClose }: { t: Task; onClose: () => void }) {
+  const kept = useKeptRun(t.key, t.started_ms);
+  const running = t.status === "running";
+  const seconds = useElapsed(running ? t.started_ms : null);
+  const foot = (
+    <div className="acts end">
+      {running && t.cancellable && <Btn onClick={() => void act("cancel", t.id)}>Stop</Btn>}
+      {!running && <Btn onClick={() => { void act("dismiss", t.id); onClose(); }}>Dismiss</Btn>}
+      <Btn primary onClick={() => { navigate(to(t.route)); onClose(); }}>Open the page</Btn>
+    </div>
+  );
+  // The full list with names and sizes, when this window started the work.
+  if (kept) return <>
+    {!kept.run.result && <p className="faint">You can close this. It carries on and stays in the sidebar.</p>}
+    <Removal run={kept.run} trash={kept.trash} />
+    {foot}
+  </>;
+  return <>
+    <p><b>{running ? taskLine(t, seconds) : t.note || "Done"}</b></p>
+    {running && t.total > 0 && <progress className="task-bar" value={t.done} max={t.total} aria-label={`${t.title} progress`} />}
+    {t.steps.length > 0 && (
+      <ul className="task-steps">
+        {t.steps.map((s) => <li key={s.id} className={s.ok ? "" : "failed"}><Ico name={s.ok ? "check" : "warn"} size={14} /><span className="mono">{short(s.id)}</span>{!s.ok && <small>Did not go</small>}</li>)}
+      </ul>
+    )}
+    {foot}
+  </>;
 }
 
 function useElapsed(since: number | null) {

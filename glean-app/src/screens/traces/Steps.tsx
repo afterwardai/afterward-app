@@ -7,7 +7,7 @@ import { Btn, Seg } from "../../kit";
 import { Markdown } from "../../Markdown";
 import { clock, copy, duration, int, money, msDuration, pct } from "./fmt";
 import { Code, JsonTree, Meter } from "./parts";
-import { allSteps, errorLine, groupLabel, repeats, rowsOf, SLOW_MS, stepId, timeByKey, timing, type Filter, type Row } from "./layout";
+import { allSteps, errorLine, failureGroups, groupLabel, repeats, rowsOf, SLOW_MS, stepId, timeByKey, timing, type Filter, type Row } from "./layout";
 import type { Detail, Helper, Span, Turn } from "./types";
 
 const ICON: Record<Span["kind"], IconName> = { shell: "terminal", read: "doc", search: "search", edit: "edit", web: "web", agent: "agents", mcp: "server", plan: "plan", ask: "ask", other: "tools" };
@@ -179,15 +179,16 @@ const Facts = ({ items }: { items: [string, string, ("bad" | "warn")?][] }) =>
 
 function Failures({ list, jump }: { list: { span: Span; id: string }[]; jump: (id: string) => void }) {
   if (!list.length) return null;
+  const groups = failureGroups(list);
   return (
     <section><h3>What failed</h3>
-      <ul className="trs-links">{list.slice(0, 8).map(({ span, id }) => <li key={id}><button onClick={() => jump(id)}><b>{span.title}</b><small className="bad">{errorLine(span)}</small></button></li>)}</ul>
-      {list.length > 8 && <p className="faint">and {list.length - 8} more. Use Next failure to step through them.</p>}
+      <ul className="trs-links">{groups.slice(0, 8).map((g) => <li key={g.id}><button onClick={() => jump(g.id)}><b>{g.title}{g.count > 1 && <span className="trs-times">{g.count} times</span>}</b><small className="bad">{g.line}</small></button></li>)}</ul>
+      {groups.length > 8 && <p className="faint">and {groups.length - 8} more. Use Next failure in Steps to go through them.</p>}
     </section>
   );
 }
 
-function SessionPane({ d, jump }: { d: Detail; jump: (id: string) => void }) {
+export function SessionPane({ d, jump, produced }: { d: Detail; jump: (id: string) => void; produced?: ReactNode }) {
   const b = d.detail, f = d.facts;
   const all = allSteps(b);
   const byKey = timeByKey(b).slice(0, 6), top = Math.max(...byKey.map((k) => k.ms), 1);
@@ -197,10 +198,11 @@ function SessionPane({ d, jump }: { d: Detail; jump: (id: string) => void }) {
   const times = d.usual_cost > 0 ? d.cost / d.usual_cost : 0; // both without helpers
   return (
     <>
+      {produced}
+      {last && <section><h3>Where it ended up</h3><Fold><Markdown text={last.reply.slice(0, 2000)} /></Fold></section>}
       <Facts items={[["Working time", duration(b.seconds)], ["Waiting on you", duration(f.wait_seconds)], ["Cost", money(b.cost), times > 2 ? "warn" : undefined],
         ["Against your usual", times ? `${times.toFixed(1)}×` : "–", times > 2 ? "warn" : undefined], ["Steps", int(allSteps(b).length)], ["Failed", int(b.failed), b.failed ? "bad" : undefined],
         ["Peak context", tokens(f.peak_context), f.peak_context > 150_000 ? "warn" : undefined], ["Cache hit rate", f.cache_hit_rate === null ? "–" : pct(f.cache_hit_rate)]]} />
-      {last && <section><h3>Where it ended up</h3><Fold><Markdown text={last.reply.slice(0, 2000)} /></Fold></section>}
       <Failures list={all.filter((x) => x.span.failed)} jump={jump} />
       {again.length > 0 && <section><h3>Run again and again</h3>
         <ul className="trs-links">{again.map((g) => <li key={g.what}><button onClick={() => jump(g.id)}><b className="mono">{g.what}</b><small>{g.count} times{g.failed ? `, ${g.failed} failed` : ""}</small></button></li>)}</ul></section>}

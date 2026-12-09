@@ -13,7 +13,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> { m.lock().unwrap_or_else(|e| e.in
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Kind { Task, Agent, Disk, Rule }
+pub enum Kind { Task, Agent, Disk, Rule, Spend }
 
 #[derive(Debug, Clone)]
 pub struct Message {
@@ -40,7 +40,7 @@ pub struct Policy {
 
 impl Policy {
     fn allows(&self, kind: Kind) -> bool {
-        match kind { Kind::Task | Kind::Disk => self.alerts, Kind::Agent => self.agents, Kind::Rule => self.rules }
+        match kind { Kind::Task | Kind::Disk | Kind::Spend => self.alerts, Kind::Agent => self.agents, Kind::Rule => self.rules }
     }
 }
 

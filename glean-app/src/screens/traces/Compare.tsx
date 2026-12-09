@@ -171,7 +171,7 @@ export function CompareModal({ row, others, onClose }: { row: SessionRow; others
             : a.readable && b.readable ? <Body a={a} b={b} />
             : <>
               <Rows title="Cost and size" lines={[{ label: "Cost", a: row.cost, b: other.cost, show: money, lower: true }, { label: "All tokens", a: row.tokens, b: other.tokens, show: tokens, lower: true }]} />
-              <p className="faint">Steps, tools and prompts can be compared when both are Claude Code sessions.</p>
+              <p className="faint">Steps, tools and prompts can be compared when both are Claude Code or OpenCode sessions.</p>
             </>}
         </div>
       )}

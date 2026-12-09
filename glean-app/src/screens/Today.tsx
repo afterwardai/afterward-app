@@ -6,6 +6,7 @@ import { ago, bytes, percent, tokens } from "../format";
 import { Ico, type IconName } from "../icons";
 import { atLeast, Btn, Confirm, Seg, Tag, useCountUp, useLoad } from "../kit";
 import { Spark } from "../Spark";
+import { PlanMeters, samplePlans, type LimitStatus } from "../limits";
 import type { Summary } from "../types";
 import { ReviewDrawer } from "./disk/SmartScan";
 import { sampleScan } from "./disk/samples";
@@ -48,6 +49,7 @@ export function Today({ go }: { go: Go }) {
   }, [tick]);
   const live = useLoad(() => tr<Live>("live", { record: false }, sampleLive), [tick], 5000);
   const cost = useLoad(() => call<CostData>("insights", "cost", { days: +range, agent: null }, () => costSample(+range, null)), [range, tick]);
+  const limits = useLoad(() => call<LimitStatus>("limits", "status", undefined, () => ({ plans: samplePlans(), claude_connected: true })), [tick], 60_000);
   const rescan = () => { setForce(true); setTick((n) => n + 1); };
 
   if (err && !state) return <div className="soon"><h1>Today</h1><p>Could not read this Mac: {err}</p></div>;
@@ -65,6 +67,12 @@ export function Today({ go }: { go: Go }) {
         </div>
       </header>
       <Triage d={d} go={go} />
+      {limits.data && (limits.data.plans.length > 0 || !limits.data.claude_connected) && (
+        <section className="card lim-card" aria-label="Plan limits">
+          <div className="lim-head"><b className="with-ico"><Ico name="spend" />Plan limits</b><Btn onClick={() => go("agents", "budgets")}>{limits.data.claude_connected ? "Budgets" : "Connect Claude limits"}</Btn></div>
+          {limits.data.plans.length > 0 && <PlanMeters plans={limits.data.plans} />}
+        </section>
+      )}
       <div className="two td-main">
         <Storage d={d} scan={scan.data} error={scan.error} scanning={scanning} go={go} onCleaned={rescan} />
         <Agents live={live.data} error={live.error} go={go} reload={live.reload} />

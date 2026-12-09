@@ -87,7 +87,7 @@ pub(crate) fn tick() {
     if due(p.scan_every_hours, at, now(), false, true) && due(p.scan_every_hours, at, now(), on_battery(), p.scan_on_battery) { scan_now() }
 }
 
-fn spend() -> Spend {
+pub(crate) fn spend() -> Spend {
     static CACHE: Mutex<Option<(i64, Spend)>> = Mutex::new(None);
     let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((at, v)) = c.as_ref() { if now() - at < SPEND_EVERY { return v.clone(); } }
@@ -114,7 +114,7 @@ fn status() -> Value {
     let scanning = SCANNING.load(Ordering::SeqCst) || crate::activity::running("disk.scan");
     json!({
         "last": l, "scanning": scanning, "spend": spend(), "budget_daily": p.budget_daily, "disk_total": d.total, "disk_free": d.free,
-        "agents": crate::activity::agents(),
+        "agents": crate::activity::agents(), "plans": crate::limits::plans(),
     })
 }
 

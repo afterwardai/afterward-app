@@ -9,6 +9,10 @@ static LOCK: Mutex<()> = Mutex::new(());
 /// Candidate project folders, relative to home (`ToolSettings.candidateRoots`).
 pub const CANDIDATE_ROOTS: [&str; 10] = ["Developer", "Projects", "code", "src", "dev", "work", "repos", "GitHub", "Documents/GitHub", "Sites"];
 
+/// Ceilings only catch a slip of the keyboard: heavy use is thousands of dollars a day at list prices.
+pub const MAX_DAILY: f64 = 100_000.0;
+pub const MAX_WEEKLY: f64 = 500_000.0;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Prefs {
@@ -92,9 +96,9 @@ impl Prefs {
         self.stale_days = self.stale_days.clamp(3, 180);
         self.scan_every_hours = self.scan_every_hours.min(168);
         self.notify_min_gb = self.notify_min_gb.clamp(1.0, 500.0);
-        self.budget_daily = self.budget_daily.clamp(0.0, 1000.0);
-        self.budget_weekly = self.budget_weekly.clamp(0.0, 5000.0);
-        for v in self.agent_budgets.values_mut() { *v = v.clamp(0.0, 1000.0) }
+        self.budget_daily = self.budget_daily.clamp(0.0, MAX_DAILY);
+        self.budget_weekly = self.budget_weekly.clamp(0.0, MAX_WEEKLY);
+        for v in self.agent_budgets.values_mut() { *v = v.clamp(0.0, MAX_DAILY) }
         self.agent_budgets.retain(|_, v| *v > 0.0);
         if !self.show_menu_bar { self.show_dock_icon = true } // otherwise there would be no way to open the app
         Ok(())

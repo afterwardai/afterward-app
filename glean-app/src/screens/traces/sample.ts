@@ -1,5 +1,5 @@
 // Realistic sample data so `pnpm dev` in a plain browser shows every Traces screen. Deterministic, no randomness.
-import type { ChartDay, Detail, History, HistoryArgs, Live, LiveAgent, LogLine, Logs, Note, PromptRow, Prompts, SessionRow, Span, Stats, Request, Turn, Helper, HelperStep } from "./types";
+import type { ChartDay, Detail, History, HistoryArgs, Live, LiveAgent, LogLine, Logs, Note, PromptRow, Prompts, SessionRow, Span, Stats, Request, Turn, Helper, HelperStep, Timeline, TimelineSession } from "./types";
 
 const r = (i: number, k: number) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
 const TITLES = ["Add retry with backoff to the billing webhook handler", "Add a CSV export to the orders table. Reuse the existing Table component.", "Make search faster",
@@ -7,19 +7,22 @@ const TITLES = ["Add retry with backoff to the billing webhook handler", "Add a 
   "Upgrade dependencies, then run cargo test and fix any type errors", "Write release notes for 0.2.2 from the merged PRs", "Refactor billing webhooks for idempotency",
   "Fix pagination when the cursor is empty in src/api/list.rs", "Add tests for the retry policy", "Migrate the queue to durable storage"];
 const PROJECTS = ["api-server", "web-app", "mobile-app", "docs-site"];
-const AGENTS = ["Claude", "Codex", "Pi"];
+const AGENTS = ["Claude", "Codex", "Pi", "OpenCode"];
 const none: Note = { starred: false, verdict: 0, tags: [], text: "" };
 const iso = (msAgo: number) => new Date(Date.now() - msAgo).toISOString();
 
+const SAMPLE_OUTCOMES = [{ label: "PR merged", tone: "green" }, { label: "Pushed", tone: "green" }, { label: "Not committed", tone: "amber" }, { label: "PR open", tone: "blue" }, { label: "Committed", tone: "gray" }, { label: "No edits", tone: "gray" }];
+
 const rowAt = (i: number): SessionRow => {
-  const agent = i % 7 === 3 ? "Codex" : i % 11 === 5 ? "Pi" : "Claude";
+  const agent = i % 7 === 3 ? "Codex" : i % 11 === 5 ? "Pi" : i % 13 === 6 ? "OpenCode" : "Claude";
   const hoursAgo = i * 7 + r(i, 1) * 4, mins = 8 + r(i, 2) * 90, cost = 0.2 + r(i, 3) * 6;
   const claude = agent === "Claude", calls = 12 + Math.floor(r(i, 4) * 90);
   const project = PROJECTS[i % 4];
   return {
     id: `/Users/you/.claude/projects/-Users-you-${project}/sample-${i}.jsonl`, session_id: `sample-${i}`, agent, title: TITLES[i % TITLES.length], cwd: `/Users/you/Developer/${project}`, project,
     branch: `claude/task-${i}`, first: iso(hoursAgo * 3_600_000 + mins * 60_000), last: iso(hoursAgo * 3_600_000), cost, tokens: Math.floor(cost * 600_000), bytes: Math.floor(200_000 + r(i, 5) * 9_000_000),
-    folder_exists: i % 9 !== 8, resumable: i % 9 !== 8, outcome: hoursAgo < 0.25 ? { label: "Running", tone: "blue" } : { label: "Finished", tone: "gray" },
+    folder_exists: i % 9 !== 8, resumable: i % 9 !== 8, outcome: hoursAgo < 0.25 ? { label: "Running", tone: "blue" } : claude ? SAMPLE_OUTCOMES[i % SAMPLE_OUTCOMES.length] : { label: "Finished", tone: "gray" },
+    prs: claude && i % 6 === 0 ? [{ number: 4521 + i, url: `https://github.com/you/${project}/pull/${4521 + i}`, state: "MERGED" }] : [],
     note: i === 1 ? { ...none, starred: true } : i === 4 ? { ...none, verdict: 1, tags: ["good prompt"] } : none,
     trace: claude ? { prompts: 2 + (i % 5), tool_calls: calls, tool_errors: r(i, 6) > 0.7 ? 1 + (i % 4) : 0, edits: 3 + (i % 12), files: 2 + (i % 6), peak_context: 40_000 + Math.floor(r(i, 7) * 160_000), loops: i % 9 === 0 ? 1 : 0, compactions: r(i, 8) > 0.8 ? 1 : 0,
       active_seconds: mins * 38, wait_seconds: mins * 14, last_text: "Done. The retry policy is in place with exponential backoff capped at 30 seconds, and the tests pass.", loop_note: i % 9 === 0 ? "Re-ran the same failing command 5 times: cargo test billing::retry_exhausts_after_five" : null,
@@ -33,7 +36,7 @@ function chart(): ChartDay[] {
   return Array.from({ length: 60 }, (_, d) => {
     const day = new Date(Date.now() - (59 - d) * 86_400_000).toISOString();
     const weekend = [0, 6].includes(new Date(day).getDay());
-    return { day, counts: [weekend ? Math.floor(r(d, 1) * 3) : 2 + Math.floor(r(d, 1) * 9), Math.floor(r(d, 2) * 3), r(d, 3) > 0.8 ? 1 : 0] };
+    return { day, counts: [weekend ? Math.floor(r(d, 1) * 3) : 2 + Math.floor(r(d, 1) * 9), Math.floor(r(d, 2) * 3), r(d, 3) > 0.8 ? 1 : 0, r(d, 4) > 0.7 ? 1 : 0] };
   });
 }
 
@@ -42,7 +45,7 @@ function stats(period: number): Stats {
   const s = (k: number, scale: number) => Array.from({ length: n }, (_, i) => Math.round(scale * (0.3 + r(i, k)) * 100) / 100);
   const sessions = s(1, 5);
   return { period, hourly: period === 1, tokens: 31_000_000 * (period / 7), input: 80_000, output: 410_000, cache_read: 29_000_000, cache_write: 900_000, cost: 118.4 * (period / 7), sessions: Math.round(sessions.reduce((a, b) => a + b, 0)),
-    active_seconds: 41_000 * (period / 7), tool_calls: 2140, tool_errors: 38, edits: 312, loops: 3, avg_cost: 3.4, fail_rate: 0.018,
+    active_seconds: 41_000 * (period / 7), tool_calls: 2140, tool_errors: 38, edits: 312, loops: 3, avg_cost: 3.4, fail_rate: 0.018, merged_prs: 9, cost_per_merged: 6.1,
     series: { tokens: s(2, 4_000_000), cost: s(3, 16), sessions, active: s(4, 6000), tool_calls: s(5, 300), errors: s(6, 6) } };
 }
 
@@ -115,7 +118,7 @@ export function sampleDetail(file: string): Detail {
     t.in_tokens = mine.reduce((a, q) => a + q.input + q.cache_read + q.cache_write, 0);
   }
   return {
-    file, agent: row.agent, readable: row.agent === "Claude", title: row.title, project: row.project, cwd: row.cwd, branch: row.branch, first: row.first, last: row.last, folder_exists: row.folder_exists, cost: row.cost, usual_cost: 1.9, tokens: row.tokens, outcome: row.outcome,
+    file, agent: row.agent, readable: row.agent === "Claude", title: row.title, project: row.project, cwd: row.cwd, branch: row.branch, first: row.first, last: row.last, folder_exists: row.folder_exists, cost: row.cost, usual_cost: 1.9, tokens: row.tokens, outcome: row.outcome, made: { prs: row.prs, commits: row.prs.length ? 3 : 0, pushed: row.prs.length > 0 },
     facts: { last_text: "Opened PR #4521. Checks are running.", wait_seconds: 640, peak_context: 168_000, compactions: 1, loops: [{ what: "Re-ran the same failing command 4 times", detail: "cargo test billing::retry_exhausts_after_five", count: 4 }], context: Array.from({ length: 30 }, (_, i) => 14_000 + i * 5200), model_switches: 0, cache_hit_rate: 0.93 },
     detail: { turns, requests, helpers, compactions: [requests[Math.floor(requests.length * 0.6)].at], files: [{ path: "src/billing/retry.rs", edits: 3, added: 42, removed: 8 }, { path: "tests/retry_test.rs", edits: 2, added: 28, removed: 0 }], models: [{ model: "claude-sonnet-5-5", input: 40_000, output: 18_000, cache_read: 2_900_000, cache_write: 120_000, cost: row.cost }],
       seconds: offset, cost: turns.reduce((s, t) => s + t.cost, 0), tool_calls: id, failed: turns.reduce((s, t) => s + t.spans.filter((x) => x.failed).length, 0), model_calls: turns.reduce((s, t) => s + t.replies, 0) },
@@ -137,27 +140,61 @@ export function samplePrompts(query: string, sort: string): Prompts {
     pattern: { file_turns: 6, plain_turns: 9, file_n: 24, plain_n: 36, median_words: 9, short_turns: 7, long_turns: 12, short_n: 30, long_n: 12 } };
 }
 
-export function sampleLogs(level: string, query: string): Logs {
-  const msgs: [LogLine["level"], string][] = [["error", "Bash failed: cargo test --all"], ["warn", "You declined Bash: psql -f migrations/0042_retry.sql"], ["info", "Context was compacted at 168K tokens"], ["error", "Hook failed: prettier --check src/export.ts"], ["error", "The model API returned an error"], ["error", "Edit failed: src/billing/retry.rs"]];
-  const all: LogLine[] = Array.from({ length: 80 }, (_, i) => { const [lv, m] = msgs[i % msgs.length]; return { id: `l${i}`, file: SAMPLE_ROWS[i % 40].id, at: iso(i * 1_100_000), level: lv, project: PROJECTS[i % 4], session: TITLES[i % TITLES.length], message: m }; });
+export function sampleLogs(level: string, query: string, project: string, days: number, sort: string): Logs {
+  const kinds: [LogLine["level"], string, string, string, string][] = [
+    ["error", "cargo test failed", "Bash", "cd api-server && cargo test --all", "error[E0308]: mismatched types in src/billing/retry.rs"],
+    ["error", "Edit failed: String to replace not found in a file", "Edit", "src/billing/retry.rs", "String to replace not found in src/billing/retry.rs"],
+    ["warn", "You declined psql", "Bash", "psql -f migrations/0042_retry.sql", ""],
+    ["error", "Hook failed: prettier --check", "Hook", "prettier --check src/export.ts", ""],
+    ["info", "Context was compacted", "", "", ""],
+    ["error", "The model API returned an error", "", "", ""],
+  ];
   const q = query.toLowerCase();
-  const lines = all.filter((l) => (level === "all" || !level || l.level === level) && (!q || l.message.toLowerCase().includes(q) || l.project.includes(q)));
-  const slots: [number, number][] = Array.from({ length: 48 }, (_, i) => [i > 30 && r(i, 1) > 0.5 ? Math.floor(r(i, 2) * 4) : 0, Math.floor(r(i, 3) * 3)]);
-  return { total: all.length, shown: lines.length, days: 30, errors24: slots.reduce((s, x) => s + x[0], 0), slots, has_more: false, lines };
+  const all: [number, LogLine][] = Array.from({ length: 80 }, (_, i) => {
+    const k = [0, 0, 0, 1, 1, 2, 3, 4, 5][i % 9], [lv, title, tool, what, why] = kinds[k];
+    return [k, { id: `l${i}`, file: SAMPLE_ROWS[i % 40].id, at: iso(i * 1_900_000 + 60_000), level: lv, project: PROJECTS[(i + k) % 4], session: TITLES[i % TITLES.length], message: what ? `${tool} failed: ${what}` : title, tool, what, why }];
+  });
+  const within = all.filter(([, l]) => Date.now() - Date.parse(l.at) < days * 86_400_000);
+  const shown = within.filter(([, l]) => (level === "all" || l.level === level) && (!project || l.project === project) && (!q || `${l.message} ${l.why} ${l.project}`.toLowerCase().includes(q)));
+  const groups = kinds.flatMap(([lv, title, , , why], k) => {
+    const mine = shown.filter(([x]) => x === k).map(([, l]) => l);
+    return mine.length ? [{ key: `${lv}|${title}`, level: lv, title, why, count: mine.length, sessions: new Set(mine.map((l) => l.file)).size, projects: [...new Set(mine.map((l) => l.project))], first: mine[mine.length - 1].at, last: mine[0].at, recent: mine.slice(0, 6) }] : [];
+  }).sort((a, b) => (sort === "recent" ? b.last.localeCompare(a.last) : b.count - a.count));
+  const slots: [number, number][] = Array.from({ length: 48 }, () => [0, 0]);
+  for (const [, l] of shown) slots[47 - Math.min(47, Math.floor(((Date.now() - Date.parse(l.at)) / (days * 86_400_000)) * 48))][l.level === "error" ? 0 : 1]++;
+  return { total: within.length, shown: shown.length, days, errors: shown.filter(([, l]) => l.level === "error").length, slots, projects: [...PROJECTS.slice(0, 4)].sort(), found: groups.length, groups };
+}
+
+export function sampleTimeline(hours: number): Timeline {
+  const to = Math.floor(Date.now() / 1000), from = to - hours * 3600;
+  const live = sampleLive().agents.filter((a) => a.session_file);
+  const make = (i: number, file: string, project: string, title: string, start: number, length: number): TimelineSession => {
+    const first = to - Math.round(start * 3600), last = Math.min(to, first + Math.round(length * 3600));
+    const cut = (t: number) => Math.max(from, Math.min(to, t));
+    const mid = first + (last - first) * (0.4 + r(i, 1) * 0.2);
+    return { file, title, agent: i % 5 === 4 ? "Codex" : "Claude", project, first, last, spans: ([[cut(first), cut(mid)], [cut(mid + (last - first) * 0.15), cut(last)]] as [number, number][]).filter(([a, b]) => b > a),
+      cost: 0.4 + r(i, 2) * 30, outcome: ["PR merged", "PR open", "Committed", "Not committed", "No edits"][i % 5], tone: ["green", "blue", "gray", "amber", "gray"][i % 5], errors: Math.floor(r(i, 3) * 4) };
+  };
+  const running = live.map((a, i) => ({ ...make(i, a.session_file!, a.project, a.title!, [3.2, 1.4, 5][i], [3.2, 1.3, 4.6][i]), outcome: "Running", tone: "blue" }));
+  const past = Array.from({ length: 40 }, (_, i) => make(i + 7, SAMPLE_ROWS[i % 40].id, PROJECTS[i % 4], TITLES[i % TITLES.length], 2 + i * 4.1 + r(i, 4) * 3, 0.3 + r(i, 5) * 2.5));
+  const sessions = [...running, ...past].filter((s) => s.last >= from);
+  return { from, to, total: sessions.length, sessions };
 }
 
 export function sampleLive(): Live {
   const a = (pid: number, project: string, state: LiveAgent["state"], cpu: number, rss: number, title: string, git: LiveAgent["git"]): LiveAgent => ({
     pid, ppid: 1, kind: "Claude Code", is_mcp: false, elapsed: 3600 + pid, cpu, rss, cwd: `/Users/you/Developer/${project}`, project, command: "claude --resume", busy_children: cpu > 3, state, title, cost: 1.2 + pid / 1000,
-    session_file: `/Users/you/.claude/projects/-${project}/s${pid}.jsonl`, last_event: iso(state === "working" ? 4000 : 400_000), orphaned: false, git, memory: Array.from({ length: 30 }, (_, i) => [i, rss * (0.8 + r(i + pid, 1) * 0.3)] as [number, number]),
+    session_file: `/Users/you/.claude/projects/-${project}/s${pid}.jsonl`, last_event: iso(state === "working" ? 4000 : 400_000), orphaned: false, git, name: "", memory: Array.from({ length: 30 }, (_, i) => [i, rss * (0.8 + r(i + pid, 1) * 0.3)] as [number, number]),
   });
   return {
     agents: [a(40321, "api-server", "working", 38, 640e6, "Add retry with backoff to the billing webhook handler", { branch: "claude/retry", dirty: 4, ahead: 0, has_upstream: true, summary: "4 uncommitted", tone: "amber" }),
       a(40377, "web-app", "needs_input", 0.2, 410e6, "Add a CSV export to the orders table", { branch: "claude/csv", dirty: 0, ahead: 2, has_upstream: true, summary: "2 unpushed", tone: "amber" }),
-      a(39980, "docs-site", "idle", 0, 280e6, "Write release notes for 0.2.2", { branch: "main", dirty: 0, ahead: 0, has_upstream: true, summary: "Clean and pushed", tone: "green" })],
-    mcp: [{ ...a(40100, "api-server", "unknown", 0.2, 52e6, "", null), kind: "MCP server", is_mcp: true, command: "mcp-server-postgres", orphaned: false, title: null, cost: null, session_file: null, memory: [] },
-      { ...a(40101, "web-app", "unknown", 0, 38e6, "", null), kind: "MCP server", is_mcp: true, command: "mcp-server-github", orphaned: true, title: null, cost: null, session_file: null, memory: [] }],
+      a(39980, "docs-site", "idle", 0, 280e6, "Write release notes for 0.2.2", { branch: "main", dirty: 0, ahead: 0, has_upstream: true, summary: "Clean and pushed", tone: "green" }),
+      { ...a(39711, "web-app", "idle", 0, 610e6, "", null), title: null, cost: null, session_file: null, cwd: "/Users/you/Developer/web-app/.claude/worktrees/quiet-river" }],
+    mcp: [{ ...a(40100, "api-server", "unknown", 0.2, 52e6, "", null), kind: "MCP server", is_mcp: true, command: "npx -y mcp-server-postgres", name: "mcp-server-postgres", orphaned: false, title: null, cost: null, session_file: null, memory: [] },
+      { ...a(40101, "web-app", "unknown", 0, 38e6, "", null), kind: "MCP server", is_mcp: true, command: "npx -y mcp-server-github", name: "mcp-server-github", orphaned: true, title: null, cost: null, session_file: null, memory: [] },
+      { ...a(40102, "docs-site", "unknown", 0, 36e6, "", null), kind: "MCP server", is_mcp: true, command: "npx -y mcp-server-github", name: "mcp-server-github", orphaned: false, title: null, cost: null, session_file: null, memory: [] }],
     groups: [{ name: "rustc", processes: 4, rss: 2.2e9, cpu: 140, dev: true }, { name: "node", processes: 9, rss: 700e6, cpu: 6, dev: true }, { name: "Cursor", processes: 12, rss: 1.4e9, cpu: 9, dev: true }],
-    machine: { memory_total: 64e9, memory_used: 47e9, swap_used: 1.2e9 }, working: 1, needs_input: 1, at: new Date().toISOString(),
+    machine: { memory_total: 64e9, memory_used: 47e9, swap_used: 6.4e9 }, working: 1, needs_input: 1, at: new Date().toISOString(),
   };
 }

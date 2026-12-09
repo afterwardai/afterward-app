@@ -37,8 +37,8 @@ fn main() {
         for r in v["rows"].as_array().into_iter().flatten() { println!("  {:?} worked {:.0}s replies={} cost=${:.2}", r["text"].as_str().unwrap_or("").chars().take(60).collect::<String>(), r["seconds"].as_f64().unwrap_or(0.0), r["turns"], r["cost"].as_f64().unwrap_or(0.0)); }
     }
     if all || what == "logs" {
-        let v = call("logs", json!({ "limit": 5 }));
-        println!("logs total={} errors24={}", v["total"], v["errors24"]);
+        let v = call("logs", json!({ "days": 7 }));
+        println!("logs total={} errors={} problems={}", v["total"], v["errors"], v["found"]);
         for l in v["lines"].as_array().into_iter().flatten() { println!("  {} {} {}", l["level"], l["project"], l["message"].as_str().unwrap_or("").chars().take(90).collect::<String>()); }
     }
     if all || what == "live" {

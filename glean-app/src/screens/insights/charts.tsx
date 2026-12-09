@@ -17,8 +17,8 @@ export function Legend({ items }: { items: Series[] }) {
 }
 
 /** Vertical stacked bars, one per slot. `values[i]` holds one number per series, in the order of `series`. */
-export function StackedBars({ values, labels, series, height = 140, format, label }: { values: number[][]; labels: string[]; series: Series[]; height?: number; format: (n: number) => string; label: string }) {
-  const W = 600, H = height, pad = 4, top = Math.max(...values.map((v) => v.reduce((a, b) => a + b, 0)), 1e-9);
+export function StackedBars({ values, labels, series, height = 140, format, label, mark }: { values: number[][]; labels: string[]; series: Series[]; height?: number; format: (n: number) => string; label: string; /** A level to compare the bars with, such as a limit. */ mark?: number }) {
+  const W = 600, H = height, pad = 4, top = Math.max(...values.map((v) => v.reduce((a, b) => a + b, 0)), mark ?? 0, 1e-9);
   const n = Math.max(values.length, 1), slot = W / n, bw = Math.max(2, Math.min(slot * 0.68, 36));
   return (
     <div className="in-chart">
@@ -31,6 +31,7 @@ export function StackedBars({ values, labels, series, height = 140, format, labe
           return <g key={i}><title>{`${labels[i]}: ${format(v.reduce((a, b) => a + b, 0))}`}</title>
             {v.map((x1, k) => { const h = (x1 / top) * (H - pad); y -= h; return h > 0.3 ? <rect key={k} x={x} y={y} width={bw} height={h} rx="1.5" fill={series[k]?.color ?? "var(--c-other)"} /> : null; })}</g>;
         })}
+        {mark ? <line className="in-mark" x1="0" x2={W} y1={H - (mark / top) * (H - pad)} y2={H - (mark / top) * (H - pad)}><title>{`Limit ${format(mark)}`}</title></line> : null}
       </svg>
       <div className="in-xaxis faint"><span>{labels[0]}</span><span>{labels[labels.length - 1]}</span></div>
     </div>

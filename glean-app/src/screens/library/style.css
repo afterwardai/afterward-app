@@ -3,6 +3,9 @@
 .lib-check:focus-visible, .lib-link:focus-visible, .lib-chips button:focus-visible, .lib-rail button:focus-visible, .lib-sec-h:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .lib-name { display: flex; flex-direction: column; min-width: 0; max-width: 46ch; } .lib-name b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lib-name .lib-tags { margin-top: 3px; }
+.lib-app { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.lib-ico { flex: none; width: 32px; height: 32px; object-fit: contain; }
+.lib-ico.letter { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: 0 2px; border-radius: 7px; background: var(--sec); border: 1px solid var(--line); color: var(--muted); font-size: 13px; font-weight: 600; }
 .lib-name small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lib-strong { color: var(--warn); font-weight: 500; }
 .lib-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; } .lib-bar > span { display: flex; flex-direction: column; min-width: 0; } .lib-bar > .acts { flex-direction: row; }

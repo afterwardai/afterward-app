@@ -34,6 +34,11 @@ const sample = (): AppsScan => ({
   ].sort((a, b) => b.total_bytes - a.total_bytes),
 });
 
+/** The app's own icon, or its first letter when it has none we can read. */
+const AppIcon = ({ app }: { app: App }) => app.icon
+  ? <img className="lib-ico" src={app.icon} alt="" />
+  : <span className="lib-ico letter" aria-hidden="true">{app.name.charAt(0).toUpperCase()}</span>;
+
 export function Apps() {
   const state = useLoad(() => call<AppsScan>("library", "apps_scan", {}, sample), []);
   return <Page title="Apps" subtitle="Uninstall apps, and everything they left behind" state={state}
@@ -62,7 +67,7 @@ function Body({ d, reload }: { d: AppsScan; reload: () => void }) {
   });
   const cols: Col<App>[] = [
     { id: "pick", label: "", width: "32px", render: (a) => <Check on={checked.has(a.path)} onChange={() => checked.toggle(a.path)} label={`Select ${a.name}`} disabled={!a.removable} /> },
-    { id: "name", label: "App", sort: (a, b) => a.name.localeCompare(b.name), render: (a) => <span className="lib-name"><b><Link to={href("cleanup", "apps", { app: a.path })}>{a.name}</Link></b><small>{a.version ? `Version ${a.version}` : a.bundle_id}</small></span> },
+    { id: "name", label: "App", sort: (a, b) => a.name.localeCompare(b.name), render: (a) => <span className="lib-app"><AppIcon app={a} /><span className="lib-name"><b><Link to={href("cleanup", "apps", { app: a.path })}>{a.name}</Link></b><small>{a.version ? `Version ${a.version}` : a.bundle_id}</small></span></span> },
     { id: "src", label: "Source", render: (a) => <Tag>{a.source}</Tag> },
     { id: "size", label: "App", align: "right", sort: (a, b) => a.bytes - b.bytes, render: (a) => <span className="num">{bytes(a.bytes)}</span> },
     { id: "left", label: "Leftovers", align: "right", sort: (a, b) => a.leftover_bytes - b.leftover_bytes, render: (a) => a.leftover_bytes > 0 ? <span className={a.leftover_bytes > 5e8 ? "lib-strong" : ""}>{bytes(a.leftover_bytes)}</span> : <span className="faint">None</span> },

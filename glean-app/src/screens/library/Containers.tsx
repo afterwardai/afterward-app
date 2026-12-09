@@ -34,7 +34,7 @@ function Body({ d, reload }: { d: DockerReport; reload: () => void }) {
   // Volumes are never ticked for you: data in them is deleted for good.
   const pick = useSet(d.items.filter((i) => !i.dangerous).map((i) => i.key));
   const [open, setOpen] = useState<Set<string>>(new Set(["images", "containers", "volumes", "builder"]));
-  const act = useAction("docker_remove", () => sampleOutcome([{ name: "nginx:latest", path: "images:nginx:latest", kind: "images", bytes: 1.2e9, command: "docker rmi nginx:latest" }]), () => { pick.replace([]); reload(); });
+  const act = useAction("docker_remove", () => sampleOutcome([{ name: "nginx:latest", path: "images:nginx:latest", kind: "images", bytes: 1.2e9, command: "docker rmi nginx:latest" }]), () => { pick.replace([]); reload(); }, "library", false);
   const chosen = d.items.filter((i) => pick.has(i.key));
   const [item, setItem] = useParam("item");
   const cur = d.items.find((i) => i.key === item) ?? null;

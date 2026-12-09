@@ -10,7 +10,7 @@ export const AREAS: AreaDef[] = [
     { id: "history", label: "Sessions", subtitle: "Every agent session on this Mac, searchable" },
     { id: "prompts", label: "Prompts", subtitle: "Every prompt you sent, and how long the agent worked on it" },
     { id: "live", label: "Live", subtitle: "Agents running right now" },
-    { id: "logs", label: "Logs", subtitle: "What failed, what you declined and what was compacted, across recent sessions" } ] },
+    { id: "logs", label: "Logs", subtitle: "What keeps failing across your agent sessions" } ] },
   { id: "insights", label: "Insights", icon: "insights", pages: [
     { id: "findings", label: "Findings", subtitle: "What to change, from your last 30 days of sessions" },
     { id: "cost", label: "Cost", subtitle: "Estimated at public API list prices, from your local session logs", action: "Export CSV" },
@@ -34,7 +34,7 @@ export const AREAS: AreaDef[] = [
     { id: "skills", label: "Skills", subtitle: "What your agents can load, checked for risky scripts" },
     { id: "mcp", label: "MCP servers", subtitle: "What each server adds to every session, and whether it is used" },
     { id: "hooks", label: "Hooks", subtitle: "Commands that run around an agent's tool use" },
-    { id: "budgets", label: "Budgets", subtitle: "Spend limits for you, then for each agent" } ] },
+    { id: "budgets", label: "Budgets", subtitle: "Spend against your limits, and where it went" } ] },
   { id: "settings", label: "Settings", icon: "settings", pages: [
     { id: "general", label: "General", subtitle: "Preferences for this Mac" } ] },
 ];

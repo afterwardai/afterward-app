@@ -9,7 +9,7 @@ export interface Leftover { kind: string; path: string; bytes: number; holds_dat
 export interface App {
   name: string; path: string; bundle_id: string; version: string; source: "App Store" | "Homebrew" | "Download"; cask: string;
   bytes: number; last_opened: string | null; days_unused: number | null; leftovers: Leftover[]; leftover_bytes: number; total_bytes: number;
-  removable: boolean; developer_tool: boolean; running: boolean;
+  removable: boolean; developer_tool: boolean; running: boolean; icon?: string | null;
 }
 export interface Orphan { bundle_id: string; leftovers: Leftover[]; bytes: number; holds_data: boolean }
 export interface AppsScan { supported: boolean; apps: App[]; orphans: Orphan[]; orphan_bytes: number }

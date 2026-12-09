@@ -43,3 +43,13 @@ span.ag-agents { display: inline-flex; vertical-align: middle; }
 .sf-item { padding: 10px 20px 16px; border-top: 1px solid var(--line); } .sf-item p { margin: 6px 0 0; overflow-wrap: anywhere; }
 .sf-item pre { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--sec); font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow: auto; }
 .sf-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .sf-note { margin: 0; padding: 0 20px 16px; font-size: 12px; }
+.bg-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.bg-card { display: flex; flex-direction: column; gap: 8px; } .bg-card .ag-big { margin: 0; flex-wrap: wrap; } .bg-card .ag-limit { margin-top: auto; padding-top: 4px; }
+.bg-edit { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; } .bg-edit input { width: 92px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); font: inherit; font-variant-numeric: tabular-nums; }
+.bg-edit input:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.bg-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.bg-where .bg-head { margin-bottom: 12px; }
+.bg-list { display: flex; flex-direction: column; gap: 12px; padding: 4px 20px 16px; }
+.bg-session { border-top: 1px solid var(--line); } .bg-session b, .bg-session small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .bg-session b { font-weight: 500; } .bg-num { font-variant-numeric: tabular-nums; flex: none; }
+@media (max-width: 900px) { .bg-cards { grid-template-columns: minmax(0, 1fr); } }
+.bg-card .bar, .ag-brow .grow .bar { display: block; width: 100%; }

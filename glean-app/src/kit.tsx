@@ -92,11 +92,11 @@ export function Drawer({ open, onClose, title, children, narrow }: { open: boole
 
 /** Modal for any destructive step. The caller states exactly what happens and whether it can be undone.
  *  Title and buttons stay put; only the body scrolls. `aside` sits above the buttons; `blocked` holds the action back. */
-export function Confirm({ open, title, body, confirm, onConfirm, onCancel, wide, aside, blocked }: { open: boolean; title: string; body: ReactNode; confirm: string; onConfirm: () => void; onCancel: () => void; wide?: boolean; aside?: ReactNode; blocked?: boolean }) {
+export function Confirm({ open, title, body, confirm, onConfirm, onCancel, wide, aside, blocked, safe }: { open: boolean; title: string; body: ReactNode; confirm: string; onConfirm: () => void; onCancel: () => void; wide?: boolean; aside?: ReactNode; blocked?: boolean; /** Nothing is removed, so the button is not red. */ safe?: boolean }) {
   useEffect(() => { if (!open) return; const h = (e: KeyboardEvent) => e.key === "Escape" && onCancel(); window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [open, onCancel]);
   if (!open) return null;
   return <div className="scrim center" onClick={onCancel}><div className={"modal card pad" + (wide ? " roomy" : "")} onClick={(e) => e.stopPropagation()} role="alertdialog" aria-label={title}>
-    <b className="mtitle">{title}</b><div className="mbody dim">{body}</div>{aside}<div className="acts"><Btn onClick={onCancel}>Cancel</Btn><Btn danger disabled={blocked} onClick={onConfirm}>{confirm}</Btn></div></div></div>;
+    <b className="mtitle">{title}</b><div className="mbody dim">{body}</div>{aside}<div className="acts"><Btn onClick={onCancel}>Cancel</Btn><Btn danger={!safe} primary={safe} disabled={blocked} onClick={onConfirm}>{confirm}</Btn></div></div></div>;
 }
 
 /** While a removal runs: files drop into the Trash. No percentage, because the work does not report one. */
