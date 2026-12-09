@@ -6,6 +6,20 @@
 
 <p align="center"><b>Clean up after your coding agents, and see what they cost.</b></p>
 
+<p align="center">
+  <a href="https://github.com/afterwardai/afterward/releases"><img src="https://img.shields.io/badge/Download-for%20Mac-4c58e0?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/afterwardai/afterward-app/actions/workflows/rust.yml"><img src="https://github.com/afterwardai/afterward-app/actions/workflows/rust.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/afterwardai/afterward/releases/latest"><img src="https://img.shields.io/github/v/release/afterwardai/afterward?logo=github" alt="Release"></a>
+  <a href="https://github.com/afterwardai/afterward/releases"><img src="https://img.shields.io/github/downloads/afterwardai/afterward/total?logo=github" alt="Downloads"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?logo=github" alt="License"></a>
+  <a href="https://github.com/afterwardai/afterward/stargazers"><img src="https://img.shields.io/github/stars/afterwardai/afterward?logo=github" alt="Stars"></a>
+  <a href="afterward-app"><img src="https://img.shields.io/badge/Rust-1.91-dea584?logo=rust&logoColor=white" alt="Rust 1.91"></a>
+  <a href="afterward-app"><img src="https://img.shields.io/badge/Tauri-2-24c8db?logo=tauri&logoColor=white" alt="Tauri 2"></a>
+</p>
+
 ![Afterward's Today screen under the headline "Every agent session leaves a bill and a mess"](screenshots/banner.jpg)
 
 **Afterward** is a Mac app for people who code with agents. It finds the worktrees, build folders and caches that Claude Code, Codex, Conductor and other agents leave on your Mac, shows which are safe to clear and why, and traces each session down to the dollar. It also tells you which agent is waiting for you, and points out risky skills, MCP servers and hooks.
