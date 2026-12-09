@@ -1,195 +1,102 @@
-<p align="center">
-  <img src="site/logo-robot.svg" alt="Glean" width="96" height="96">
-</p>
+<h1 align="center">Afterward</h1>
 
-<h1 align="center">Glean</h1>
+<p align="center"><b>Clean up after your coding agents, and see what they cost.</b></p>
 
-<p align="center"><b>Clean up after your coding agents.</b></p>
+**Afterward** is a Mac app for people who code with agents. It finds the worktrees, build folders and caches that Claude Code, Codex, Conductor and other agents leave on your Mac, shows which are safe to clear and why, and traces each session down to the dollar. It also tells you which agent is waiting for you, and points out risky skills, MCP servers and hooks.
 
-https://github.com/user-attachments/assets/de70d3b0-d4b6-49fe-9f42-064d94749875
-
-**Glean** is a free and open source Mac app and command line tool. It finds the worktrees, build folders and caches that
-Claude Code, Codex, Conductor and other coding agents leave on your Mac, shows which of them are safe to delete and why, and clears
-them in the background. It also watches running agents, tracks what they cost, and checks the skills they load for risky scripts.
-
-Everything runs on your Mac. There is no account, and the app makes no network requests of its own. (The one exception is `glean update`, which contacts GitHub when you run it.)
+It reads from your own disk. There is no account.
 
 > [!TIP]
-> **Questions or ideas?** Open an [issue](https://github.com/chungquantin/glean/issues/new/choose) and pick the form that fits.
-> The [website](https://getglean.io/) has a short tour, and [the command reference](docs/CLI.md) covers the terminal.
+> **Questions or ideas?** Open an [issue](https://github.com/afterwardai/afterward/issues/new/choose) and pick the form that fits. The website is [after-ward.com](https://after-ward.com).
 
 ## Download
 
-[![Download](https://img.shields.io/github/v/release/chungquantin/glean?style=for-the-badge&logo=github&label=Download)](https://github.com/chungquantin/glean/releases/latest)&nbsp;&nbsp;
-[![Homebrew](https://img.shields.io/badge/Homebrew-cask-fbb040?style=for-the-badge&logo=homebrew&logoColor=white)](#install)
-
-Needs **macOS 14 or later**. The app is a universal binary, so it runs on Apple Silicon and Intel.
-
-> [!NOTE]
-> Releases are not notarized yet, because that needs a paid Apple Developer ID. macOS therefore warns about a zip downloaded in a browser.
-> Open **System Settings, Privacy & Security** and click **Open Anyway**, or clear the quarantine flag:
-> `xattr -dr com.apple.quarantine "/Applications/Glean.app"`. Homebrew and the install script skip the warning.
-
-## Install
-
-**Homebrew** (also puts `glean` on your PATH):
-
-```bash
-brew tap chungquantin/glean https://github.com/chungquantin/glean
-brew trust --tap chungquantin/glean   # Homebrew asks you to trust a non-official tap once
-brew install --cask glean
-```
-
-**Install script**, which is never quarantined:
-
-```bash
-curl -fsSL https://getglean.io/install.sh | bash
-```
-
-**Zip.** Download `Glean-<version>.zip` from [Releases](https://github.com/chungquantin/glean/releases/latest) and drag the app to Applications.
-
-## Stats
-
-[![CI](https://github.com/chungquantin/glean/actions/workflows/ci.yml/badge.svg)](https://github.com/chungquantin/glean/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/chungquantin/glean?logo=github)](https://github.com/chungquantin/glean/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/chungquantin/glean/total?logo=github)](https://github.com/chungquantin/glean/releases)
-[![License](https://img.shields.io/github/license/chungquantin/glean?logo=github)](LICENSE)
-[![Stars](https://img.shields.io/github/stars/chungquantin/glean?logo=github)](https://github.com/chungquantin/glean/stargazers)
-[![Swift](https://img.shields.io/badge/Swift-5.9%2B-F05138?logo=swift&logoColor=white)](Package.swift)
+There is no public build yet. To hear about the first one, choose **Watch → Custom → Releases** on the [public repository](https://github.com/afterwardai/afterward). Builds will appear under its [Releases](https://github.com/afterwardai/afterward/releases), for Macs with Apple silicon.
 
 ## What it does
 
-- **Workspaces.** Finds git worktrees created by Claude Code, Conductor, Codex and Superset, plus plain git worktrees.
-  Each one gets a "still needed?" verdict from its git state and pull request status (through the GitHub CLI).
-- **Cleanup.** Removes deprecated workspaces and rebuildable build folders (`target`, `node_modules`, and so on) as a background job queue.
-  It saves unsaved work to a recovery vault first and never touches a folder an agent is using. Every cleanup is logged, and a contribution-style chart shows how often you cleaned up and how much you got back.
-- **Disk.** A whole-disk map that explains the biggest items in plain language, a drill-down analyzer, duplicate merging with APFS clones, and Docker or OrbStack prune.
-- **Agents and usage.** Running agents with live state ("needs you"), sessions and spend for Claude Code, Codex, Pi, Copilot CLI, DeepSeek Harness and Cline, sessions and activity for Oh My Pi, Factory Droid and Crush, detection for the rest, plus budgets and a searchable session history.
-- **Skills.** Every skill your agents can load, scanned for prompt injection, data exfiltration and risky scripts with [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector). Risky ones can be moved to a quarantine and restored later.
-- **System.** Health score, CPU, memory, swap, disk I/O, battery and network, sampled only while the page is open.
-- **Agent access.** A `glean` command for everything the app does, with an interactive terminal dashboard, and an MCP server so agents can check disk space and clean their own build folders.
+- **Cleanup.** Worktrees, build folders (`target`, `node_modules` and so on) and caches, sorted by what losing them would cost: rebuildable, on a remote, or only on this Mac.
+- **Traces.** A session from your first prompt to its last tool call. A summary page shows where it ended up (pull request, commits, files changed), what it cost and what needs a look. A timeline you can drag to zoom, a table of every request with its cost and cache hit rate, and a step list. Compare two sessions side by side.
+- **Menu bar.** What is safe to clear, what you spent today and who needs you. Scans run on a schedule you set.
+- **Safety check.** Skills, MCP servers and hooks that run with your permissions, with the ones worth a second look on top. A skill can be quarantined and restored later.
+- **Disk.** A storage map, large and duplicate files, Docker and OrbStack data, and apps removed together with what they leave in your Library.
+- **Local models.** Ollama, LM Studio, Hugging Face, llama.cpp, ComfyUI and Whisper downloads in one list.
+- **Budgets.** Daily and weekly spending limits, a limit for each agent, and how close each plan is to running out.
+- **Command line.** An `afterward` command for what the app does, with a terminal dashboard and an MCP server. See the [command reference](docs/CLI.md).
 
-### Supported tools
+## Supported tools
 
-| Tool | What Glean handles |
+| Tool | What Afterward handles |
 |---|---|
-| Claude Code, Codex | Worktrees, sessions and spend |
-| Conductor, Superset | Parallel workspaces and worktrees |
-| Pi | Sessions and spend |
-| Copilot CLI, DeepSeek Harness, Cline | Sessions and spend (cost is estimated from the model unless the agent recorded its own) |
-| Oh My Pi | Sessions and activity, plus spend where its usage ledger has rows (not every install writes one) |
-| Factory Droid, Crush | Sessions and activity, without spend (Droid records no tokens; Crush's session format is undocumented, so a session appears once one is recognised) |
-| Zed, OpenHands, Qwen Code, Kimi CLI, OpenClaw, Roo Code, Kilo Code, Continue | Disk use and running agents |
-| ZCode, Cursor, Goose, Gemini CLI, Aider, OpenCode | Disk use and running agents |
+| Claude Code | Step-by-step traces, spend, worktrees, running agents |
+| Codex | Sessions and spend, worktrees, running agents |
+| Conductor, Superset | Parallel workspaces and disk use |
+| Pi, OpenCode, Goose | Sessions and usage, running agents |
+| Gemini CLI, Aider | Sessions and usage, when the tool's chat history is on |
+| Grok | Sessions, with spend estimated from the model |
+| Cursor | Agent chats and activity. Cursor records no cost on disk, so none is shown |
+| ZCode | Disk use and running agents |
 
-Missing yours? [Request a tool](https://github.com/chungquantin/glean/issues/new?template=feature_request.yml).
-
-## The command line
-
-```bash
-glean                     # the interactive dashboard
-glean status              # disk, what you can get back, agents, spend
-glean remove --all-safe   # a preview; add --yes to move them to the Trash
-glean skills scan --all   # check every skill your agents can load
-glean history             # how often you cleaned up, and the total freed
-glean update              # check for a newer release and install it
-```
-
-Anything that deletes is a **dry run until you add `--yes`**, and every command takes `--json` for scripts. See [docs/CLI.md](docs/CLI.md) for all commands, the skills scanner and the MCP server.
+Plain git worktrees are found whatever made them. Missing your tool? [Ask for it](https://github.com/afterwardai/afterward/issues/new?template=feature.yml).
 
 ## Safety
 
-- Workspaces with uncommitted changes are never marked safe to remove, and unpushed work is saved to the vault first.
+- You see the exact list before anything is removed.
+- The Trash is the default. Permanent delete is something you choose for one cleanup.
+- A workspace with uncommitted changes is never marked safe, and gets a recovery snapshot before it goes.
 - Main checkouts are never removed. Only their build folders are cleaned.
-- Workspaces are moved to the Trash by default. Build folders are deleted directly, because they are regenerated.
-- A cleanup will not start in a folder where an agent is running.
-- Nothing leaves your Mac. The app itself makes no network requests; it runs `git`, and the GitHub CLI if you have it, to read pull request status.
-  The optional skills scanner is a separate tool, and it looks up the packages a skill lists on [OSV.dev](https://osv.dev).
-  `glean update` fetches the latest release from GitHub, only when you run it.
+- A cleanup skips a folder an agent is running in.
+- Background scans only measure.
+
+## Privacy
+
+Afterward does not upload your logs or code, and has no account. It runs `git`, and the [GitHub CLI](https://cli.github.com) if you have it, to read pull request status from GitHub.
+
+The deeper skill scan is optional and uses [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector), a separate program you choose to install. Installing it downloads from the internet, and it looks up the packages a skill lists on [OSV.dev](https://osv.dev).
 
 ## FAQ
 
 ### Is it safe to let it delete things?
 
-It shows exactly what will go, and why, before anything is removed. Commands are previews until you add `--yes`, workspaces go to the Trash,
-and unsaved work is saved to a vault you can restore from. See [Safety](#safety).
-
-### Why does macOS say the app can't be opened?
-
-The releases are not notarized yet. Use **Open Anyway** in System Settings, or install with Homebrew or the install script. See [Download](#download).
-
-### How do I update?
-
-Run `glean update`. It asks before installing, uses Homebrew if Homebrew installed the app, and otherwise downloads the release, checks its published SHA-256 and signature, and swaps it in, keeping the old app until the new one is in place. `glean update --check` only reports. Quit the app first.
-
-### Do I need the GitHub CLI?
-
-No. Without it you just don't get pull request status beside each workspace. Install `gh` and run `gh auth login` to turn it on.
-
-### Does it work with an agent that isn't listed?
-
-It still finds plain git worktrees. For a new agent's own folders, [open a feature request](https://github.com/chungquantin/glean/issues/new?template=feature_request.yml) saying where it keeps its data.
+It shows what will go, and why, before anything is removed. See [Safety](#safety).
 
 ### Are the cost numbers exact?
 
-They are estimates at public API list prices, read from your local session logs.
+No. They are estimates at public list prices, read from your local session logs. On a subscription, read them as how much you used.
+
+### Do I need the GitHub CLI?
+
+No. Without it you just do not get pull request status beside each workspace. Install `gh` and run `gh auth login` to turn it on.
+
+### Is the source code here?
+
+Yes. This repository holds both versions of the app, described under [What is in this repository](#what-is-in-this-repository).
 
 ## Similar projects
 
-Glean is built for the mess that coding agents make. These tools cover neighbouring ground, and several are better at their one job:
+Afterward is built for the mess coding agents make. These cover neighbouring ground, and several are better at their one job:
 
-- [**Kondo**](https://github.com/tbillington/kondo) and [**npkill**](https://github.com/voidcosmos/npkill) clean build folders and `node_modules` in project directories.
+- [**Kondo**](https://github.com/tbillington/kondo) and [**npkill**](https://github.com/voidcosmos/npkill) clean build folders and `node_modules`.
 - [**DaisyDisk**](https://daisydiskapp.com) is a polished disk-space visualizer for the whole Mac.
 - [**Xcode DevCleaner**](https://github.com/vashpan/xcode-dev-cleaner) clears Xcode's derived data, archives and simulators.
 
-## Contribute
+## What is in this repository
 
-There are many ways to help: reporting a bug, asking for a tool to be supported, improving the docs, or sending a pull request.
-We're a small and friendly project. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started, and please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+| Folder | What is in it |
+|---|---|
+| `afterward-app` | The current app, in Rust and React with Tauri. Start with its [README](afterward-app/README.md). |
+| `Sources`, `Tests`, `Previews`, `Package.swift` | The earlier SwiftUI app and the `afterward` command line tool. |
+| `Casks`, `scripts`, `.github` | Homebrew cask, build and release scripts, and the workflows. |
+| `site`, `docs`, `video`, `assets` | The website, the command reference, the launch film and the app's artwork. |
 
-```bash
-swift build                 # debug build
-./scripts/test-cli.sh       # the CLI end to end, against a throwaway repo
-./scripts/bundle.sh         # release build into dist/Glean.app
-```
+Build the SwiftUI app with `swift build`, test it with `./scripts/test.sh`, and bundle it with `./scripts/bundle.sh`. Build the Tauri app as described in [afterward-app/README.md](afterward-app/README.md).
 
-To report a security problem, follow [SECURITY.md](SECURITY.md).
+## Help out
 
-## Layout
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and follow the [Code of conduct](CODE_OF_CONDUCT.md). To report a security problem, follow [SECURITY.md](SECURITY.md). Releases are signed as described in [docs/SIGNING.md](docs/SIGNING.md).
 
-```
-Sources/GleanKit   the app and the glean command, one folder per area:
-  App/                the window, sidebar, settings, menu bar item and navigation
-  Today/ Traces/ Insights/ Cleanup/ Agents/   one folder per place in the app
-  Core/               the store, scanner, classifier, preferences and saved files
-  UI/                 shared components: cards, charts, controls, brand styles
-  CLI/ Skills/        the glean command, its terminal UI and the skills scanner
-  Dev/                screenshot, recording and soak tools
-Tests/GleanKitTests unit tests (run with scripts/test.sh)
-Sources/Glean      a one-line launcher for GleanKit
-Previews/             Xcode previews of every component and page, on demo data (open Previews/Package.swift)
-assets/            app icon, bundled fonts and tool logos, and the scripts that draw them
-scripts/           bundle, package (universal, signed zip), install, cask update, tests, the launch film
-Casks/             Homebrew cask (this repo is its own tap)
-site/              landing page, deployed to GitHub Pages
-video/             the 30 second launch film (canvas animation, frame renderer, soundtrack)
-docs/              command reference and release signing notes
-.github/           CI, release and Pages workflows; issue forms and the pull request template
-```
+Issues are public. Remove project names, paths, prompts and keys from anything you paste.
 
-## Releasing
+Afterward is licensed under the [MIT License](LICENSE). It bundles open-licensed fonts and uses logos that belong to their owners; see [THIRD_PARTY.md](THIRD_PARTY.md).
 
-Push a tag: `git tag v0.2.2 && git push origin v0.2.2`. The release workflow builds a universal app, publishes `AI-Keeper-<version>.zip`
-with its checksum to GitHub Releases, and updates the cask. Releases are ad-hoc signed until Developer ID credentials are added;
-[docs/SIGNING.md](docs/SIGNING.md) explains how to sign and notarize them.
-
-## Contributors
-
-<a href="https://github.com/chungquantin/glean/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=chungquantin/glean" alt="Glean contributors">
-</a>
-
-## License
-
-Glean is licensed under the [MIT License](LICENSE). It bundles open-licensed fonts, and uses logos that belong to their owners;
-see [THIRD_PARTY.md](THIRD_PARTY.md).
+Product names belong to their owners. Afterward is not affiliated with them.

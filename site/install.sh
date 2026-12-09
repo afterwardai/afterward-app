@@ -1,7 +1,7 @@
 #!/bin/bash
-# Installs the latest Glean release into /Applications.
+# Installs the latest Afterward release into /Applications.
 #
-#   curl -fsSL https://getglean.io/install.sh | bash
+#   curl -fsSL https://after-ward.com/install.sh | bash
 #
 # Why this exists: releases are not notarized yet, and a zip downloaded in a browser is quarantined, so macOS refuses
 # to open it. A file fetched by curl is not quarantined. The download is checked against the SHA-256 published with
@@ -12,11 +12,11 @@ REPO="chungquantin/glean"
 DEST="${INSTALL_DIR:-/Applications}"
 
 for tool in curl ditto shasum; do
-  command -v "$tool" >/dev/null || { echo "Glean installer: '$tool' is required." >&2; exit 1; }
+  command -v "$tool" >/dev/null || { echo "Afterward installer: '$tool' is required." >&2; exit 1; }
 done
-[ "$(uname -s)" = "Darwin" ] || { echo "Glean is a macOS app." >&2; exit 1; }
-if pgrep -f "$DEST/Glean.app/Contents/MacOS/Glean" >/dev/null 2>&1; then
-  echo "Glean is running. Quit it first, then run this again." >&2
+[ "$(uname -s)" = "Darwin" ] || { echo "Afterward is a macOS app." >&2; exit 1; }
+if pgrep -f "$DEST/Afterward.app/Contents/MacOS/Afterward" >/dev/null 2>&1; then
+  echo "Afterward is running. Quit it first, then run this again." >&2
   exit 1
 fi
 
@@ -25,7 +25,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "Finding the latest release..."
 ZIP_URL="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" \
-  | sed -n 's/.*"browser_download_url": *"\([^"]*Glean-[0-9][^"]*\.zip\)".*/\1/p' | head -1)"
+  | sed -n 's/.*"browser_download_url": *"\([^"]*Afterward-[0-9][^"]*\.zip\)".*/\1/p' | head -1)"
 [ -n "$ZIP_URL" ] || { echo "Could not find a release to download." >&2; exit 1; }
 NAME="$(basename "$ZIP_URL")"
 
@@ -39,12 +39,12 @@ GOT="$(shasum -a 256 "$TMP/$NAME" | awk '{print $1}')"
 [ -n "$WANT" ] && [ "$WANT" = "$GOT" ] || { echo "The download does not match its checksum. Nothing was installed." >&2; exit 1; }
 
 ditto -x -k "$TMP/$NAME" "$TMP/unpacked"
-[ -d "$TMP/unpacked/Glean.app" ] || { echo "The download did not contain Glean.app." >&2; exit 1; }
+[ -d "$TMP/unpacked/Afterward.app" ] || { echo "The download did not contain Afterward.app." >&2; exit 1; }
 
 mkdir -p "$DEST"
-rm -rf "$DEST/Glean.app"
-ditto "$TMP/unpacked/Glean.app" "$DEST/Glean.app"
-xattr -dr com.apple.quarantine "$DEST/Glean.app" 2>/dev/null || true
+rm -rf "$DEST/Afterward.app"
+ditto "$TMP/unpacked/Afterward.app" "$DEST/Afterward.app"
+xattr -dr com.apple.quarantine "$DEST/Afterward.app" 2>/dev/null || true
 
-echo "Installed $DEST/Glean.app"
+echo "Installed $DEST/Afterward.app"
 echo "Open it from Launchpad or Spotlight."

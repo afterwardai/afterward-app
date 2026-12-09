@@ -1,6 +1,6 @@
 # Third-party material
 
-Glean itself is MIT licensed (see [LICENSE](LICENSE)). It includes or refers to the following.
+Afterward itself is MIT licensed (see [LICENSE](LICENSE)). It includes or refers to the following.
 
 ## Fonts (SIL Open Font License 1.1)
 
@@ -16,15 +16,15 @@ These ship inside the app (`Contents/Resources/Fonts`) and are used on the websi
 
 The logos of other tools (Claude, OpenAI, Gemini, Cursor, OpenCode, Pi, Git, Conductor, Superset, Goose, Aider, Z.ai,
 GitHub Copilot, Cline, Zed, Qwen and Kimi) belong to their owners.
-They are used only to identify the tools Glean works with, and do not imply any endorsement.
+They are used only to identify the tools Afterward works with, and do not imply any endorsement.
 The one-colour marks (Claude, OpenAI, Gemini, Git, Cursor, OpenCode, Pi, Ollama, Grok, GitHub Copilot, Cline, Zed and
 Kimi) come from [Simple Icons](https://simpleicons.org) (CC0 1.0); the colour marks are Simple Icons' brand colours or
 the tools' own app icons.
 They are embedded from [`assets/tool-logos`](assets/tool-logos) by `scripts/gen-tool-logos.py`.
-Some tools Glean detects have no bundled logo and fall back to an SF Symbol: Oh My Pi, Factory Droid, Crush, OpenHands,
+Some tools Afterward detects have no bundled logo and fall back to an SF Symbol: Oh My Pi, Factory Droid, Crush, OpenHands,
 OpenClaw, Roo Code, Kilo Code and Continue.
 
 ## Software it uses but does not include
 
-- [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector) (Apache-2.0) scans skills. Glean does not bundle it: it is installed on request with `uv`, and runs as a separate process.
+- [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector) (Apache-2.0) scans skills. Afterward does not bundle it: it is installed on request with `uv`, and runs as a separate process.
 - The GitHub CLI (`gh`), `git`, `docker` and `uv`, when you have them, are run as separate programs.

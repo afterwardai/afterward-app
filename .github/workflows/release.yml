@@ -75,19 +75,19 @@ jobs:
         run: |
           if [ "${{ steps.signing.outputs.notarize }}" = "1" ]; then export NOTARIZE=1; else unset SIGN_IDENTITY; fi
           ./scripts/package.sh
-          echo "sha256=$(cat "dist/Glean-${VERSION}.zip.sha256")" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(cat "dist/Afterward-${VERSION}.zip.sha256")" >> "$GITHUB_OUTPUT"
 
       - name: Verify the packaged app launches
         run: |
-          unzip -q "dist/Glean-${{ steps.meta.outputs.version }}.zip" -d "$RUNNER_TEMP/check"
-          "$RUNNER_TEMP/check/Glean.app/Contents/MacOS/Glean" help
-          lipo -archs "$RUNNER_TEMP/check/Glean.app/Contents/MacOS/Glean"
+          unzip -q "dist/Afterward-${{ steps.meta.outputs.version }}.zip" -d "$RUNNER_TEMP/check"
+          "$RUNNER_TEMP/check/Afterward.app/Contents/MacOS/Afterward" help
+          lipo -archs "$RUNNER_TEMP/check/Afterward.app/Contents/MacOS/Afterward"
           # It must also open: run with no arguments, as a double-click does, and check it stays running.
-          ./scripts/test-launch.sh "$RUNNER_TEMP/check/Glean.app/Contents/MacOS/Glean"
+          ./scripts/test-launch.sh "$RUNNER_TEMP/check/Afterward.app/Contents/MacOS/Afterward"
 
       - name: Report signing status
         run: |
-          APP="$RUNNER_TEMP/check/Glean.app"
+          APP="$RUNNER_TEMP/check/Afterward.app"
           if [ "${{ steps.signing.outputs.notarize }}" = "1" ]; then
             xcrun stapler validate "$APP"
             spctl --assess --type execute -vv "$APP"
@@ -102,8 +102,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/Glean-${{ steps.meta.outputs.version }}.zip
-            dist/Glean-${{ steps.meta.outputs.version }}.zip.sha256
+            dist/Afterward-${{ steps.meta.outputs.version }}.zip
+            dist/Afterward-${{ steps.meta.outputs.version }}.zip.sha256
           generate_release_notes: true
           fail_on_unmatched_files: true
 
@@ -123,5 +123,5 @@ jobs:
           if git diff --quiet; then echo "Cask already up to date"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "chore(cask): glean ${{ needs.release.outputs.version }}"
+          git commit -am "chore(cask): afterward ${{ needs.release.outputs.version }}"
           git push origin HEAD:main

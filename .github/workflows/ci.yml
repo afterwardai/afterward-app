@@ -45,14 +45,14 @@ jobs:
 
       - name: Check the bundle
         run: |
-          plutil -lint dist/Glean.app/Contents/Info.plist
-          test -f dist/Glean.app/Contents/Resources/AppIcon.icns
-          test -f dist/Glean.app/Contents/Resources/Fonts/BricolageGrotesque.ttf
-          codesign --verify --deep --strict dist/Glean.app
+          plutil -lint dist/Afterward.app/Contents/Info.plist
+          test -f dist/Afterward.app/Contents/Resources/AppIcon.icns
+          test -f dist/Afterward.app/Contents/Resources/Fonts/BricolageGrotesque.ttf
+          codesign --verify --deep --strict dist/Afterward.app
 
       - name: Smoke test the command line
         run: |
-          dist/Glean.app/Contents/MacOS/Glean help
-          dist/Glean.app/Contents/MacOS/Glean status
-          ./scripts/test-cli.sh dist/Glean.app/Contents/MacOS/Glean
-          ./scripts/test-launch.sh dist/Glean.app/Contents/MacOS/Glean
+          dist/Afterward.app/Contents/MacOS/Afterward help
+          dist/Afterward.app/Contents/MacOS/Afterward status
+          ./scripts/test-cli.sh dist/Afterward.app/Contents/MacOS/Afterward
+          ./scripts/test-launch.sh dist/Afterward.app/Contents/MacOS/Afterward

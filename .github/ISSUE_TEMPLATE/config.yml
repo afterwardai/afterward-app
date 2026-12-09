@@ -5,7 +5,7 @@ contact_links:
     about: Please report vulnerabilities privately. See SECURITY.md.
   - name: Command reference
     url: https://github.com/chungquantin/glean/blob/main/docs/CLI.md
-    about: Every glean command, the skills scanner and the MCP server.
+    about: Every afterward command, the skills scanner and the MCP server.
   - name: Website
-    url: https://getglean.io/
+    url: https://after-ward.com/
     about: A short tour of the app and the command line.

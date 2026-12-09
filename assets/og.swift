@@ -1,7 +1,7 @@
 import AppKit
 
 // Draws the 1200x630 social card. Run: swift og.swift <icon.png> <window-capture.png> <out.png>
-// The capture is the full-screen-size PNG written by the screenshot tool (GLEAN_SHOTS), with its window shadow.
+// The capture is the full-screen-size PNG written by the screenshot tool (AFTERWARD_SHOTS), with its window shadow.
 let args = CommandLine.arguments
 guard args.count == 4, let icon = NSImage(contentsOfFile: args[1]), let shot = NSImage(contentsOfFile: args[2]) else { print("usage"); exit(1) }
 let W = 1200, H = 630
@@ -38,7 +38,7 @@ NSColor.black.withAlphaComponent(0.14).setStroke(); path.lineWidth = 1; path.str
 // Left column.
 let iconRect = NSRect(x: 64, y: 524, width: 56, height: 56)
 icon.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1)
-("Glean" as NSString).draw(at: NSPoint(x: 134, y: 536), withAttributes: [.font: NSFont.systemFont(ofSize: 26, weight: .bold), .foregroundColor: ink, .kern: -0.6])
+("Afterward" as NSString).draw(at: NSPoint(x: 134, y: 536), withAttributes: [.font: NSFont.systemFont(ofSize: 26, weight: .bold), .foregroundColor: ink, .kern: -0.6])
 let head = NSMutableParagraphStyle(); head.lineSpacing = -4
 ("Your coding agents leave gigabytes behind." as NSString).draw(in: NSRect(x: 64, y: 190, width: 400, height: 300),
     withAttributes: [.font: NSFont.systemFont(ofSize: 54, weight: .heavy), .foregroundColor: ink, .kern: -2.2, .paragraphStyle: head])

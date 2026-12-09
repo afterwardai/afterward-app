@@ -3,5 +3,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION="${1:?version}"; SHA="${2:?sha256}"
-perl -pi -e 's/^(\s*version\s+)".*"/$1"'"$VERSION"'"/; s/^(\s*sha256\s+)".*"/$1"'"$SHA"'"/' Casks/glean.rb
-grep -E '^\s*(version|sha256)' Casks/glean.rb
+perl -pi -e 's/^(\s*version\s+)".*"/$1"'"$VERSION"'"/; s/^(\s*sha256\s+)".*"/$1"'"$SHA"'"/' Casks/afterward.rb
+grep -E '^\s*(version|sha256)' Casks/afterward.rb

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds a release Glean.app into ./dist.
+# Builds a release Afterward.app into ./dist.
 #   VERSION=1.2.3          marketing version written to Info.plist (default 0.2.2)
 #   ARCHS="arm64 x86_64"   build a universal binary (default: this machine's architecture)
 set -euo pipefail
@@ -16,20 +16,20 @@ if [ "${#ARCH_LIST[@]}" -gt 1 ]; then
     # intermittently with "command ... not registered".
     SCRATCH="$PWD/.build-universal/$a"
     swift build -c release --triple "${a}-apple-macosx14.0" --scratch-path "$SCRATCH"
-    SLICES+=("$(swift build -c release --triple "${a}-apple-macosx14.0" --scratch-path "$SCRATCH" --show-bin-path)/Glean")
+    SLICES+=("$(swift build -c release --triple "${a}-apple-macosx14.0" --scratch-path "$SCRATCH" --show-bin-path)/Afterward")
   done
   mkdir -p dist
-  BIN=dist/Glean-universal
+  BIN=dist/Afterward-universal
   lipo -create "${SLICES[@]}" -output "$BIN"
 else
   swift build -c release
-  BIN="$(swift build -c release --show-bin-path)/Glean"
+  BIN="$(swift build -c release --show-bin-path)/Afterward"
 fi
 
-APP=dist/Glean.app
+APP=dist/Afterward.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/Glean"
+cp "$BIN" "$APP/Contents/MacOS/Afterward"
 cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 mkdir -p "$APP/Contents/Resources/Fonts"
 cp assets/fonts/*.ttf assets/fonts/OFL-*.txt "$APP/Contents/Resources/Fonts/"
@@ -37,10 +37,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>Glean</string>
-<key>CFBundleDisplayName</key><string>Glean</string>
-<key>CFBundleIdentifier</key><string>io.getglean.glean</string>
-<key>CFBundleExecutable</key><string>Glean</string>
+<key>CFBundleName</key><string>Afterward</string>
+<key>CFBundleDisplayName</key><string>Afterward</string>
+<key>CFBundleIdentifier</key><string>com.after-ward.app</string>
+<key>CFBundleExecutable</key><string>Afterward</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>${VERSION}</string>
@@ -51,4 +51,4 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 codesign --force --deep --sign - "$APP"
-echo "Built $APP (version $VERSION, $(lipo -archs "$APP/Contents/MacOS/Glean"))"
+echo "Built $APP (version $VERSION, $(lipo -archs "$APP/Contents/MacOS/Afterward"))"

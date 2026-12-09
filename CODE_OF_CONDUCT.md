@@ -1,8 +1,8 @@
-# Glean Code of Conduct
+# Afterward Code of Conduct
 
 ## Our pledge
 
-We want Glean to be a project where anyone can report a bug, ask a question or send a change without it being unpleasant.
+We want Afterward to be a project where anyone can report a bug, ask a question or send a change without it being unpleasant.
 We pledge to keep the community focused on the project and the code around it, and to be welcoming whatever your experience, background or tools.
 
 ## Community standards

@@ -5,10 +5,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "GleanPreviews",
+    name: "AfterwardPreviews",
     platforms: [.macOS(.v14)],
-    dependencies: [.package(name: "Glean", path: "..")],
+    dependencies: [.package(name: "Afterward", path: "..")],
     targets: [
-        .target(name: "GleanPreviews", dependencies: [.product(name: "GleanKit", package: "Glean")], path: "Sources/GleanPreviews"),
+        .target(name: "AfterwardPreviews", dependencies: [.product(name: "AfterwardKit", package: "Afterward")], path: "Sources/AfterwardPreviews"),
     ]
 )

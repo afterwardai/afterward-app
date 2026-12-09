@@ -1,15 +1,15 @@
 #!/bin/bash
-# End-to-end test of the `glean` CLI against a throwaway repo, with its own data folder (GLEAN_DATA),
+# End-to-end test of the `afterward` CLI against a throwaway repo, with its own data folder (AFTERWARD_DATA),
 # so your real scan, vault and settings are never touched. Usage: scripts/test-cli.sh [path-to-binary]
 set -uo pipefail
 cd "$(dirname "$0")/.."
-BIN="${1:-.build/debug/Glean}"
+BIN="${1:-.build/debug/Afterward}"
 [ -x "$BIN" ] || { echo "Build first (swift build); no binary at $BIN"; exit 1; }
 BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")"      # absolute: the test changes directory
-WORK="$(mktemp -d "$HOME/.glean-cli-test.XXXXXX")"      # must live under $HOME: removal refuses paths outside it
+WORK="$(mktemp -d "$HOME/.afterward-cli-test.XXXXXX")"      # must live under $HOME: removal refuses paths outside it
 DATA="$(mktemp -d)"; BINDIR="$(mktemp -d)"
-ln -s "$BIN" "$BINDIR/glean"
-K="$BINDIR/glean"; export GLEAN_DATA="$DATA" NO_COLOR=1
+ln -s "$BIN" "$BINDIR/afterward"
+K="$BINDIR/afterward"; export AFTERWARD_DATA="$DATA" NO_COLOR=1
 trap 'rm -rf "$WORK" "$DATA" "$BINDIR"' EXIT
 pass=0; fail=0
 check() { if eval "$2"; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL: $1"; fi; }
@@ -162,7 +162,7 @@ echo x >> "$(dirname "$0")/scans.log"
 exit $code
 STUB
 chmod +x "$WORK/skillspector"
-export GLEAN_SKILL_ROOTS="$SK/real:$SK/shared:$SK/other" GLEAN_SKILLSPECTOR="$WORK/skillspector" OPENAI_API_KEY=secret-do-not-leak
+export AFTERWARD_SKILL_ROOTS="$SK/real:$SK/shared:$SK/other" AFTERWARD_SKILLSPECTOR="$WORK/skillspector" OPENAI_API_KEY=secret-do-not-leak
 check "skills dedupes symlinked folders"   '"$K" skills --json | python3 -c "import sys,json; d=json.load(sys.stdin); assert sorted(x[\"name\"] for x in d) == [\"pdf-kit\", \"shady\"], d"'
 check "skills reads folded descriptions"   '"$K" skills --json | python3 -c "import sys,json; d={x[\"name\"]:x for x in json.load(sys.stdin)}; assert d[\"pdf-kit\"][\"description\"] == \"Work with PDFs. Merge and split.\"; assert d[\"pdf-kit\"][\"has_scripts\"]"'
 check "skills strips escapes and bidi"     '"$K" skills --json | python3 -c "import sys,json; d={x[\"name\"]:x for x in json.load(sys.stdin)}; t=d[\"shady\"][\"description\"]; assert \"\\x1b\" not in t and \"\\u202e\" not in t, repr(t)"'
@@ -190,7 +190,7 @@ check "remove: refuses what is not a skill" '[ "$(code "$K" skills remove /tmp -
 check "remove: needs something to remove"   '[ "$(code "$K" skills remove)" = 2 ]'
 "$K" skills remove shady --yes --permanent >/dev/null 2>&1
 check "remove --permanent deletes for good" '[ ! -e "$SK/real/shady" ] && "$K" skills removed --json | python3 -c "import sys,json; assert json.load(sys.stdin) == []"'
-unset GLEAN_SKILL_ROOTS GLEAN_SKILLSPECTOR OPENAI_API_KEY
+unset AFTERWARD_SKILL_ROOTS AFTERWARD_SKILLSPECTOR OPENAI_API_KEY
 
 # A slow scan must not freeze the dashboard: it shows progress, keys keep working, Esc stops it, and no scanner is left running.
 SL="$WORK/slow"; mkdir -p "$SL/roots/a" "$SL/roots/b" "$SL/roots/c"
@@ -201,7 +201,7 @@ echo $$ >> "$(dirname "$0")/pids"
 sleep 60
 STUB
 chmod +x "$SL/slowspector"
-SLOW_OUT="$(GLEAN_SKILL_ROOTS="$SL/roots" GLEAN_SKILLSPECTOR="$SL/slowspector" python3 - "$K" <<'PY'
+SLOW_OUT="$(AFTERWARD_SKILL_ROOTS="$SL/roots" AFTERWARD_SKILLSPECTOR="$SL/slowspector" python3 - "$K" <<'PY'
 import os, pty, select, struct, fcntl, termios, sys, time
 k = sys.argv[1]
 pid, fd = pty.fork()
@@ -255,11 +255,11 @@ check "scan: esc stops it"                 'echo "$SLOW_OUT" | grep -q SAW_STOP'
 check "scan: dashboard exits cleanly"      'echo "$SLOW_OUT" | grep -q "EXIT=0" && echo "$SLOW_OUT" | grep -q RESTORED'
 check "scan: no scanner left running"      '[ -s "$SL/pids" ] && [ "$ALIVE" = 0 ]'
 
-# Ctrl-C on `glean skills scan` stops the scanners and exits 130.
+# Ctrl-C on `afterward skills scan` stops the scanners and exits 130.
 : > "$SL/pids"; rm -f "$SL/exit"
-( GLEAN_SKILL_ROOTS="$SL/roots" GLEAN_SKILLSPECTOR="$SL/slowspector" "$K" skills scan --all >/dev/null 2>&1; echo $? > "$SL/exit" ) &
+( AFTERWARD_SKILL_ROOTS="$SL/roots" AFTERWARD_SKILLSPECTOR="$SL/slowspector" "$K" skills scan --all >/dev/null 2>&1; echo $? > "$SL/exit" ) &
 for _ in $(seq 1 60); do [ -s "$SL/pids" ] && break; sleep 0.5; done
-pkill -INT -f "$BINDIR/glean skills scan" 2>/dev/null
+pkill -INT -f "$BINDIR/afterward skills scan" 2>/dev/null
 for _ in $(seq 1 40); do [ -f "$SL/exit" ] && break; sleep 0.5; done
 sleep 1
 ALIVE2=0; for p in $(cat "$SL/pids" 2>/dev/null); do kill -0 "$p" 2>/dev/null && ALIVE2=$((ALIVE2 + 1)); done
@@ -267,16 +267,16 @@ check "ctrl-c: exits 130"                  '[ "$(cat "$SL/exit" 2>/dev/null)" = 
 check "ctrl-c: no scanner left running"    '[ -s "$SL/pids" ] && [ "$ALIVE2" = 0 ]'
 
 # The app's own binary name must open the window, not behave like the command. (Opening the app is what broke in 0.2.0 and 0.2.1.)
-cp "$BIN" "$BINDIR/Glean"   # a case-insensitive disk would treat glean and Glean as one file; argv[0] keeps the case typed
-check "app binary name is the app"     '[ "$("$BINDIR/Glean" _invoked)" = app ]'
-check "glean is the command"          '[ "$("$K" _invoked)" = cli ]'
-check "glean alias is the command"  '[ "$("$BINDIR/glean" _invoked)" = cli ]'
+cp "$BIN" "$BINDIR/Afterward"   # a case-insensitive disk would treat afterward and Afterward as one file; argv[0] keeps the case typed
+check "app binary name is the app"     '[ "$("$BINDIR/Afterward" _invoked)" = app ]'
+check "afterward is the command"          '[ "$("$K" _invoked)" = cli ]'
+check "afterward alias is the command"  '[ "$("$BINDIR/afterward" _invoked)" = cli ]'
 
 # The version must be found when the command is a symlink into an app bundle (that is how Homebrew installs it).
-FAKE="$WORK/Fake.app/Contents"; mkdir -p "$FAKE/MacOS"; cp "$BIN" "$FAKE/MacOS/Glean"
+FAKE="$WORK/Fake.app/Contents"; mkdir -p "$FAKE/MacOS"; cp "$BIN" "$FAKE/MacOS/Afterward"
 printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>9.9.9</string></dict></plist>' > "$FAKE/Info.plist"
-ln -s "$FAKE/MacOS/Glean" "$BINDIR/linked"; ln -s "$BINDIR/linked" "$BINDIR/keeper2"
-check "version found through symlinks" '[ "$("$BINDIR/keeper2" version)" = "glean 9.9.9" ]'
+ln -s "$FAKE/MacOS/Afterward" "$BINDIR/linked"; ln -s "$BINDIR/linked" "$BINDIR/keeper2"
+check "version found through symlinks" '[ "$("$BINDIR/keeper2" version)" = "afterward 9.9.9" ]'
 
 # History: removals above (workspaces, a folder, skills do not count) are logged and summed.
 check "history logs real removals"     '"$K" history --json | python3 -c "import json,sys; d=json.load(sys.stdin); sys.exit(0 if d[\"total_freed_bytes\"]>0 and d[\"cleanups\"]>=1 and d[\"current_streak_days\"]==1 else 1)"'
@@ -284,38 +284,38 @@ check "history draws the chart"        '"$K" history --weeks 12 | grep -q "freed
 check "status shows the running total" '"$K" status | grep -q "cleaned"'
 
 # Update: a fake installed app, and a fake release served from local files (no network). Every failure must leave the old app alone.
-FIX="$WORK/release"; UAPP="$WORK/Applications/Glean.app"; mkdir -p "$FIX/v9.9.9" "$WORK/Applications" "$WORK/newapp"
+FIX="$WORK/release"; UAPP="$WORK/Applications/Afterward.app"; mkdir -p "$FIX/v9.9.9" "$WORK/Applications" "$WORK/newapp"
 make_app() { # path version
-  mkdir -p "$1/Contents/MacOS"; cp /usr/bin/true "$1/Contents/MacOS/Glean"
-  printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>Glean</string><key>CFBundleIdentifier</key><string>dev.glean.updatetest</string><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>' "$2" > "$1/Contents/Info.plist"
+  mkdir -p "$1/Contents/MacOS"; cp /usr/bin/true "$1/Contents/MacOS/Afterward"
+  printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>Afterward</string><key>CFBundleIdentifier</key><string>dev.afterward.updatetest</string><key>CFBundleShortVersionString</key><string>%s</string></dict></plist>' "$2" > "$1/Contents/Info.plist"
   codesign -s - --force --deep "$1" >/dev/null 2>&1
 }
 appver() { plutil -extract CFBundleShortVersionString raw "$UAPP/Contents/Info.plist" 2>/dev/null; }
 make_app "$UAPP" 0.0.1
-make_app "$WORK/newapp/Glean.app" 9.9.9
-(cd "$WORK/newapp" && ditto -c -k --keepParent "Glean.app" "$FIX/v9.9.9/Glean-9.9.9.zip")
-shasum -a 256 "$FIX/v9.9.9/Glean-9.9.9.zip" | cut -d' ' -f1 > "$FIX/v9.9.9/Glean-9.9.9.zip.sha256"
-upd() { GLEAN_UPDATE_BASE="file://$FIX" GLEAN_UPDATE_LATEST="${LATEST:-9.9.9}" GLEAN_UPDATE_APP="$UAPP" "$K" update "$@"; }
+make_app "$WORK/newapp/Afterward.app" 9.9.9
+(cd "$WORK/newapp" && ditto -c -k --keepParent "Afterward.app" "$FIX/v9.9.9/Afterward-9.9.9.zip")
+shasum -a 256 "$FIX/v9.9.9/Afterward-9.9.9.zip" | cut -d' ' -f1 > "$FIX/v9.9.9/Afterward-9.9.9.zip.sha256"
+upd() { AFTERWARD_UPDATE_BASE="file://$FIX" AFTERWARD_UPDATE_LATEST="${LATEST:-9.9.9}" AFTERWARD_UPDATE_APP="$UAPP" "$K" update "$@"; }
 # A development build means a binary that is NOT inside an app bundle. "$BIN" in CI is the bundled app binary, so copy
 # it bare. (A symlink to the bundled binary still resolves to the bundle through realpath() — that is an installed
 # copy, and offering it updates is correct, which the next check pins.)
-DEVBIN="$WORK/glean-dev"; cp "$BIN" "$DEVBIN"
+DEVBIN="$WORK/afterward-dev"; cp "$BIN" "$DEVBIN"
 check "update: a development build has nothing to update" '[ "$(code "$DEVBIN" update --check)" = 1 ]'
 check "update: the installed app checks for updates through a PATH symlink" '[ "$(code upd --check)" = 0 ]'
 check "update: --check reports a newer version"   'upd --check --json | python3 -c "import json,sys; d=json.load(sys.stdin); sys.exit(0 if d[\"update_available\"] is True and d[\"latest_version\"]==\"9.9.9\" and d[\"current_version\"]==\"0.0.1\" and d[\"updated\"] is False else 1)"'
 check "update: without --yes it changes nothing"  'upd </dev/null >/dev/null 2>&1; [ "$(appver)" = 0.0.1 ]'
-cp "$FIX/v9.9.9/Glean-9.9.9.zip.sha256" "$WORK/sha.good"; printf '%064d\n' 0 > "$FIX/v9.9.9/Glean-9.9.9.zip.sha256"
+cp "$FIX/v9.9.9/Afterward-9.9.9.zip.sha256" "$WORK/sha.good"; printf '%064d\n' 0 > "$FIX/v9.9.9/Afterward-9.9.9.zip.sha256"
 check "update: a wrong checksum installs nothing" '[ "$(code upd --yes)" = 1 ] && [ "$(appver)" = 0.0.1 ] && [ ! -e "$UAPP.update-old" ]'
-cp "$WORK/sha.good" "$FIX/v9.9.9/Glean-9.9.9.zip.sha256"
+cp "$WORK/sha.good" "$FIX/v9.9.9/Afterward-9.9.9.zip.sha256"
 check "update: --yes installs the new version"    'upd --yes >/dev/null 2>&1 && [ "$(appver)" = 9.9.9 ] && [ ! -e "$UAPP.update-old" ]'
 check "update: the installed app still verifies"  'codesign --verify --deep --strict "$UAPP"'
 check "update: already current says so"           'upd | grep -q "up to date"'
 make_app "$UAPP" 0.2.10
 check "update: 0.2.10 is newer than 0.2.9"        'LATEST=0.2.9 upd --check --json | python3 -c "import json,sys; sys.exit(0 if json.load(sys.stdin)[\"update_available\"] is False else 1)"'
 check "update: 0.2.10 is older than 0.3.0"        'LATEST=0.3.0 upd --check --json | python3 -c "import json,sys; sys.exit(0 if json.load(sys.stdin)[\"update_available\"] is True else 1)"'
-make_app "$UAPP" 0.0.1; cp /bin/sleep "$UAPP/Contents/MacOS/Glean"; codesign -s - --force --deep "$UAPP" >/dev/null 2>&1
-"$UAPP/Contents/MacOS/Glean" 60 & OPENPID=$!; sleep 0.5
+make_app "$UAPP" 0.0.1; cp /bin/sleep "$UAPP/Contents/MacOS/Afterward"; codesign -s - --force --deep "$UAPP" >/dev/null 2>&1
+"$UAPP/Contents/MacOS/Afterward" 60 & OPENPID=$!; sleep 0.5
 check "update: an open app is never replaced"     '[ "$(code upd --yes)" = 1 ] && [ "$(appver)" = 0.0.1 ]'
 kill "$OPENPID" 2>/dev/null; wait "$OPENPID" 2>/dev/null
-echo "glean CLI: $pass passed, $fail failed"
+echo "afterward CLI: $pass passed, $fail failed"
 [ "$fail" = 0 ]

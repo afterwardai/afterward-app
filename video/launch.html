@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Glean launch video</title>
+<title>Afterward launch video</title>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=JetBrains+Mono:wght@400;500&family=Jersey+15&display=swap" rel="stylesheet">
 <style>html,body{margin:0;background:#0a1050}canvas{display:block;width:1920px;height:1080px}</style>
 </head>
@@ -201,7 +201,7 @@ function render(t) {
     // headline, then the name
     const h1a = seg(t, .2, 1.4), h1o = seg(t, 3.7, 4.1);
     if (t < 4.2) { const words = ['Your coding agents', 'leave gigabytes behind.']; ctx.globalAlpha = 1 - h1o; words.forEach((w, i) => { const n = Math.floor(w.length * clamp(seg(t, .2 + i * 1.0, 1.1 + i * 1.0))); text(w.slice(0, n), 120, 250 + i * 110, `800 108px ${F.disp}`, '#fff'); }); ctx.globalAlpha = 1; }
-    if (t >= 4.0) { const p = outC(seg(t, 4.0, 4.7)); ctx.globalAlpha = p; sprite(LOGO, 20, 12, false, 6); text('Meet Glean.', 120, 330 + (1 - p) * 30, `800 124px ${F.disp}`, '#fff'); text('Free and open source. A Mac app and a glean command.', 124, 410, `500 40px ${F.disp}`, '#dfe5ff'); ctx.globalAlpha = 1; }
+    if (t >= 4.0) { const p = outC(seg(t, 4.0, 4.7)); ctx.globalAlpha = p; sprite(LOGO, 20, 12, false, 6); text('Meet Afterward.', 120, 330 + (1 - p) * 30, `800 124px ${F.disp}`, '#fff'); text('Free and open source. A Mac app and a afterward command.', 124, 410, `500 40px ${F.disp}`, '#dfe5ff'); ctx.globalAlpha = 1; }
     // disk gauge, top right
     const warn = free < 60;
     notch(1380, 60, 460, 96, warn && Math.floor(t * 4) % 2 ? '#ff5c5c' : '#ffffff'); text('free', 1410, 118, `400 32px ${F.pix}`, INK);
@@ -218,8 +218,8 @@ function render(t) {
     caption('Know what is safe to delete.', t, 9.8, 14.9);
     const tp = outC(seg(t, 9.8, 10.4));
     ctx.save(); ctx.translate(0, (1 - tp) * 40); ctx.globalAlpha = tp;
-    termPanel(120, 250, 900, 640, 'glean status');
-    const cmd = typed('glean status', t, 10.4, 26);
+    termPanel(120, 250, 900, 640, 'afterward status');
+    const cmd = typed('afterward status', t, 10.4, 26);
     const L = [[['c', '$ '], ['w', cmd + (t < 11.4 && Math.floor(t * 3) % 2 ? '▌' : '')]]];
     const out = [
       [['g', 'disk         '], ['b', '258.2 GB'], ['g', ' free of 994.6 GB']],
@@ -249,8 +249,8 @@ function render(t) {
   if (t >= 15.3 && t < 20.3) {
     drawOfficeDim(t); caption('Clean it. Scan your skills.', t, 15.7, 19.9);
     const tp = outC(seg(t, 15.7, 16.3)); ctx.save(); ctx.globalAlpha = tp; ctx.translate(0, (1 - tp) * 40);
-    termPanel(120, 250, 900, 640, 'glean remove --all-safe --yes');
-    const cmd = typed('glean remove --all-safe --yes', t, 16.3, 30);
+    termPanel(120, 250, 900, 640, 'afterward remove --all-safe --yes');
+    const cmd = typed('afterward remove --all-safe --yes', t, 16.3, 30);
     const L = [[['c', '$ '], ['w', cmd]]];
     const prog = seg(t, 17.6, 18.8);
     if (t > 17.5) { L.push([['g', 'size      status           workspace']]); L.push([['w', ' 11.4 GB  '], ['a', 'safe to remove'], ['w', '   api-server/refactor-auth']]); L.push([['w', '  8.6 GB  '], ['a', 'safe to remove'], ['w', '   api-server/feat-search-index']]); L.push([['w', '  2.9 GB  '], ['a', 'safe to remove'], ['w', '   web-app/experiment-graphql']]); L.push([]);
@@ -300,9 +300,9 @@ function render(t) {
       ctx.fillStyle = `rgba(8,13,70,${.93 * endP})`; ctx.fillRect(0, 0, 1920, 1080);
       const a = outC(seg(t, 28.5, 29.1)); ctx.globalAlpha = a;
       notch(780, 150 + (1 - a) * 40, 360, 360, COBALT, 24); sprite(LOGO, 136, 31 + (1 - a) * 6.6, false, 18);
-      text('Glean', 960, 650, `800 130px ${F.disp}`, '#fff', 'center'); text('Free and open source for Mac. App and glean command.', 960, 725, `500 40px ${F.disp}`, '#dfe5ff', 'center');
+      text('Afterward', 960, 650, `800 130px ${F.disp}`, '#fff', 'center'); text('Free and open source for Mac. App and afterward command.', 960, 725, `500 40px ${F.disp}`, '#dfe5ff', 'center');
       const b = outC(seg(t, 29.1, 29.6)); ctx.globalAlpha = b;
-      notch(560, 790, 800, 90, '#090f3f', 12); text('$ brew install --cask glean', 960, 850, `500 38px ${F.mono}`, '#fff', 'center');
+      notch(560, 790, 800, 90, '#090f3f', 12); text('$ brew install --cask afterward', 960, 850, `500 38px ${F.mono}`, '#fff', 'center');
       text('github.com/chungquantin/glean', 960, 960, `400 43px ${F.pix}`, AMBER, 'center'); ctx.globalAlpha = 1;
     }
   }
@@ -318,13 +318,13 @@ function renderBanner() {
   ctx.drawImage(SHADE, 0, 0);
   // logo and name
   notch(120, 84, 96, 96, COBALT, 10); sprite(LOGO, 23.34, 16.67, false, 4);
-  text('Glean', 240, 152, `800 60px ${F.disp}`, '#fff');
+  text('Afterward', 240, 152, `800 60px ${F.disp}`, '#fff');
   // headline
   text('Your coding agents', 120, 330, `800 118px ${F.disp}`, '#fff');
   text('leave gigabytes behind.', 120, 448, `800 118px ${F.disp}`, '#fff');
   text('Find what is safe to delete, and clear it in the background.', 124, 520, `500 38px ${F.disp}`, '#dfe5ff');
   // install line
-  notch(120, 556, 620, 76, '#090f3f', 12); text('$ brew install --cask glean', 154, 606, `500 30px ${F.mono}`, '#fff');
+  notch(120, 556, 620, 76, '#090f3f', 12); text('$ brew install --cask afterward', 154, 606, `500 30px ${F.mono}`, '#fff');
   // gauge and address
   notch(1380, 60, 460, 96, '#ffffff'); text('free', 1410, 118, `400 32px ${F.pix}`, INK);
   ctx.fillStyle = '#dfe5ff'; ctx.fillRect(1490, 96, 180, 18); ctx.fillStyle = COBALT; ctx.fillRect(1490, 96, 180 * clamp(free / 270), 18);

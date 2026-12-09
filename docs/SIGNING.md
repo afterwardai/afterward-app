@@ -1,6 +1,6 @@
 # Signing and notarizing releases
 
-Without this, a downloaded copy of Glean triggers a Gatekeeper warning and users must open System Settings, Privacy & Security
+Without this, a downloaded copy of Afterward triggers a Gatekeeper warning and users must open System Settings, Privacy & Security
 and click Open Anyway (right-click, Open no longer works on current macOS). Homebrew installs and `site/install.sh` avoid it
 because they never quarantine the download. The fix is two things Apple requires:
 a **Developer ID signature** and **notarization**. Both need a paid Apple Developer Program membership (US$99 a year).
@@ -44,10 +44,10 @@ Nothing in code can replace that, but once the credentials exist the release wor
 Download the zip from the release, unzip it, and run:
 
 ```bash
-spctl --assess --type execute -vv "Glean.app"
-# Glean.app: accepted
+spctl --assess --type execute -vv "Afterward.app"
+# Afterward.app: accepted
 # source=Notarized Developer ID
-xcrun stapler validate "Glean.app"
+xcrun stapler validate "Afterward.app"
 ```
 
 When that passes, update the install notes in `README.md` and `site/index.html` to drop the "not notarized yet" wording.
@@ -70,7 +70,7 @@ NOTARIZE=1 APPLE_API_KEY_P8="$(base64 < AuthKey_XXXX.p8)" APPLE_API_KEY_ID=XXXX 
 | Some of them | The release **fails** with a message listing what is missing, so a half-signed build is never published |
 
 If Apple rejects the build, the workflow prints Apple's rejection log and stops. The usual causes are unsigned nested code
-or a missing hardened runtime or secure timestamp; the packaging script already enables both, and Glean is tested
+or a missing hardened runtime or secure timestamp; the packaging script already enables both, and Afterward is tested
 to run correctly under the hardened runtime.
 
 ## Security

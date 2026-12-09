@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /design-system.html
 
-Sitemap: https://getglean.io/sitemap.xml
+Sitemap: https://after-ward.com/sitemap.xml

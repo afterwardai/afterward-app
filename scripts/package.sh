@@ -1,20 +1,20 @@
 #!/bin/bash
-# Builds a universal, signed "Glean.app" and zips it for release.
+# Builds a universal, signed "Afterward.app" and zips it for release.
 #   VERSION=1.2.3                required
 #   SIGN_IDENTITY="Developer ID Application: …"   optional; ad-hoc signed without it
 #   NOTARIZE=1 plus either APPLE_API_KEY_P8 (base64) + APPLE_API_KEY_ID + APPLE_API_ISSUER,
 #                    or APPLE_ID + APPLE_TEAM_ID + APPLE_APP_PASSWORD     optional; notarizes and staples
-# Output: dist/Glean-<version>.zip and dist/Glean-<version>.zip.sha256
+# Output: dist/Afterward-<version>.zip and dist/Afterward-<version>.zip.sha256
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION="${VERSION:?set VERSION, e.g. VERSION=0.1.0}"
 
 ARCHS="${ARCHS:-arm64 x86_64}" VERSION="$VERSION" ./scripts/bundle.sh
 
-APP="dist/Glean.app"
-ZIP="dist/Glean-${VERSION}.zip"
+APP="dist/Afterward.app"
+ZIP="dist/Afterward-${VERSION}.zip"
 rm -rf "$APP" "$ZIP" "$ZIP.sha256"
-mv dist/Glean.app "$APP"   # the cask installs "Glean.app"
+mv dist/Afterward.app "$APP"   # the cask installs "Afterward.app"
 
 if [ -n "${SIGN_IDENTITY:-}" ]; then
   codesign --force --deep --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP"
