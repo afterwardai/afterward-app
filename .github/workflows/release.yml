@@ -1,0 +1,81 @@
+# Builds the Mac app from a version tag and publishes it to this repository's Releases.
+# Release: bump the version in afterward-app (package.json, src-tauri/tauri.conf.json, Cargo.toml), merge it,
+# then push a tag: git tag v0.1.0 && git push origin v0.1.0
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
+
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: meta
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          APP_VERSION="$(python3 -c 'import json; print(json.load(open("afterward-app/src-tauri/tauri.conf.json"))["version"])')"
+          if [ "$VERSION" != "$APP_VERSION" ]; then
+            echo "The tag says $VERSION but afterward-app/src-tauri/tauri.conf.json says $APP_VERSION." >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Toolchain
+        run: rustup toolchain install 1.91 --profile minimal --component rustfmt,clippy && rustup default 1.91
+
+      - name: Screens
+        working-directory: afterward-app
+        run: npm install -g pnpm && pnpm install && pnpm build
+
+      - name: Check
+        run: sh afterward-app/scripts/check.sh
+
+      - name: Build the app
+        working-directory: afterward-app
+        run: pnpm tauri build --bundles app
+
+      # Ad-hoc signed: it runs, but macOS shows a warning on first open until the build is signed with a Developer ID
+      # certificate and notarized.
+      - name: Sign and zip
+        id: pack
+        run: |
+          APP="afterward-app/target/release/bundle/macos/Afterward.app"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+          plutil -lint "$APP/Contents/Info.plist"
+          lipo -archs "$APP/Contents/MacOS/Afterward"
+          mkdir -p dist
+          ZIP="dist/Afterward-${{ steps.meta.outputs.version }}-arm64.zip"
+          ditto -c -k --keepParent "$APP" "$ZIP"
+          (cd dist && shasum -a 256 "$(basename "$ZIP")" > "$(basename "$ZIP").sha256")
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+
+      - name: Check the zip
+        run: |
+          mkdir -p "$RUNNER_TEMP/check"
+          ditto -x -k "${{ steps.pack.outputs.zip }}" "$RUNNER_TEMP/check"
+          codesign --verify --deep --strict "$RUNNER_TEMP/check/Afterward.app"
+          (cd dist && shasum -a 256 -c "$(basename "${{ steps.pack.outputs.zip }}").sha256")
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "${{ steps.pack.outputs.zip }}" "${{ steps.pack.outputs.zip }}.sha256" \
+            --title "Afterward ${{ steps.meta.outputs.version }}" \
+            --generate-notes
