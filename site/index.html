@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Afterward: clean up after your coding agents on Mac</title>
-<meta name="description" content="Afterward is a free Mac app and command line tool that finds the worktrees, build folders and caches Claude Code, Codex, Conductor and other coding agents leave behind, shows what is safe to delete, and clears it in the background.">
+<meta name="description" content="Afterward is a free Mac app that finds the worktrees, build folders and caches Claude Code, Codex, Conductor and other coding agents leave behind, shows what is safe to delete, and clears it in the background.">
 <meta name="keywords" content="Afterward, Mac cleanup, Claude Code, Codex, Conductor, git worktree cleanup, free disk space, developer disk usage, node_modules, cargo target">
 <meta name="author" content="Afterward">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
@@ -120,15 +120,6 @@ p,li,dd,.lead,.sub{text-wrap:pretty}   /* no one-word last lines */
 h1{font:800 clamp(38px,4.8vw,66px)/.98 var(--display);letter-spacing:-.04em;max-width:13.5em;text-wrap:balance;text-shadow:0 2px 24px rgba(0,0,0,.45)}
 .lead{margin-top:18px;max-width:34em;font-size:clamp(16px,1.25vw,18px);color:#eef1ff;text-shadow:0 1px 14px rgba(0,0,0,.55)}
 .lead code{font:500 .86em var(--mono);background:rgba(255,255,255,.14);padding:2px 7px}
-.install{margin-top:22px;max-width:640px}
-.tabs{display:flex;gap:2px}
-.tabs button{font:500 14px/1 var(--mono);padding:13px 17px;border:0;background:transparent;color:#aebaff;cursor:pointer}
-.tabs button[aria-selected=true]{background:rgba(13,20,92,.9);color:#fff}
-.code{display:flex;align-items:flex-start;gap:16px;background:rgba(13,20,92,.9);padding:14px 18px;font:400 13px/1.65 var(--mono);color:#fff;min-height:64px}
-.code pre{flex:1;white-space:pre-wrap;word-break:break-all;font:inherit;margin:0}
-.code .p{color:#7f93f7;user-select:none}
-.code button,.code a.get{flex:none;font:500 13px/1 var(--mono);color:#aebaff;background:transparent;border:0;cursor:pointer;padding:6px;text-decoration:none}
-.code button:hover,.code a.get:hover{color:#fff}
 .fine{margin-top:12px;font-size:13.5px;color:#dfe5ff;display:inline-block;background:rgba(13,20,92,.78);padding:8px 12px}
 .hud{position:absolute;right:max(20px,calc((100% - 1120px)/2));bottom:88px;z-index:5;white-space:nowrap;display:flex;align-items:center;gap:12px;font:400 17px/1 var(--pixel);background:rgba(255,255,255,.94);color:var(--ink);padding:10px 14px;--px:4px}
 .hint{position:absolute;left:max(20px,calc((100% - 1120px)/2));bottom:88px;z-index:3;font:400 15px/1 var(--pixel);background:var(--amber);color:var(--ink);padding:10px 14px;--px:4px;animation:nudge 1.6s steps(2) infinite;pointer-events:none}
@@ -194,27 +185,6 @@ section{position:relative}
 .pbar button.btn[disabled]{opacity:.4;cursor:not-allowed;transform:none}
 .undo{background:none;border:0;font:500 15px/1 var(--display);color:var(--cobalt);text-decoration:underline;text-underline-offset:4px;cursor:pointer;margin-left:12px}
 
-/* terminal */
-.dark{background:var(--night);color:#e6eaff}
-.dark h2{color:#fff}.dark .sub{color:#c3ccff}
-.term-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
-.term-tabs button{font:500 14px/1 var(--mono);padding:11px 15px;border:0;color:#c3ccff;background:rgba(255,255,255,.08);cursor:pointer;--px:3px}
-.term-tabs button[aria-selected=true]{background:var(--amber);color:var(--ink)}
-.term{background:#090f3f;--px:6px}
-.term .bar{display:flex;gap:6px;padding:12px 16px;background:#141f7a}
-.term .bar i{width:10px;height:10px;background:#3f55e8}
-.term .bar span{margin-left:8px;font:500 12px/10px var(--mono);color:#aebaff}
-.term pre{font:400 14px/1.55 var(--mono);color:#dfe5ff;padding:20px 22px 26px;min-height:360px;overflow-x:auto;white-space:pre}
-.term .c{color:#7f93f7}.term .a{color:var(--amber)}.term .g{color:#7d86bd}.term .r{color:#ff8484}.term .b{font-weight:500;color:#fff}.term .u{color:var(--amber);font-weight:500}
-.caret{display:inline-block;width:.6em;height:1.1em;background:var(--amber);vertical-align:-.18em;animation:blink 1s steps(2) infinite}
-@keyframes blink{50%{opacity:0}}
-.cmds{margin-top:34px;display:grid;grid-template-columns:1fr 1fr;gap:6px 36px;font-size:16px}
-.cmds div{padding:12px 0;border-top:1px solid rgba(255,255,255,.14)}
-.cmds dt{font:500 14px/1.4 var(--mono);color:#fff}
-.cmds dd{color:#aebaff;margin-top:3px;font-size:15px}
-.scriptnote{margin-top:26px;font-size:16px;color:#aebaff;max-width:44em}
-.scriptnote code{font:500 .86em var(--mono);color:#fff;background:rgba(255,255,255,.1);padding:2px 7px}
-
 /* history */
 .chart{background:#fff;padding:28px 28px 22px;margin-top:44px;--px:6px}
 .chart .head{display:flex;align-items:baseline;justify-content:space-between;gap:20px;flex-wrap:wrap}
@@ -268,7 +238,6 @@ footer span:first-child{margin-right:auto}
 @media (max-width:900px){
   .split{grid-template-columns:1fr;gap:40px}
   .trio{grid-template-columns:1fr;gap:38px}
-  .cmds{grid-template-columns:1fr}
   .nav nav a:not(.btn){display:none}
   .hud{bottom:70px}
 }
@@ -277,11 +246,9 @@ footer span:first-child{margin-right:auto}
   .row{grid-template-columns:26px 64px minmax(0,1fr);}
   .row .bar{display:none}
   .hero-inner{padding-top:110px;padding-bottom:300px}
-  .code pre{white-space:pre;overflow-x:auto;word-break:normal;font-size:12.5px}
   .fine{font-size:14px}
   .hud i{display:none}
   .chart{padding:18px 14px}.chart .total{font-size:34px}
-  .term pre{font-size:12.5px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
@@ -295,21 +262,14 @@ footer span:first-child{margin-right:auto}
   <div class="nav"><div class="wrap">
     <a class="brand" href="#top"><img src="logo-robot.svg" alt="">Afterward</a>
     <nav aria-label="Main">
-      <a href="#tools">Tools</a><a href="#picker">Cleanup</a><a href="#terminal">Command line</a><a href="#history">History</a><a href="#skills">Skills</a><a href="#safety">Safety</a><a href="https://github.com/chungquantin/glean">GitHub</a>
+      <a href="#tools">Tools</a><a href="#picker">Cleanup</a><a href="#history">History</a><a href="#skills">Skills</a><a href="#safety">Safety</a><a href="https://github.com/chungquantin/glean">GitHub</a>
       <a class="btn notch" href="#get" style="padding:13px 22px">Download</a>
     </nav>
   </div></div>
   <div class="wrap hero-inner">
     <h1>Your coding agents leave gigabytes behind.</h1>
-    <p class="lead">Afterward finds the worktrees, build folders and caches that Claude, Codex, Conductor and other agents leave on your Mac, shows which are safe to delete, and clears them in the background. Use the Mac app, or the <code>afterward</code> command.</p>
-    <div class="install">
-      <div class="tabs" role="tablist" aria-label="Install method">
-        <button role="tab" aria-selected="true" data-t="brew">Homebrew</button>
-        <button role="tab" aria-selected="false" data-t="curl">Terminal</button>
-        <button role="tab" aria-selected="false" data-t="zip">Download</button>
-      </div>
-      <div class="code notch" id="codebox"></div>
-    </div>
+    <p class="lead">Afterward finds the worktrees, build folders and caches that Claude, Codex, Conductor and other agents leave on your Mac, shows which are safe to delete, and clears them in the background.</p>
+    <div class="cta" style="margin-top:22px"><a class="btn amber notch" href="#get">Download for macOS</a></div>
     <p class="fine">Free. Needs macOS 14 or later. Apple Silicon and Intel. Nothing leaves your Mac.</p>
   </div>
   <div class="hud notch" aria-hidden="true"><span>free</span><i><b id="hudbar"></b></i><strong id="hudfree">258.2 GB</strong><em id="hudgot"></em><span id="hudbots" style="color:var(--muted)"></span></div>
@@ -353,32 +313,10 @@ footer span:first-child{margin-right:auto}
   </div>
 </section>
 
-<div class="dither" style="--c:var(--night);margin-bottom:-1px"></div>
-<section class="sec dark" id="terminal">
-  <div class="wrap">
-    <h2>Everything the app does, from your terminal.</h2>
-    <p class="sub">Run <code style="font:500 .86em var(--mono);background:rgba(255,255,255,.1);padding:2px 7px">afterward</code> for a full-screen dashboard, or call any command from a script. Anything that deletes is a preview until you add <code style="font:500 .86em var(--mono);background:rgba(255,255,255,.1);padding:2px 7px">--yes</code>.</p>
-    <div style="margin-top:40px">
-      <div class="term-tabs" role="tablist" id="termtabs" aria-label="Example commands"></div>
-      <div class="lift"><div class="term notch"><div class="bar"><i></i><i></i><i></i><span id="termtitle">afterward</span></div><pre id="termout" aria-live="polite"></pre></div></div>
-    </div>
-    <dl class="cmds">
-      <div><dt>afterward workspaces --deprecated</dt><dd>What is no longer needed, biggest first.</dd></div>
-      <div><dt>afterward skills remove --risk danger</dt><dd>Quarantine the risky ones. Restore any of them later.</dd></div>
-      <div><dt>afterward agents</dt><dd>What is running, what it costs, and stop one.</dd></div>
-      <div><dt>afterward usage --by model</dt><dd>Spend by model, tool, day or project.</dd></div>
-      <div><dt>afterward disk explore ~/Library</dt><dd>See what is inside any folder, biggest first.</dd></div>
-      <div><dt>afterward ui</dt><dd>The full-screen dashboard. Same as typing afterward.</dd></div>
-    </dl>
-    <p class="scriptnote">For scripts and agents, add <code>--json</code> to any command. To let Claude Code run it: <code>claude mcp add afterward -- afterward mcp</code></p>
-  </div>
-</section>
-<div class="dither up" style="--c:var(--night);margin-top:-1px"></div>
-
 <section class="sec" id="history" style="padding-top:90px">
   <div class="wrap">
     <h2>See how often you clean up, and what it added up to.</h2>
-    <p class="sub">Every cleanup earns a square, darker for more space. Open the Overview in the app, or run <code style="font:500 .86em var(--mono);background:var(--mist);padding:2px 7px">afterward history</code>.</p>
+    <p class="sub">Every cleanup earns a square, darker for more space. Open the Overview in the app.</p>
     <div class="lift"><div class="chart notch">
       <div class="head"><div class="total"><span id="ctotal">0</span><small id="csince">GB freed</small></div>
         <div class="legend">Less <i style="background:#e3e7ff"></i><i style="background:#ffe2a0"></i><i style="background:#ffc95c"></i><i style="background:#ffb020"></i><i style="background:#d98600"></i> More</div></div>
@@ -407,7 +345,7 @@ footer span:first-child{margin-right:auto}
   <div class="wrap">
     <h2>Nothing is deleted before you see it.</h2>
     <div class="trio">
-      <div><svg viewBox="0 0 11 7" id="i-eye"></svg><h3>You see the list first</h3><p>Each cleanup opens a list of exactly what will go and how much space it frees. Commands are a dry run until you add <b>--yes</b>.</p></div>
+      <div><svg viewBox="0 0 11 7" id="i-eye"></svg><h3>You see the list first</h3><p>Each cleanup opens a list of exactly what will go and how much space it frees. Nothing is removed until you confirm.</p></div>
       <div><svg viewBox="0 0 9 9" id="i-restore"></svg><h3>Unsaved work is saved first</h3><p>Uncommitted files and unpushed commits are saved to a vault before anything is removed, so you can bring a workspace back.</p></div>
       <div><svg viewBox="0 0 9 10" id="i-lock"></svg><h3>It stays on your Mac</h3><p>No account, no upload. Scanning skills looks up known vulnerabilities by package name, and nothing else leaves the machine.</p></div>
     </div>
@@ -418,7 +356,7 @@ footer span:first-child{margin-right:auto}
   <canvas id="scene2" aria-hidden="true"></canvas>
   <div class="wrap">
     <h2>Get your disk back.</h2>
-    <p>Download the app, or install it with Homebrew. Homebrew asks you to trust the tap once, because it is not an official one.</p>
+    <p>Download the app. It runs on your Mac and needs no account.</p>
     <div class="cta">
       <a class="btn amber notch" href="https://github.com/chungquantin/glean/releases/latest">Download for macOS</a>
       <a class="btn ghost notch" href="https://github.com/chungquantin/glean">View source</a>
@@ -650,7 +588,7 @@ function makeScene(canvas, o = {}) {
     const h = $('#hint'); if (h) h.remove();
   }
   if (!calm) host.addEventListener('click', e => {
-    if (e.target.closest('a,button,.install,h1,.lead,.fine,.nav,.hud')) return;
+    if (e.target.closest('a,button,h1,.lead,.fine,.nav,.hud')) return;
     const r = canvas.getBoundingClientRect(); poke(e.clientX - r.left, e.clientY - r.top);
   });
   const sized = () => { const r = host.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -669,21 +607,6 @@ function makeScene(canvas, o = {}) {
 }
 makeScene($('#scene'), { tags: $('#tags'), hud: true, seed: 11 });
 makeScene($('#scene2'), { calm: true, seed: 4, ground: .74 });
-
-/* ============ install tabs ============ */
-const INSTALL = {
-  brew: { html: '<span class="p">$</span> brew tap chungquantin/glean https://github.com/chungquantin/glean\n<span class="p">$</span> brew trust --tap chungquantin/glean\n<span class="p">$</span> brew install --cask afterward', copy: 'brew tap chungquantin/glean https://github.com/chungquantin/glean\nbrew trust --tap chungquantin/glean\nbrew install --cask afterward' },
-  curl: { html: '<span class="p">$</span> curl -fsSL https://after-ward.com/install.sh | bash', copy: 'curl -fsSL https://after-ward.com/install.sh | bash' },
-  zip: { html: '<span class="p">$</span> AI-Keeper.zip, from GitHub Releases', href: 'https://github.com/chungquantin/glean/releases/latest' }
-};
-function showInstall(k) {
-  const d = INSTALL[k], box = $('#codebox');
-  box.innerHTML = '<pre>' + d.html + '</pre>' + (d.copy ? '<button type="button">copy</button>' : '<a class="get" href="' + d.href + '">download</a>');
-  const b = $('button', box); if (b) b.onclick = () => { (navigator.clipboard ? navigator.clipboard.writeText(d.copy) : Promise.reject()).then(() => { b.textContent = 'copied'; setTimeout(() => b.textContent = 'copy', 1400); }).catch(() => { b.textContent = 'press ⌘C'; }); };
-  $$('.tabs button').forEach(t => t.setAttribute('aria-selected', t.dataset.t === k));
-}
-$$('.tabs button').forEach(t => t.onclick = () => showInstall(t.dataset.t));
-showInstall('brew');
 
 /* ============ picker ============ */
 const WS = [
@@ -744,60 +667,6 @@ $('#grid').addEventListener('mouseover', e => { const i = e.target.closest('i[da
 $('#grid').addEventListener('mouseleave', () => tip.style.display = 'none');
 function countUp(el, to, ms = 1400) { if (reduce) { el.textContent = to.toFixed(1); return; } const t0 = performance.now(); (function f(t) { const k = Math.min(1, (t - t0) / ms); el.textContent = (to * (1 - Math.pow(1 - k, 3))).toFixed(1); if (k < 1) requestAnimationFrame(f); })(t0); }
 new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { countUp($('#ctotal'), total); o.disconnect(); } }, { threshold: .4 }).observe($('.chart'));
-
-/* ============ terminals that type ============ */
-const L = (s, c) => '<span class="' + c + '">' + s + '</span>';
-function textChart() {
-  const N = 40, wd = hist.now.getDay(), tx = ['·','░','▒','▓','█']; let peak = 0; const rows = [[], [], [], [], [], [], []];
-  for (let c = 0; c < N; c++) for (let r = 0; r < 7; r++) { const back = (N - 1 - c) * 7 + (wd - r); const v = back < 0 ? null : hist.days.get(back) || 0; rows[r].push(v); if (v > peak) peak = v; }
-  const labels = ['', 'mon', '', 'wed', '', 'fri', ''];
-  return rows.map((row, r) => L(labels[r].padEnd(4), 'g') + row.map(v => v === null ? '  ' : (v === 0 ? L(tx[0], 'g') : L(tx[lvl(v, peak)], 'a')) + ' ').join('')).join('\n');
-}
-const TERM = {
-  'afterward status': () => '$ afterward status',
-  _: null
-};
-const SESS = [
-  { tab: 'status', cmd: 'afterward status', out: () => [
-    L('disk         ', 'g') + L('258.2 GB', 'b') + L(' free of 994.6 GB   ', 'g') + L('━━━━━━━─────', 'c'),
-    L('reclaimable  ', 'g') + L('107.9 GB', 'u'),
-    '             ' + L('build folders  ', 'g') + L('━━━━━━━━━━━━━━━━━━━━', 'a') + '  75.8 GB',
-    '             ' + L('workspaces     ', 'g') + L('━━━', 'a') + L('─────────────────', 'g') + '  22.9 GB' + L('  3 safe to remove', 'g'),
-    '             ' + L('leftovers      ', 'g') + L('━━', 'a') + L('──────────────────', 'g') + '   9.2 GB',
-    L('agents       ', 'g') + '6 running',
-    L('spend        ', 'g') + '$25.42 today, $1630.36 this week',
-    L('cleaned      ', 'g') + L(total.toFixed(1) + ' GB', 'b') + ' in total, ' + streaks().cur + ' days streak' ] },
-  { tab: 'remove', cmd: 'afterward remove --all-safe --yes', out: () => [
-    L('size      status           workspace', 'g'),
-    ' 11.4 GB  ' + L('safe to remove', 'a') + '   api-server/refactor-auth',
-    '  8.6 GB  ' + L('safe to remove', 'a') + '   api-server/feat-search-index',
-    '  2.9 GB  ' + L('safe to remove', 'a') + '   web-app/experiment-graphql', '',
-    L('[3/3] web-app/experiment-graphql  22.9 GB of 22.9 GB', 'g'),
-    'Freed ' + L('22.9 GB', 'u') + ' by removing 3 workspaces. They are in the Trash.' ] },
-  { tab: 'skills', cmd: 'afterward skills scan --all', out: () => [
-    L('Scanned 142 skills with NVIDIA SkillSpector', 'g'), '',
-    L(' do not install', 'r') + '   78  deploy-helper     ' + L('scripts', 'g'),
-    L(' review', 'a') + '           41  figma-sync',
-    L(' review', 'a') + '           32  db-migrations     ' + L('scripts', 'g'),
-    L(' looks safe', 'c') + '        0  code-review',
-    L(' looks safe', 'c') + '        0  pdf-kit', '',
-    L('21 worth a look. Nothing was changed.', 'b') + L('  afterward skills remove --risk danger', 'g') ] },
-  { tab: 'history', cmd: 'afterward history', out: () => [L(total.toFixed(1) + ' GB', 'u') + L('  freed in the last year', 'g'), '', textChart(), '', L('streak        ', 'g') + streaks().cur + ' days now, ' + streaks().best + ' longest'] }
-];
-let typing = 0;
-function runTerm(i) {
-  const s = SESS[i], out = $('#termout'), id = ++typing; $('#termtitle').textContent = 'afterward ' + s.tab;
-  $$('#termtabs button').forEach((b, j) => b.setAttribute('aria-selected', j === i));
-  const lines = s.out(), prompt = L('$ ', 'c');
-  if (reduce) { out.innerHTML = prompt + s.cmd + '\n' + lines.join('\n'); return; }
-  let n = 0; out.innerHTML = prompt + '<span class="caret"></span>';
-  const type = () => { if (id !== typing) return; n++; out.innerHTML = prompt + s.cmd.slice(0, n) + '<span class="caret"></span>'; if (n < s.cmd.length) setTimeout(type, 28); else setTimeout(() => show(0), 260); };
-  const show = k => { if (id !== typing) return; out.innerHTML = prompt + s.cmd + '\n' + lines.slice(0, k + 1).join('\n') + (k + 1 < lines.length ? '' : '\n' + prompt + '<span class="caret"></span>'); if (k + 1 < lines.length) setTimeout(() => show(k + 1), 70); };
-  setTimeout(type, 200);
-}
-$('#termtabs').innerHTML = SESS.map((s, i) => '<button role="tab" aria-selected="false" type="button" data-i="' + i + '">afterward ' + s.tab + '</button>').join('');
-$$('#termtabs button').forEach(b => b.onclick = () => runTerm(+b.dataset.i));
-new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { runTerm(0); o.disconnect(); } }, { threshold: .35 }).observe($('.term'));
 
 /* ============ skills scanning ============ */
 const SK = [['deploy-helper', 'scripts, network access', 'bad', 'do not install'], ['figma-sync', 'plugin figma', 'rev', 'review'], ['db-migrations', 'scripts', 'rev', 'review'], ['code-review', 'markdown only', 'ok', 'looks safe'], ['pdf-kit', 'scripts, reads files', 'ok', 'looks safe'], ['release-notes', 'markdown only', 'ok', 'looks safe']];
