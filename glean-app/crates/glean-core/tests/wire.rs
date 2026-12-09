@@ -168,8 +168,17 @@ impl Record {
     }
     /// Keep only its shape.
     fn shaped(&mut self, module: &str, method: &str, args: Value) {
+        self.shaped_without(module, method, args, &[]);
+    }
+    /// Keep only its shape, leaving out fields that depend on how fast this machine is.
+    fn shaped_without(&mut self, module: &str, method: &str, args: Value, skip: &[&str]) {
         let label = format!("{module}.{method} {args} (shape)");
-        let v = self.call(&label, module, method, args);
+        let mut v = self.call(&label, module, method, args);
+        if let Value::Object(o) = &mut v {
+            for k in skip {
+                o.remove(*k);
+            }
+        }
         self.out.insert(stable(&json!(label), &self.home).as_str().unwrap().to_string(), stable(&shape(&v), &self.home));
     }
 }
@@ -264,7 +273,8 @@ fn screens_and_saved_files_are_unchanged() {
     r.shaped("library", "tiers", Value::Null);
     r.shaped("limits", "status", Value::Null);
     r.shaped("background", "status", Value::Null);
-    r.shaped("activity", "get", Value::Null);
+    // A task is listed only after it has run past its quiet time, and notes follow tasks: both depend on the machine's speed.
+    r.shaped_without("activity", "get", Value::Null, &["tasks", "notes"]);
 
     saved_files(&data, &data, &mut r.out, &r.home);
     let mut now = Map::new();

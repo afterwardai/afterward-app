@@ -1,8 +1,6 @@
 {
   "activity.get null (shape)": {
     "agents": "null",
-    "notes": [],
-    "tasks": [],
     "unread": "number"
   },
   "agents.budgets null (shape)": {
