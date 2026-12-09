@@ -52,3 +52,19 @@ Afterward deletes things, so these rules are not negotiable and a change must no
 - Use [conventional commit](https://www.conventionalcommits.org) messages (`feat:`, `fix:`, `chore:`, and a scope such as `feat(traces):`), as the history does.
 - Do not commit build output (`dist`, `target`, `node_modules`).
 - Fonts, logos and other assets must be open-licensed or the owner's own mark, and are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## Releases
+
+Maintainers release from an up to date `main` with [`just`](https://github.com/casey/just):
+
+```bash
+just release patch    # 0.1.0 to 0.1.1
+just release minor    # 0.1.1 to 0.2.0
+just release major    # 0.2.0 to 1.0.0
+```
+
+It shows the new version and asks before it does anything. Then it raises the version in `package.json`, `src-tauri/tauri.conf.json` and `Cargo.toml`, runs the checks, commits `chore(release): vX.Y.Z`, tags it and pushes the commit and the tag. If the checks fail, it puts the version files back.
+
+The pushed tag starts the [Release workflow](.github/workflows/release.yml). It checks that the tag matches the version in all three files, builds `Afterward.app`, ad-hoc signs it and publishes the zip with its checksum to [Releases](https://github.com/afterwardai/afterward-app/releases). Watch it with `gh run list --repo afterwardai/afterward-app --limit 3`.
+
+You need push access to `main` and tags. A bad release is fixed by a new patch release, not by moving a tag.

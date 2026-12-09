@@ -1,6 +1,5 @@
 # Builds the Mac app from a version tag and publishes it to this repository's Releases.
-# Release: bump the version in afterward-app (package.json, src-tauri/tauri.conf.json, Cargo.toml), merge it,
-# then push a tag: git tag v0.1.0 && git push origin v0.1.0
+# Start one with `just release patch|minor|major`, which raises the version, tags it and pushes the tag.
 name: Release
 
 on:
@@ -27,11 +26,7 @@ jobs:
         id: meta
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          APP_VERSION="$(python3 -c 'import json; print(json.load(open("afterward-app/src-tauri/tauri.conf.json"))["version"])')"
-          if [ "$VERSION" != "$APP_VERSION" ]; then
-            echo "The tag says $VERSION but afterward-app/src-tauri/tauri.conf.json says $APP_VERSION." >&2
-            exit 1
-          fi
+          python3 -I afterward-app/scripts/bump_version.py --check "$VERSION"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Toolchain

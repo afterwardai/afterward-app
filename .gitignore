@@ -4,3 +4,4 @@ dist/
 *.xcodeproj
 assets/AppIcon.iconset/
 .build-universal/
+__pycache__/
