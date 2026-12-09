@@ -75,9 +75,18 @@ mod tests {
 
     #[test]
     fn callers_share_one_reading_and_an_old_one_is_replaced_behind_them() {
+        use std::sync::atomic::AtomicBool;
         static READS: AtomicUsize = AtomicUsize::new(0);
-        let cache: &'static Recent<usize> = Box::leak(Box::new(Recent::new(Duration::from_millis(60), Duration::from_secs(60))));
+        // The second reading waits here, so "the old value comes back at once" is proven by the call
+        // returning at all, not by a stopwatch that a busy machine can fail.
+        static OPEN: AtomicBool = AtomicBool::new(false);
+        let cache: &'static Recent<usize> = Box::leak(Box::new(Recent::new(Duration::from_millis(400), Duration::from_secs(60))));
         let load = || {
+            if READS.load(SeqCst) >= 1 {
+                while !OPEN.load(SeqCst) {
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+            }
             std::thread::sleep(Duration::from_millis(20));
             READS.fetch_add(1, SeqCst) + 1
         };
@@ -87,12 +96,15 @@ mod tests {
             }
         });
         assert_eq!(READS.load(SeqCst), 1, "eight callers, one reading");
-        std::thread::sleep(Duration::from_millis(80));
-        let t = Instant::now();
-        assert_eq!(*cache.get(load), 1, "the old value comes back at once");
-        assert!(t.elapsed() < Duration::from_millis(15));
-        std::thread::sleep(Duration::from_millis(40));
-        assert_eq!(*cache.get(load), 2, "and the new one is there next time");
+        std::thread::sleep(Duration::from_millis(450));
+        assert_eq!(*cache.get(load), 1, "the old value comes back without waiting for the new reading");
+        assert_eq!(READS.load(SeqCst), 1, "the new reading has not finished yet");
+        OPEN.store(true, SeqCst);
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while *cache.get(load) != 2 {
+            assert!(Instant::now() < deadline, "the new reading never arrived");
+            std::thread::sleep(Duration::from_millis(5));
+        }
         forget_all();
         assert_eq!(*cache.get(load), 3, "after a removal nothing old is handed out");
     }
