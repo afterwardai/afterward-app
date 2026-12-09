@@ -1,27 +1,43 @@
+<p align="center">
+  <img src="screenshots/icon.png" alt="Afterward app icon" width="112">
+</p>
+
 <h1 align="center">Afterward</h1>
 
 <p align="center"><b>Clean up after your coding agents, and see what they cost.</b></p>
+
+![Afterward's Today screen under the headline "Every agent session leaves a bill and a mess"](screenshots/banner.jpg)
 
 **Afterward** is a Mac app for people who code with agents. It finds the worktrees, build folders and caches that Claude Code, Codex, Conductor and other agents leave on your Mac, shows which are safe to clear and why, and traces each session down to the dollar. It also tells you which agent is waiting for you, and points out risky skills, MCP servers and hooks.
 
 It reads from your own disk. There is no account.
 
 > [!TIP]
-> **Questions or ideas?** Open an [issue](https://github.com/afterwardai/afterward/issues/new/choose) and pick the form that fits. The website is [after-ward.com](https://after-ward.com).
+> **Questions or ideas?** Open an [issue](https://github.com/afterwardai/afterward/issues/new/choose) and pick the form that fits.
 
 ## Download
 
-There is no public build yet. To hear about the first one, choose **Watch → Custom → Releases** on the [public repository](https://github.com/afterwardai/afterward). Builds will appear under its [Releases](https://github.com/afterwardai/afterward/releases), for Macs with Apple silicon.
+There is no public build yet. To hear about the first one, choose **Watch → Custom → Releases** at the top of this page. Builds will appear under [Releases](https://github.com/afterwardai/afterward/releases), for Macs with Apple silicon.
 
 ## What it does
 
 - **Cleanup.** Worktrees, build folders (`target`, `node_modules` and so on) and caches, sorted by what losing them would cost: rebuildable, on a remote, or only on this Mac.
-- **Traces.** A session from your first prompt to its last tool call. A summary page shows where it ended up (pull request, commits, files changed), what it cost and what needs a look. A timeline you can drag to zoom, a table of every request with its cost and cache hit rate, and a step list. Compare two sessions side by side.
+- **Traces.** A Claude Code session from your first prompt to its last tool call, with the cost of each request and of any helper agents it started. Compare two sessions side by side.
 - **Menu bar.** What is safe to clear, what you spent today and who needs you. Scans run on a schedule you set.
 - **Safety check.** Skills, MCP servers and hooks that run with your permissions, with the ones worth a second look on top. A skill can be quarantined and restored later.
 - **Disk.** A storage map, large and duplicate files, Docker and OrbStack data, and apps removed together with what they leave in your Library.
 - **Local models.** Ollama, LM Studio, Hugging Face, llama.cpp, ComfyUI and Whisper downloads in one list.
-- **Budgets.** Daily and weekly spending limits, a limit for each agent, and how close each plan is to running out.
+- **Budgets.** Daily and weekly spending limits, and a limit for each agent.
+
+### Menu bar
+
+<img src="screenshots/menubar.jpg" alt="Menu bar window with space safe to clear, today's spend and an agent that needs you" width="340">
+
+### Safety check
+
+![The safety check listing one risky skill and one unpinned MCP server](screenshots/safety.jpg)
+
+*Screenshots show example data.*
 
 ## Supported tools
 
@@ -69,7 +85,7 @@ No. Without it you just do not get pull request status beside each workspace. In
 
 ### Is the source code here?
 
-Yes. The app is in [`afterward-app`](afterward-app).
+Yes. The app is in [`afterward-app`](afterward-app). See [What is in this repository](#what-is-in-this-repository).
 
 ## Similar projects
 
@@ -84,12 +100,13 @@ Afterward is built for the mess coding agents make. These cover neighbouring gro
 | Folder | What is in it |
 |---|---|
 | `afterward-app` | The app, in Rust and React with Tauri. Build and run it as described in its [README](afterward-app/README.md). |
-| `site`, `video`, `assets` | The website, the launch film and the app's artwork. |
-| `scripts`, `.github` | Helper scripts for the site and the artwork, and the workflows. |
+| `site` | The website. |
+| `video`, `assets` | The launch film and the app's artwork. |
+| `screenshots` | The images in this README. They show example data. |
 
 ## Help out
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) and follow the [Code of conduct](CODE_OF_CONDUCT.md). To report a security problem, follow [SECURITY.md](SECURITY.md).
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and follow the [Code of conduct](CODE_OF_CONDUCT.md). To report a security problem, follow [SECURITY.md](SECURITY.md). What changed in each version is in the [Changelog](CHANGELOG.md).
 
 Issues are public. Remove project names, paths, prompts and keys from anything you paste.
 
