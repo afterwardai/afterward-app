@@ -71,7 +71,6 @@
 .sentence { line-height: 2.1; margin: 12px 0; } .now { background: var(--sec); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; } .now p { margin: 2px 0; } .now small { display: block; }
 .lastrun { margin-top: 12px; display: flex; flex-direction: column; gap: 2px; background: var(--sec); border-radius: 10px; padding: 10px 12px; }
 .checks { list-style: none; margin: 10px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; } .checks li { display: flex; gap: 8px; } .checks span { color: var(--ok); font-weight: 700; }
-.unatt { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 6px; align-items: flex-start; } .unatt small { display: block; }
 
 @media (max-width: 1180px) { .page .two.wide, .page .split { grid-template-columns: 1fr; } .basket { position: static; order: -1; } }
 @media (max-width: 1280px) { .regret { display: none; } }

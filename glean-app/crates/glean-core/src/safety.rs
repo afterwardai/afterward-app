@@ -6,14 +6,29 @@ use std::path::{Path, PathBuf};
 
 const KEEP_FILE: &str = "keep-folders.json";
 
-/// Folders the user wants left out of every cleanup list, rule and basket (stored by Settings or Cleanup).
+/// Folders the user wants left out of every cleanup list, rule and basket. Settings keeps them in prefs.json; the older
+/// keep-folders.json still counts, so no folder ever loses its protection by being stored in the other place.
 pub fn keep_folders() -> Vec<PathBuf> {
-    crate::disk::util::load::<Vec<String>>(KEEP_FILE).unwrap_or_default().into_iter().map(PathBuf::from).collect()
+    let older = crate::disk::util::load::<Vec<String>>(KEEP_FILE).unwrap_or_default();
+    kept_list(&crate::settings::load().keep_folders, &older, &crate::disk::util::home())
 }
 
-pub fn set_keep_folders(list: &[String]) {
+/// Both lists as paths, once each. "~/x" means a folder in the home folder, as people type it.
+fn kept_list(settings: &[String], older: &[String], home: &Path) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = vec![];
+    for s in settings.iter().chain(older).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        let p = match s.strip_prefix("~/") { Some(rest) => home.join(rest), None => PathBuf::from(s) };
+        if !out.contains(&p) { out.push(p); }
+    }
+    out
+}
+
+/// Replace the list. The older file is emptied only once the new list is safely saved.
+pub fn set_keep_folders(list: &[String]) -> Result<(), String> {
     let clean: Vec<String> = list.iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
-    crate::disk::util::save(KEEP_FILE, &clean);
+    crate::settings::prefs::update(|p| p.keep_folders = clean)?;
+    crate::disk::util::save(KEEP_FILE, &Vec::<String>::new());
+    Ok(())
 }
 
 /// Resolve symlinks; for a path that does not exist, resolve its parent and re-attach the name.
@@ -107,6 +122,14 @@ fn refusal_for_real(path: &Path) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn folders_kept_in_settings_are_protected() {
+        let home = std::path::Path::new("/Users/someone");
+        let list = super::kept_list(&["~/Documents/important".into(), "  ".into()], &["/Users/someone/old".into(), "~/Documents/important".into()], home);
+        assert_eq!(list, vec![home.join("Documents/important"), home.join("old")]);
+        assert!(super::is_kept(&home.join("Documents/important/a/b"), &list));
+    }
+
     use super::*;
 
     #[test]

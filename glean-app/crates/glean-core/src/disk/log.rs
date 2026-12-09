@@ -56,6 +56,8 @@ pub struct RestoreRecord {
     /// The main checkout, for a worktree that can be recreated from its branch.
     pub repo: Option<String>, pub branch: Option<String>,
     #[serde(default)] pub restored: bool,
+    /// Identity of the trashed folder, so Put back never takes a different one that now has its Trash name.
+    #[serde(default)] pub file: Option<(u64, u64)>,
 }
 impl RestoreRecord {
     pub fn can_restore(&self) -> bool { !self.restored && (self.trash.as_ref().map_or(false, |t| Path::new(t).exists()) || (self.repo.is_some() && self.branch.is_some())) }
@@ -69,27 +71,35 @@ pub fn add_restore(r: RestoreRecord) {
 }
 fn mark(id: &str) { let mut l = restores(); if let Some(r) = l.iter_mut().find(|r| r.id == id) { r.restored = true; } save("restores.json", &l); }
 
-/// Where macOS put a folder after `trash`: a same-named entry in ~/.Trash whose status changed in the last five minutes
-/// (a move changes ctime, not mtime). Best effort: a name collision ("x 2") is not guessed.
-pub fn trash_location(path: &Path, home: &Path) -> Option<PathBuf> {
-    let c = home.join(".Trash").join(path.file_name()?);
-    if path.exists() { return None; }
+/// Which file or folder this is, however it is later renamed. A move on one disk keeps it.
+pub fn file_id(path: &Path) -> Option<(u64, u64)> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        let m = std::fs::symlink_metadata(&c).ok()?;
-        let age = chrono::Utc::now().timestamp() - m.ctime();
-        return if (0..300).contains(&age) { Some(c) } else { None };
+        std::fs::symlink_metadata(path).ok().map(|m| (m.dev(), m.ino()))
     }
     #[cfg(not(unix))]
-    { let _ = c; None }
+    { let _ = path; None }
+}
+
+/// Where macOS put the folder `id` after `trash`. Matched by identity, never by name: with a name collision macOS renames
+/// the new arrival, so the same name may be an older folder. None when it cannot be told for sure.
+pub fn trash_location(path: &Path, home: &Path, id: Option<(u64, u64)>) -> Option<PathBuf> {
+    let id = id?;
+    if path.exists() { return None; }
+    let trash = home.join(".Trash");
+    let same = trash.join(path.file_name()?);
+    if file_id(&same) == Some(id) { return Some(same); }
+    // Listing the Trash needs a permission the app may not have; then there is simply no Put back for this one.
+    std::fs::read_dir(trash).ok()?.flatten().map(|e| e.path()).find(|p| file_id(p) == Some(id))
 }
 
 /// Put one item back. Returns None on success, or what went wrong. Never recreates anything outside `home`.
 pub fn restore(r: &RestoreRecord, home: &Path, keep: &[PathBuf]) -> Option<String> {
     let dest = Path::new(&r.path);
     if crate::safety::is_protected_in(dest, home, keep) { return Some(format!("{} was not inside your home folder, so it was not restored.", r.name)); }
-    if let Some(t) = r.trash.as_deref().filter(|t| Path::new(t).exists()) {
+    // Whatever is at that Trash path now must still be the folder that was moved there.
+    if let Some(t) = r.trash.as_deref().filter(|t| Path::new(t).exists() && r.file.map_or(true, |id| file_id(Path::new(t)) == Some(id))) {
         if dest.exists() { return Some(format!("{} already exists at its old path.", r.name)); }
         if let Some(p) = dest.parent() { let _ = std::fs::create_dir_all(p); }
         if let Err(e) = std::fs::rename(t, dest) { return Some(e.to_string()); }
@@ -137,6 +147,21 @@ pub fn weeks_grid(weeks: usize, today: chrono::NaiveDate) -> Vec<Vec<Option<Stri
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    #[test]
+    fn put_back_never_picks_an_older_folder_with_the_same_name() {
+        let t = tempfile::tempdir().unwrap();
+        let home = t.path();
+        let (gone, bin) = (home.join("work/app"), home.join(".Trash"));
+        std::fs::create_dir_all(&gone).unwrap();
+        std::fs::create_dir_all(bin.join("app")).unwrap(); // trashed earlier, same name
+        let id = file_id(&gone);
+        std::fs::rename(&gone, bin.join("app 2")).unwrap(); // what macOS does on a collision
+        assert_eq!(trash_location(&gone, home, id), Some(bin.join("app 2")));
+        std::fs::remove_dir(bin.join("app 2")).unwrap();
+        assert_eq!(trash_location(&gone, home, id), None);
+    }
+
     use super::*;
     fn rec(d: &str, bytes: u64) -> CleanRecord { CleanRecord { date: format!("{d}T12:00:00Z"), bytes, items: 1, kind: "x".into() } }
     #[test]
@@ -161,7 +186,7 @@ mod tests {
         std::fs::rename(&wt, &trash).unwrap();
         assert_eq!(git(&repo, &["worktree", "prune"]).0, 0);
         let r = RestoreRecord { id: "1".into(), date: now_iso(), name: "app-feat".into(), bytes: 1, path: wt.to_string_lossy().into_owned(), trash: Some(trash.to_string_lossy().into_owned()),
-            repo: Some(repo.to_string_lossy().into_owned()), branch: Some("feat".into()), restored: false };
+            repo: Some(repo.to_string_lossy().into_owned()), branch: Some("feat".into()), restored: false, file: file_id(&trash) };
         assert_eq!(restore(&r, &home, &[]), None);
         assert_eq!(std::fs::read_to_string(wt.join("notes.txt")).unwrap(), "unsaved");
         let (code, status) = git(&wt, &["status", "--porcelain", "--branch"]);

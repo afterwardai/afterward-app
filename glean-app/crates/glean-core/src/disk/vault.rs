@@ -24,15 +24,29 @@ fn file_size(p: &Path) -> u64 { std::fs::metadata(p).map(|m| m.len()).unwrap_or(
 pub fn valid_id(id: &str, folder: Option<&str>) -> bool { !id.is_empty() && !id.contains('/') && !id.contains('\\') && !id.contains("..") && id != "." && folder.map_or(true, |f| f == id) }
 fn ref_name(id: &str) -> String { format!("refs/vault/{}", id.chars().map(|c| if c.is_alphanumeric() || "._-".contains(c) { c } else { '-' }).collect::<String>()) }
 
+/// A new snapshot folder that no earlier snapshot uses. Same-named workspaces can be removed within one second.
+fn claim(root: &Path, name: &str) -> Result<(String, std::path::PathBuf), String> {
+    std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
+    for n in 1..1000 {
+        let id = if n == 1 { name.to_string() } else { format!("{name}-{n}") };
+        let dir = root.join(&id);
+        match std::fs::create_dir(&dir) {
+            Ok(()) => return Ok((id, dir)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Err("Could not make a new snapshot folder. Nothing was removed.".into())
+}
+
 /// Ok(None) when there is nothing worth saving. Any failure means the caller must not remove the folder.
 pub fn archive(e: &Entry) -> Result<Option<VaultItem>, String> {
     if !needs_snapshot(e) { return Ok(None); }
     let Some(repo) = e.repo.clone() else { return Ok(None) };
     let wt = Path::new(&e.path);
-    let id = format!("{}-{}", chrono::Local::now().format("%Y%m%d-%H%M%S"), e.name);
-    if !valid_id(&id, None) { return Err("The workspace name is not safe to use as a snapshot name.".into()); }
-    let dir = root().join(&id);
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let stamp = format!("{}-{}", chrono::Local::now().format("%Y%m%d-%H%M%S"), e.name);
+    if !valid_id(&stamp, None) { return Err("The workspace name is not safe to use as a snapshot name.".into()); }
+    let (id, dir) = claim(&root(), &stamp)?;
     let mut item = VaultItem { id: id.clone(), name: e.name.clone(), path: e.path.clone(), repo_path: repo, branch: e.branch.clone(), head_sha: git(wt, &["rev-parse", "HEAD"]).1.trim().to_string(),
         date: now_iso(), has_bundle: false, has_patch: false, has_untracked: false, bytes: 0, notes: vec![] };
     let mut problems: Vec<String> = vec![];
@@ -95,4 +109,18 @@ pub fn restore(i: &VaultItem) -> Result<(), String> {
     if i.has_patch && git(wt, &["apply", "--binary", &dir.join("changes.patch").to_string_lossy()]).0 != 0 { return Err("Worktree restored, but the saved changes didn't apply cleanly. The patch is still in the vault.".into()); }
     if i.has_untracked { let _ = run("tar", &["-xzf", &dir.join("untracked.tgz").to_string_lossy(), "-C", &i.path], None); }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_second_snapshot_never_reuses_the_first_folder() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, first) = super::claim(d.path(), "20260101-000000-x").unwrap();
+        std::fs::write(first.join("changes.patch"), "kept").unwrap();
+        let (b, second) = super::claim(d.path(), "20260101-000000-x").unwrap();
+        assert_ne!(a, b);
+        assert_ne!(first, second);
+        assert!(std::fs::read_dir(second).unwrap().next().is_none());
+    }
 }

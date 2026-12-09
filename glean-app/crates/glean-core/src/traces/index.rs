@@ -19,7 +19,7 @@ use std::{
 };
 
 /// Bump when the parser changes what it stores, so old cached summaries are read again.
-const PARSER_VERSION: u32 = 6;
+const PARSER_VERSION: u32 = 7;
 pub const MAX_FILES: usize = 3000;
 
 /// The agents this module can list, in the order the activity chart stacks them.
@@ -31,7 +31,7 @@ pub fn read_in_full(agent: &str) -> bool { matches!(agent, "" | "Claude" | "Open
 #[derive(Clone)]
 pub struct Session {
     pub sum: Arc<Summary>,
-    /// Cost of this session's subagent logs, which are written to separate files.
+    /// Cost of OpenCode child sessions. Claude helper logs are already inside `sum`.
     pub side_cost: f64,
 }
 
@@ -156,7 +156,9 @@ pub fn discover(roots: &Roots, days: u64) -> Vec<(PathBuf, Kind, SystemTime)> {
 /// Every session in `roots` changed within `days`. Logs already summarised and unchanged are not read again.
 pub fn load(roots: &Roots, days: u64) -> Vec<Session> {
     restore();
-    let files = discover(roots, days);
+    let mut files = discover(roots, days);
+    let helpers: Vec<_> = files.iter().filter(|f| f.1 == Kind::Claude).flat_map(|f| helper_files(&f.0)).map(|p| (p, Kind::Claude, SystemTime::UNIX_EPOCH)).collect();
+    files.extend(helpers);
     let mut todo: Vec<(PathBuf, Kind, String)> = vec![];
     let mut have: Vec<(PathBuf, Arc<Summary>)> = vec![];
     {
@@ -184,13 +186,44 @@ pub fn load(roots: &Roots, days: u64) -> Vec<Session> {
     out
 }
 
-/// Subagent logs fold into the session they belong to; logs with nothing in them are dropped.
+/// Where a Claude session writes the logs of the helpers it starts: `<session>/subagents/**/agent-*.jsonl`.
+fn helper_files(session: &Path) -> impl Iterator<Item = PathBuf> {
+    walkdir::WalkDir::new(session.with_extension("").join("subagents")).max_depth(5).into_iter().flatten()
+        .filter(|e| { let n = e.file_name().to_string_lossy(); e.file_type().is_file() && n.starts_with("agent-") && n.ends_with(".jsonl") })
+        .map(|e| e.into_path())
+}
+
+/// The session log a helper's log belongs to: the one whose folder it sits in, which is also what the opened trace reads.
+/// Older versions wrote helpers beside the session, naming it only inside.
+fn owner_of(helper: &Summary) -> String {
+    let path = Path::new(&helper.file);
+    let folder = path.ancestors().find(|a| a.file_name().is_some_and(|n| n == "subagents")).and_then(Path::parent);
+    let owner = match folder {
+        Some(f) => f.with_extension("jsonl"),
+        None => path.with_file_name(format!("{}.jsonl", helper.session_id)),
+    };
+    owner.to_string_lossy().to_string()
+}
+
+/// Helper logs fold into the session they belong to; logs with nothing in them are dropped.
 pub fn assemble(all: Vec<Arc<Summary>>) -> Vec<Session> {
-    let mut side: HashMap<String, f64> = HashMap::new();
-    for s in &all { if s.agent == "Claude" && s.sidechain_only { *side.entry(s.session_id.clone()).or_insert(0.0) += s.cost } }
-    let mut out: Vec<Session> = all.into_iter().filter(|s| counts(s)).map(|s| { let c = side.get(&s.session_id).copied().unwrap_or(0.0); Session { sum: s, side_cost: c } }).collect();
+    let mut helpers: HashMap<String, Vec<Arc<Summary>>> = HashMap::new();
+    for s in &all { if s.agent == "Claude" && s.sidechain_only { helpers.entry(owner_of(s)).or_default().push(s.clone()) } }
+    for h in helpers.values_mut() { h.sort_by(|a, b| a.file.cmp(&b.file)) }
+    let mut out: Vec<Session> = all.into_iter().filter(|s| counts(s)).map(|s| {
+        let sum = match helpers.get(&s.file) { Some(h) => with_helpers(&s, h), None => s };
+        Session { sum, side_cost: 0.0 }
+    }).collect();
     out.sort_by(|a, b| b.last().cmp(&a.last()).then_with(|| a.id().cmp(b.id())));
     out
+}
+
+/// The session's totals with its helpers' spend added, each message once. The same count as the opened trace.
+fn with_helpers(main: &Summary, helpers: &[Arc<Summary>]) -> Arc<Summary> {
+    let mut seen: std::collections::HashSet<u64> = main.paid.iter().copied().collect();
+    let mut sum = main.clone();
+    for m in helpers.iter().flat_map(|h| &h.helper_spend) { if seen.insert(m.id) { sum.charge(m); } }
+    Arc::new(sum)
 }
 
 fn counts(s: &Summary) -> bool { if s.agent.is_empty() || s.agent == "Claude" { s.is_session() } else { s.first.is_some() } }
@@ -327,7 +360,7 @@ mod tests {
     fn loads_and_assembles_three_agents() {
         let d = tempfile::tempdir().unwrap();
         let now = Utc::now().to_rfc3339();
-        put(&d.path().join("claude/-p/a.jsonl"), &[
+        put(&d.path().join("claude/-p/A.jsonl"), &[
             format!(r#"{{"type":"user","sessionId":"A","cwd":"/x/app","timestamp":"{now}","message":{{"content":"hello world"}}}}"#),
             format!(r#"{{"type":"assistant","timestamp":"{now}","message":{{"id":"m","model":"claude-sonnet-5","usage":{{"input_tokens":1000,"output_tokens":1000}},"content":[{{"type":"text","text":"hi"}}]}}}}"#),
         ]);
@@ -361,6 +394,26 @@ mod tests {
         assert!((p.cost() - 0.5).abs() < 1e-9);
         // second load comes from the cache and gives the same answer
         assert_eq!(load(&roots(d.path()), 3650).len(), 3);
+    }
+
+    #[test]
+    fn a_session_costs_the_same_in_the_list_and_when_opened() {
+        let d = tempfile::tempdir().unwrap();
+        let now = Utc::now().to_rfc3339();
+        let said = |id: &str, side: bool| format!(r#"{{"type":"assistant","isSidechain":{side},"sessionId":"b","timestamp":"{now}","message":{{"id":"{id}","model":"claude-sonnet-5","usage":{{"input_tokens":1000,"output_tokens":100}},"content":[]}}}}"#);
+        let main = d.path().join("claude/-p/b.jsonl");
+        put(&main, &[format!(r#"{{"type":"user","sessionId":"b","cwd":"/x/app","timestamp":"{now}","message":{{"content":"go"}}}}"#), said("m1", false)]);
+        // One helper, one nested under a workflow; "m1" is a copy of the session's own message.
+        put(&d.path().join("claude/-p/b/subagents/agent-1.jsonl"), &[said("m1", true), said("h1", true)]);
+        put(&d.path().join("claude/-p/b/subagents/workflows/w/agent-2.jsonl"), &[said("h2", true)]);
+        std::env::set_var("GLEAN_DATA", d.path().join("data"));
+        let sessions = load(&roots(d.path()), 3650);
+        assert_eq!(sessions.len(), 1);
+        let each = pricing::cost("claude-sonnet-5", 1000, 100, 0, 0);
+        assert!((sessions[0].cost() - 3.0 * each).abs() < 1e-9, "{}", sessions[0].cost());
+        assert_eq!(sessions[0].sum.tokens(), 3300);
+        let opened: f64 = super::super::detail::load(&main).models.iter().map(|m| m.cost).sum();
+        assert!((opened - sessions[0].cost()).abs() < 1e-9, "{opened}");
     }
 
     #[test]

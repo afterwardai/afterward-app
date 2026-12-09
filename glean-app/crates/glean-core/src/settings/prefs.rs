@@ -105,9 +105,11 @@ impl Prefs {
     }
 }
 
-/// Where Glean keeps its own data. `GLEAN_DATA_DIR` replaces it (tests and the example binaries use that).
+/// Where Glean keeps its own data. `GLEAN_DATA_DIR` or `GLEAN_DATA` replaces it (tests and the example binaries use that).
 pub fn data_dir() -> PathBuf {
-    if let Some(p) = std::env::var_os("GLEAN_DATA_DIR").filter(|p| !p.is_empty()) { return PathBuf::from(p) }
+    if let Some(p) = ["GLEAN_DATA_DIR", "GLEAN_DATA"].iter().find_map(|v| std::env::var_os(v).filter(|p| !p.is_empty())) { return PathBuf::from(p) }
+    // Tests never read or write the real folder.
+    if cfg!(test) { return std::env::temp_dir().join("afterward-test-data") }
     dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("Glean")
 }
 

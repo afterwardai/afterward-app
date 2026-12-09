@@ -10,6 +10,8 @@ pub fn home() -> PathBuf { dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")
 pub fn data_dir() -> PathBuf {
     let base = match std::env::var_os("GLEAN_DATA") {
         Some(v) if !v.is_empty() => PathBuf::from(v),
+        // Tests never read or write the real folder.
+        _ if cfg!(test) => std::env::temp_dir().join("afterward-test-data"),
         _ => dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("Glean"),
     };
     let d = base.join("cleanup");

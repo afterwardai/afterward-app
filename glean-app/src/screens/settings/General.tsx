@@ -131,17 +131,16 @@ function CleanupTab({ p, set, go }: { p: Prefs; set: Set; go: Go }) {
   return (
     <>
       <Group>
-        <Row title="Reclaim" hint="Rebuildable and On a remote items can be recreated, so deleting them frees the space at once.">
-          <Select label="How reclaimed items are removed" value={p.reclaim_delete_now} onChange={(v) => set({ reclaim_delete_now: v })} options={[["Delete now", true], ["Move to Trash", false]]} /></Row>
+        <Row title="Cleanup moves things to the Trash" hint="To delete for good instead, choose it in the review before you clean."><Tag>Default</Tag></Row>
         <Row title="Skip folders an agent has open" hint="Not a setting."><Tag>Always</Tag></Row>
-        <Row title="Keep snapshots of unsaved work for"><Step label="Days to keep snapshots" value={p.vault_days} min={1} max={365} unit="days" onChange={(v) => set({ vault_days: v })} /></Row>
+        <Row title="Snapshots of unsaved work" hint="Kept until you delete them, under Automations, Saved snapshots."><Tag>Kept</Tag></Row>
       </Group>
       <Group footer="These folders and everything inside them are never listed as cleanable and never removed, by you, a rule or an agent.">
         <Row title="Folders to keep"><form className="acts" onSubmit={(e) => { e.preventDefault(); add(); }}>
           <input className="search" placeholder="/Users/you/Documents/important" aria-label="Folder to keep" value={path} onChange={(e) => setPath(e.target.value)} /><Btn onClick={add} disabled={!path.trim()}>Keep</Btn></form></Row>
         {p.keep_folders.map((f) => <Row key={f} title={f.replace(/^\/(Users|home)\/[^/]+/, "~")}><Btn onClick={() => set({ keep_folders: p.keep_folders.filter((x) => x !== f) })} title={`Stop keeping ${f}`}>Remove</Btn></Row>)}
       </Group>
-      <Group><Row title="Cleanup rules" hint="Run by themselves, only on things you could get back."><Btn onClick={() => go("cleanup", "automate")}>Open…</Btn></Row></Group>
+      <Group><Row title="Cleanup rules" hint="Each one runs when you press Run now."><Btn onClick={() => go("cleanup", "automate")}>Open…</Btn></Row></Group>
     </>
   );
 }

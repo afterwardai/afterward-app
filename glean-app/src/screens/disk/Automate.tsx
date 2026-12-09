@@ -4,7 +4,7 @@ import { ago, bytes } from "../../format";
 import { atLeast, Moving, Btn, Card, CardHead, Confirm, Empty, Page, Seg, Table, Tag, useLoad } from "../../kit";
 import { sampleRulePreview, sampleRules, sampleRuns, sampleVault } from "./samples";
 import type { Rule, RuleRun, Rules, VaultItem } from "./types";
-import { Notice, Pick, Switch, TierTag, useAction } from "./ui";
+import { Notice, Pick, TierTag, useAction } from "./ui";
 import { ProjectLink } from "../../links";
 
 type Mode = "rules" | "history" | "snapshots";
@@ -20,7 +20,7 @@ export function Automate() {
   const rules = useLoad(() => call<Rules>("disk", "rules", null, sampleRules));
   const runs = useLoad(() => call<RuleRun[]>("disk", "rule_history", null, sampleRuns));
   return (
-    <Page title="Automations" subtitle="Rules that run by themselves, and what they did" state={rules}
+    <Page title="Automations" subtitle="Rules you run with one click, and what they did" state={rules}
       actions={<Seg value={mode} onChange={setMode} options={[{ id: "rules", label: "Rules" }, { id: "history", label: "History" }, { id: "snapshots", label: "Saved snapshots" }]} />}>
       {(d) => mode === "rules" ? <RulesView d={d} reload={() => { rules.reload(); runs.reload(); }} runs={runs.data ?? []} />
         : mode === "history" ? <RunHistory runs={runs.data ?? []} /> : <Snapshots />}
@@ -32,7 +32,7 @@ function RulesView({ d, reload, runs }: { d: Rules; reload: () => void; runs: Ru
   const [sel, setSel] = useState(d.rules[0]?.id ?? "build");
   const [local, setLocal] = useState<Record<string, Partial<Rule>>>({});
   const { busy, error, act } = useAction();
-  const [ask, setAsk] = useState<"run" | "unattended" | null>(null);
+  const [ask, setAsk] = useState<"run" | null>(null);
   const [running, setRunning] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const rules = d.rules.map((r) => ({ ...r, ...(local[r.id] ?? {}) }));
@@ -42,7 +42,6 @@ function RulesView({ d, reload, runs }: { d: Rules; reload: () => void; runs: Ru
     const r = await act<Rule>("set" + id, "disk", "rule_set", { id, ...patch }, () => ({ ...rule, ...patch }) as Rule);
     if (r) { setLocal((l) => ({ ...l, [id]: {} })); reload(); }
   };
-  const setUnattended = async (v: boolean) => { setAsk(null); const r = await act("unatt", "disk", "settings_set", { allow_unattended: v }, () => ({})); if (r) reload(); };
   // What each rule would clear right now: a dry run per rule.
   const previews = useLoad(async () => {
     const out: Record<string, RuleRun> = {};
@@ -70,7 +69,6 @@ function RulesView({ d, reload, runs }: { d: Rules; reload: () => void; runs: Ru
                 <span className="grow"><b>{r.title}</b><small className="dim">{r.detail}{r.last_run ? ` · last ran ${ago(r.last_run)}` : ""}</small></span>
                 <span className="rt"><b className="num">{prev(r.id) ? bytes(prev(r.id)!.bytes) : "…"}</b><small className="faint">would clear now</small></span>
               </button>
-              <Switch on={r.enabled} label={`${r.name} is on`} onChange={(v) => set(r.id, { enabled: v })} />
             </div>
           </Card>))}
       </div>
@@ -93,15 +91,12 @@ function RulesView({ d, reload, runs }: { d: Rules; reload: () => void; runs: Ru
         </Card>}
         <Card pad>
           <b>Guardrails for every rule</b>
-          <ul className="checks">{["Never touches uncommitted changes or unpushed commits", "Skips any folder an agent has open", "Only clears Rebuildable and On a remote items", "Everything moves to the Trash, nothing is deleted for good", "Every run is logged under History"].map((t) => <li key={t}><span aria-hidden>✓</span> {t}</li>)}</ul>
-          <div className="row-flex unatt"><div className="grow"><b>Let enabled rules clean without asking</b><small className="dim">{d.allow_unattended ? "On. Enabled rules clean by themselves when they are due." : "Off. Enabled rules only check and report what they would clear. Nothing moves until you press Run now."}</small></div>
-            <Switch on={d.allow_unattended} label="Let enabled rules clean without asking" onChange={(v) => (v ? setAsk("unattended") : setUnattended(false))} /></div>
+          <ul className="checks">{["Never touches uncommitted changes or unpushed commits", "Skips any folder an agent has open", "Only clears Rebuildable and On a remote items", "Files move to the Trash. Docker cache has no Trash, so Docker deletes it for good", "Every run is logged under History"].map((t) => <li key={t}><span aria-hidden>✓</span> {t}</li>)}</ul>
+          <p className="small dim">Rules do not run by themselves yet. Nothing is cleared until you press Run now.</p>
         </Card>
       </aside>
       <Confirm open={ask === "run"} title={`Run “${rule?.name}” now?`} confirm="Run now" onCancel={() => setAsk(null)} onConfirm={run}
-        body={<>{prev(rule?.id)?.bytes ? bytes(prev(rule.id)!.bytes) : "Whatever matches"} {rule?.id === "docker" ? "of Docker build cache is pruned by Docker." : rule?.archived_not_deleted ? "of transcripts are packed into an archive you can unpack from History, then the originals move to the Trash." : "is moved to the Trash. You can put it back from there."}</>} />
-      <Confirm open={ask === "unattended"} title="Let rules clean without asking?" confirm="Allow" onCancel={() => setAsk(null)} onConfirm={() => setUnattended(true)}
-        body="Rules you have switched on will move matching items to the Trash by themselves, at most once per interval, only while an item is idle and on its safe list. You can turn this off any time. Every run is logged." />
+        body={<>{prev(rule?.id)?.bytes ? bytes(prev(rule.id)!.bytes) : "Whatever matches"} {rule?.id === "docker" ? "of Docker build cache is deleted for good by Docker." : rule?.archived_not_deleted ? "of transcripts are packed into an archive you can unpack from History, then the originals move to the Trash." : "is moved to the Trash. You can put it back from there."}</>} />
     </div>
   );
 }

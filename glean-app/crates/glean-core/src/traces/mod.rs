@@ -205,12 +205,16 @@ fn detail_of(file: &Path, sum: &parse::Summary, mut det: detail::Detail) -> Resu
     outcome::refresh_later(sum.made.prs.iter().map(|p| p.url.clone()).collect());
     let cache_total = det.models.iter().map(|m| m.input + m.cache_read + m.cache_write).sum::<u64>();
     let cache_read = det.models.iter().map(|m| m.cache_read).sum::<u64>();
+    // The header counts what the trace below it counts, helpers included.
+    let (cost, tokens) = if det.models.is_empty() { (sum.cost, sum.tokens()) } else {
+        (det.models.iter().map(|m| m.cost).sum(), det.models.iter().map(|m| m.input + m.output + m.cache_read + m.cache_write).sum())
+    };
     Ok(json!({
         "file": file, "agent": if sum.agent.is_empty() { "Claude" } else { &sum.agent }, "readable": full && !det.turns.is_empty(),
         "title": if sum.title.is_empty() { "Untitled session".to_string() } else { sum.title.clone() },
         "project": sum.project(), "cwd": sum.cwd, "branch": sum.branch, "first": sum.first, "last": sum.last,
         "folder_exists": history::folder_exists(&sum.cwd),
-        "cost": sum.cost, "usual_cost": usual, "tokens": sum.tokens(),
+        "cost": cost, "usual_cost": usual, "tokens": tokens,
         "outcome": history::outcome(sum.last.unwrap_or_default(), sum, full, &states),
         "made": { "prs": outcome::with_states(&sum.made, &states), "commits": sum.made.commits, "pushed": sum.made.pushed },
         "facts": {

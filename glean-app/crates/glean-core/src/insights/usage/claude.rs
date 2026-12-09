@@ -101,11 +101,35 @@ pub fn combine(files: &[PathBuf], parsed: &[Arc<FileResult>]) -> (Vec<UsageRow>,
             cwd: r.cwd.clone(), project: project_from(&r.cwd), first, last, cost, tokens, bytes: file_size(f),
         });
     }
-    (rows, sessions)
+    (rows, one_per_session(sessions))
+}
+
+/// A session's helpers write their own `agent-*.jsonl` logs; their spend belongs to that session, not to extra sessions.
+fn one_per_session(all: Vec<SessionRec>) -> Vec<SessionRec> {
+    let helper = |s: &SessionRec| Path::new(&s.file).file_name().map_or(false, |n| n.to_string_lossy().starts_with("agent-"));
+    let (helpers, mut out): (Vec<SessionRec>, Vec<SessionRec>) = all.into_iter().partition(helper);
+    let mut at: HashMap<String, usize> = out.iter().enumerate().map(|(i, s)| (s.session_id.clone(), i)).collect();
+    for h in helpers {
+        match at.get(&h.session_id) {
+            Some(&i) => { let s = &mut out[i]; s.cost += h.cost; s.tokens += h.tokens; s.bytes += h.bytes; s.first = s.first.min(h.first); s.last = s.last.max(h.last); }
+            // The session's own log is older than the period: its helpers still make one entry.
+            None => { at.insert(h.session_id.clone(), out.len()); out.push(h); }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn helper_logs_count_into_their_session() {
+        let now = chrono::Utc::now();
+        let rec = |file: &str, title: &str, cost: f64| SessionRec { file: file.into(), session_id: "s".into(), agent: Agent::Claude, title: title.into(), cwd: "/x".into(), project: "x".into(), first: now, last: now, cost, tokens: 10, bytes: 1 };
+        let out = one_per_session(vec![rec("/p/s/subagents/agent-1.jsonl", "helper", 2.0), rec("/p/s.jsonl", "mine", 1.0)]);
+        assert_eq!(out.len(), 1);
+        assert_eq!((out[0].title.as_str(), out[0].file.as_str(), out[0].cost, out[0].tokens), ("mine", "/p/s.jsonl", 3.0, 20));
+    }
+
     use super::*;
     fn line(id: &str, out: u64, ts: &str) -> String {
         format!(r#"{{"type":"assistant","timestamp":"{ts}","cwd":"/Users/x/Developer/glean","sessionId":"s1","message":{{"id":"{id}","model":"claude-sonnet-5-5","usage":{{"input_tokens":10,"output_tokens":{out},"cache_read_input_tokens":100,"cache_creation_input_tokens":5}}}}}}"#)

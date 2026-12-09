@@ -157,15 +157,16 @@ pub fn run(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, Strin
                 if r.snapshot {
                     if let Some(e) = &r.entry { match vault::archive(e) { Ok(Some(i)) => snaps.push(i.id), Ok(None) => {}, Err(why) => { failures.push(fail(why)); break 'row } } }
                 }
+                let which = r.entry.as_ref().and_then(|e| log::file_id(Path::new(&e.path)));
                 match remove(&r.paths) {
                     Ok(()) => {
                         freed += r.bytes; removed += 1;
                         if let Some(e) = &r.entry {
                             if e.kind != "source" {
                                 let id = format!("{}-{}", chrono::Utc::now().timestamp_millis(), removed);
-                                let trash = log::trash_location(Path::new(&e.path), &env.home).filter(|_| !r.permanent).map(|p| p.to_string_lossy().into_owned());
+                                let trash = log::trash_location(Path::new(&e.path), &env.home, which).filter(|_| !r.permanent).map(|p| p.to_string_lossy().into_owned());
                                 if trash.is_some() { restores.push(Restorable { row: r.id.clone(), id: id.clone() }); }
-                                log::add_restore(log::RestoreRecord { id, date: now_iso(), name: e.name.clone(), bytes: r.bytes, path: e.path.clone(), trash, repo: e.repo.clone(), branch: e.branch.clone(), restored: false });
+                                log::add_restore(log::RestoreRecord { id, date: now_iso(), name: e.name.clone(), bytes: r.bytes, path: e.path.clone(), trash, repo: e.repo.clone(), branch: e.branch.clone(), restored: false, file: which });
                             }
                             if e.kind == "workspace" { if let Some(repo) = &e.repo { let _ = git(Path::new(repo), &["worktree", "prune"]); } }
                         }

@@ -111,9 +111,31 @@ pub struct Summary {
     pub input: u64, pub output: u64, pub cache_read: u64, pub cache_write: u64,
     pub models: HashMap<String, f64>,
     pub daily: HashMap<i64, Daily>,
+    /// Which model messages this log has paid for, so a copy of one in a helper's log is not charged twice.
+    #[serde(default)]
+    pub paid: Vec<u64>,
+    /// A helper's log only: each message's price parts, to be added to the session that sent the helper.
+    #[serde(default)]
+    pub helper_spend: Vec<Spend>,
 }
 
+/// One model message: what it was and what it used.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Spend { pub id: u64, pub model: String, pub day: i64, pub input: u64, pub output: u64, pub cache_read: u64, pub cache_write: u64 }
+
+/// A short, stable name for a message id (FNV-1a).
+fn message_key(id: &str) -> u64 { id.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3)) }
+
 impl Summary {
+    /// Add one message's money and tokens to the totals. Returns what it cost.
+    pub fn charge(&mut self, m: &Spend) -> f64 {
+        let c = pricing::cost(&m.model, m.input, m.output, m.cache_read, m.cache_write);
+        self.cost += c; self.input += m.input; self.output += m.output; self.cache_read += m.cache_read; self.cache_write += m.cache_write;
+        *self.models.entry(m.model.clone()).or_insert(0.0) += c;
+        let d = self.daily.entry(m.day).or_insert([0.0; 5]);
+        d[0] += c; d[1] += m.input as f64; d[2] += m.output as f64; d[3] += m.cache_read as f64; d[4] += m.cache_write as f64;
+        c
+    }
     pub fn project(&self) -> String { super::clean::project_from(&self.cwd) }
     pub fn active_seconds(&self) -> f64 { self.prompts.iter().map(|p| p.seconds).sum() }
     pub fn tokens(&self) -> u64 { self.input + self.output + self.cache_read + self.cache_write }
@@ -473,12 +495,12 @@ fn finish(mut p: P) -> Summary {
         p.s.files = v.into_iter().collect();
     }
     // Money: one price per unique message, split by prompt and by day.
-    for m in p.msgs.values() {
-        let c = pricing::cost(&m.model, m.i, m.o, m.cr, m.cw);
-        p.s.cost += c; p.s.input += m.i; p.s.output += m.o; p.s.cache_read += m.cr; p.s.cache_write += m.cw;
-        *p.s.models.entry(m.model.clone()).or_insert(0.0) += c;
-        let d = p.s.daily.entry(local_day(m.at)).or_insert([0.0; 5]);
-        d[0] += c; d[1] += m.i as f64; d[2] += m.o as f64; d[3] += m.cr as f64; d[4] += m.cw as f64;
+    let helper = p.non_side_lines == 0;
+    for (key, m) in &p.msgs {
+        let spend = Spend { id: message_key(key.strip_prefix("side:").unwrap_or(key)), model: m.model.clone(), day: local_day(m.at), input: m.i, output: m.o, cache_read: m.cr, cache_write: m.cw };
+        let c = p.s.charge(&spend);
+        p.s.paid.push(spend.id);
+        if helper { p.s.helper_spend.push(spend); }
         if let Some(t) = m.turn {
             if let Some(pr) = p.s.prompts.get_mut(t) { pr.cost += c; pr.out_tokens += m.o; pr.in_tokens += m.i + m.cr + m.cw; pr.peak_context = pr.peak_context.max(m.i + m.cr + m.cw) }
         }

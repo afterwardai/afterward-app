@@ -10,6 +10,8 @@ pub mod prefs;
 pub use prefs::{load, Prefs};
 
 pub fn call(method: &str, args: &Value) -> Result<Value, String> {
+    // Any of these can change what Cleanup lists, so its remembered scan is no longer right.
+    if matches!(method, "set" | "set_many" | "reset" | "finish_onboarding" | "set_roots") { crate::disk::forget_scan(); }
     match method {
         "get" => crate::json(prefs::load()),
         "set" => {

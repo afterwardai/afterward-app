@@ -194,7 +194,7 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             let id = s(args, "id").ok_or("id?")?;
             let r = log::restores().into_iter().find(|r| r.id == id).ok_or("That record is gone.")?;
             if !flag(args, "confirm") { return json(json!({ "dry_run": true, "name": r.name, "path": r.path, "from_trash": r.trash.is_some() })); }
-            match log::restore(&r, &home, &safety_keep()) { None => { *SCAN.lock().unwrap() = None; json(json!({ "dry_run": false, "ok": true })) } Some(e) => Err(e) }
+            match log::restore(&r, &home, &crate::safety::keep_folders()) { None => { *SCAN.lock().unwrap() = None; json(json!({ "dry_run": false, "ok": true })) } Some(e) => Err(e) }
         }
         "vault" => json(vault::list()),
         "vault_restore" => {
@@ -241,21 +241,28 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         // Settings
         "settings" => json(json!({ "settings": settings::get(), "keep": crate::safety::keep_folders().iter().map(|p| p.display().to_string()).collect::<Vec<_>>() })),
         "settings_set" => {
+            // Values the Settings screen also shows are saved where it reads them, so there is one answer.
+            let num = |k: &str| args.get(k).and_then(|v| v.as_f64());
+            crate::settings::prefs::update(|p| {
+                if let Some(v) = num("floor_gb") { p.guard_floor_gb = v; }
+                if let Some(v) = num("rate_gb") { p.guard_rate_gb = v; }
+                if let Some(v) = num("stale_days") { p.stale_days = v as u32; }
+                if let Some(v) = num("vault_days") { p.vault_days = v as u32; }
+                if args.get("roots").is_some() { p.repo_roots = Some(strings(args, "roots")); }
+            })?;
             let mut st = settings::get();
-            if let Some(v) = args.get("floor_gb").and_then(|v| v.as_f64()) { st.floor_gb = v.clamp(1.0, 2000.0); }
-            if let Some(v) = args.get("rate_gb").and_then(|v| v.as_f64()) { st.rate_gb = v.clamp(1.0, 500.0); }
-            if let Some(v) = args.get("stale_days").and_then(|v| v.as_u64()) { st.stale_days = (v as u32).clamp(1, 3650); }
-            if let Some(v) = args.get("vault_days").and_then(|v| v.as_u64()) { st.vault_days = (v as u32).clamp(1, 3650); }
             if let Some(v) = args.get("allow_unattended").and_then(|v| v.as_bool()) { st.allow_unattended = v; }
-            if args.get("roots").is_some() { st.roots = strings(args, "roots"); }
             settings::put(&st);
-            if args.get("keep").is_some() { crate::safety::set_keep_folders(&strings(args, "keep")); }
-            *SCAN.lock().unwrap() = None;
+            if args.get("keep").is_some() { crate::safety::set_keep_folders(&strings(args, "keep"))?; }
+            forget_scan();
             json(st)
         }
         _ => Err(format!("disk.{method} is not implemented")),
     }
 }
+
+/// Drop the remembered scan, for when something it was built from has changed.
+pub(crate) fn forget_scan() { *SCAN.lock().unwrap_or_else(|e| e.into_inner()) = None; }
 
 /// Disk-backed cache for the slow measurements.
 fn cached(name: &str, force: bool, f: impl FnOnce() -> Result<Value, String>) -> Result<Value, String> {
@@ -271,7 +278,6 @@ fn cached(name: &str, force: bool, f: impl FnOnce() -> Result<Value, String>) ->
     })
 }
 
-fn safety_keep() -> Vec<PathBuf> { crate::safety::keep_folders() }
 
 /// Apps and tests call this to get what the Today screen needs without running a scan.
 pub fn waiting_bytes() -> u64 { SCAN.lock().unwrap().as_ref().map(|(_, s)| s.safe_bytes).unwrap_or(0) }
