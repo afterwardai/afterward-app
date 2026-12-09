@@ -6,7 +6,7 @@
 
 It reads from your own disk. There is no account.
 
-This folder is the app's source. The website is [app.after-ward.com](https://app.after-ward.com). Downloads, bug reports and requests live in the public repository, [afterwardai/afterward](https://github.com/afterwardai/afterward).
+This folder is the app's source. The website is [app.after-ward.com](https://app.after-ward.com). Downloads are under this repository's [Releases](https://github.com/afterwardai/afterward-app/releases).
 
 ## What it does
 

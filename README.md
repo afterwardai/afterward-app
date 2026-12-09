@@ -7,15 +7,15 @@
 <p align="center"><b>Clean up after your coding agents, and see what they cost.</b></p>
 
 <p align="center">
-  <a href="https://github.com/afterwardai/afterward/releases"><img src="https://img.shields.io/badge/Download-for%20Mac-4c58e0?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac"></a>
+  <a href="https://github.com/afterwardai/afterward-app/releases"><img src="https://img.shields.io/badge/Download-for%20Mac-4c58e0?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/afterwardai/afterward-app/actions/workflows/rust.yml"><img src="https://github.com/afterwardai/afterward-app/actions/workflows/rust.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/afterwardai/afterward/releases/latest"><img src="https://img.shields.io/github/v/release/afterwardai/afterward?logo=github" alt="Release"></a>
-  <a href="https://github.com/afterwardai/afterward/releases"><img src="https://img.shields.io/github/downloads/afterwardai/afterward/total?logo=github" alt="Downloads"></a>
+  <a href="https://github.com/afterwardai/afterward-app/releases/latest"><img src="https://img.shields.io/github/v/release/afterwardai/afterward-app?logo=github" alt="Release"></a>
+  <a href="https://github.com/afterwardai/afterward-app/releases"><img src="https://img.shields.io/github/downloads/afterwardai/afterward-app/total?logo=github" alt="Downloads"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?logo=github" alt="License"></a>
-  <a href="https://github.com/afterwardai/afterward/stargazers"><img src="https://img.shields.io/github/stars/afterwardai/afterward?logo=github" alt="Stars"></a>
+  <a href="https://github.com/afterwardai/afterward-app/stargazers"><img src="https://img.shields.io/github/stars/afterwardai/afterward-app?logo=github" alt="Stars"></a>
   <a href="afterward-app"><img src="https://img.shields.io/badge/Rust-1.91-dea584?logo=rust&logoColor=white" alt="Rust 1.91"></a>
   <a href="afterward-app"><img src="https://img.shields.io/badge/Tauri-2-24c8db?logo=tauri&logoColor=white" alt="Tauri 2"></a>
 </p>
@@ -31,7 +31,15 @@ It reads from your own disk. There is no account.
 
 ## Download
 
-There is no public build yet. To hear about the first one, choose **Watch → Custom → Releases** at the top of this page. Builds will appear under [Releases](https://github.com/afterwardai/afterward/releases), for Macs with Apple silicon.
+There is no build yet. The first one will appear under [Releases](https://github.com/afterwardai/afterward-app/releases), for Macs with Apple silicon. To hear about it, choose **Watch → Custom → Releases** at the top of this page.
+
+Builds are not notarized yet, so macOS warns the first time you open one. Open the app from the Applications folder with a right click and choose **Open**, or clear the flag once:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Afterward.app
+```
+
+Each release lists a SHA-256 checksum beside the zip. Check it with `shasum -a 256 -c Afterward-<version>-arm64.zip.sha256`.
 
 ## What it does
 
