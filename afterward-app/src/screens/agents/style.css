@@ -12,11 +12,11 @@
 .ag-where { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ag-scan { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; } .ag-scan .sweep { flex-basis: 100%; }
 .ag-prog { width: 120px; accent-color: var(--primary); }
-.ag-bar { position: sticky; bottom: 12px; display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); z-index: 5; }
+.ag-bar { position: sticky; bottom: 12px; display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 0; box-shadow: var(--shadow); z-index: 5; }
 .ag-foot { margin: 0; font-size: 12px; max-width: 90ch; }
 .ag-plan { display: flex; flex-direction: column; gap: 8px; } .ag-plan p { margin: 0; }
 .ag-issue { padding: 12px 20px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; } .ag-issue p { margin: 0; }
-.ag-code { margin: 4px 0 0; padding: 10px 12px; background: var(--sec); border-radius: 8px; font: 12px/1.45 var(--mono); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ag-code { margin: 4px 0 0; padding: 10px 12px; background: var(--sec); border-radius: 0; font: 12px/1.45 var(--mono); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ag-pick { display: flex; gap: 12px; align-items: flex-start; padding: 10px 20px; border-top: 1px solid var(--line); cursor: pointer; } .ag-pick small { display: block; color: var(--muted); } .ag-pick small.faint { color: var(--faint); }
 .ag-caps { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
 .ag-path, .ag-cmd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 52ch; display: inline-block; vertical-align: bottom; }
@@ -24,7 +24,7 @@
 .ag-big { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 10px; } .ag-big .fig { font-size: 34px; }
 .ag-limit { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
 .ag-brow { border-top: 1px solid var(--line); } .ag-bname { width: 140px; font-weight: 500; flex: none; } .ag-bval { width: 150px; text-align: right; flex: none; font-variant-numeric: tabular-nums; }
-.ag-num { display: inline-flex; align-items: center; gap: 4px; } .ag-num input { width: 72px; text-align: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); font: inherit; font-variant-numeric: tabular-nums; }
+.ag-num { display: inline-flex; align-items: center; gap: 4px; } .ag-num input { width: 72px; text-align: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 0; background: var(--card); color: var(--fg); font: inherit; font-variant-numeric: tabular-nums; }
 .ag-num input:focus-visible, .search:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; } .ag-num .btn { padding: 5px 10px; }
 .drawer .row small, .drawer .ag-pick small { white-space: normal; }
 /* The agent column takes the room left over, so the table never runs past its card. */
@@ -41,11 +41,11 @@ span.ag-agents { display: inline-flex; vertical-align: middle; }
 .sf-dial.ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
 .sf-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; align-items: start; }
 .sf-item { padding: 10px 20px 16px; border-top: 1px solid var(--line); } .sf-item p { margin: 6px 0 0; overflow-wrap: anywhere; }
-.sf-item pre { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--sec); font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow: auto; }
+.sf-item pre { margin: 10px 0 0; padding: 8px 10px; border-radius: 0; background: var(--sec); font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow: auto; }
 .sf-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .sf-note { margin: 0; padding: 0 20px 16px; font-size: 12px; }
 .bg-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .bg-card { display: flex; flex-direction: column; gap: 8px; } .bg-card .ag-big { margin: 0; flex-wrap: wrap; } .bg-card .ag-limit { margin-top: auto; padding-top: 4px; }
-.bg-edit { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; } .bg-edit input { width: 92px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); font: inherit; font-variant-numeric: tabular-nums; }
+.bg-edit { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; } .bg-edit input { width: 92px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 0; background: var(--card); color: var(--fg); font: inherit; font-variant-numeric: tabular-nums; }
 .bg-edit input:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .bg-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .bg-where .bg-head { margin-bottom: 12px; }
