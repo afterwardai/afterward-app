@@ -163,8 +163,13 @@ impl Record {
     }
     /// Keep the whole answer.
     fn exact(&mut self, module: &str, method: &str, args: Value) {
+        self.exact_with(module, method, args, |_| {});
+    }
+    /// Keep the whole answer after the caller has blanked out what depends on the hour it was asked.
+    fn exact_with(&mut self, module: &str, method: &str, args: Value, tidy: impl Fn(&mut Value)) {
         let label = format!("{module}.{method} {args}");
-        let v = self.call(&label, module, method, args);
+        let mut v = self.call(&label, module, method, args);
+        tidy(&mut v);
         self.out.insert(stable(&json!(label), &self.home).as_str().unwrap().to_string(), stable(&v, &self.home));
     }
     /// Keep only its shape.
@@ -258,7 +263,25 @@ fn screens_and_saved_files_are_unchanged() {
     r.shaped("disk", "vault", Value::Null);
     r.shaped("disk", "nope", Value::Null);
 
-    r.exact("traces", "history", Value::Null);
+    // Which slot a session falls in moves with the hour the test runs, so the slots are folded into totals.
+    r.exact_with("traces", "history", Value::Null, |v| {
+        let total = |a: &Value| json!(a.as_array().map_or(0.0, |x| x.iter().filter_map(Value::as_f64).sum::<f64>()));
+        if let Some(Value::Object(series)) = v.pointer_mut("/stats/series") {
+            for (_, a) in series.iter_mut() {
+                *a = json!([total(a)]);
+            }
+        }
+        if let Some(Value::Array(chart)) = v.get_mut("chart") {
+            let width = chart.first().and_then(|d| d["counts"].as_array()).map_or(0, Vec::len);
+            let mut sums = vec![0u64; width];
+            for d in chart.iter() {
+                for (i, n) in d["counts"].as_array().into_iter().flatten().enumerate() {
+                    sums[i] += n.as_u64().unwrap_or(0);
+                }
+            }
+            *chart = vec![json!({ "counts": sums, "day": "<time>" })];
+        }
+    });
     r.exact("traces", "detail", json!({ "file": file }));
     r.exact("traces", "prompts", Value::Null);
     r.exact("traces", "logs", Value::Null);
