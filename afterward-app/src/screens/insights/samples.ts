@@ -116,8 +116,8 @@ export const machineSample = (): MachineData => {
   const groups = [g("rustc", 4, 1.8, 380, true), g("claude", 11, 0.9, 11, true, true), g("Google Chrome", 35, 0.6, 22), g("node", 27, 0.8, 125, true), g("Claude", 42, 0.6, 18, true, true), g("OrbStack", 2, 0.8, 19, true), g("Slack", 8, 0.5, 3)];
   return {
     machine: { model: "MacBook Pro", chip: "Apple M5 Pro", cores: 18, memory: 24 * 2 ** 30, os: "macOS 26.5", uptime: 5 * 86400 + 4 * 3600 },
-    snapshot: { cpu_total: 0.42, cores: [0.7, 0.5, 0.6, 0.4, 0.38, 0.29, 0.31, 0.22, 0.18, 0.41, 0.35, 0.27], load: [4.8, 4.1, 3.9], mem_total: 24 * 2 ** 30, mem_used: 17 * 2 ** 30, mem_available: 6 * 2 ** 30, swap_used: 1.2 * 2 ** 30, swap_total: 4 * 2 ** 30, pressure: 1, disk_total: 994e9, disk_used: 380e9, net_down: 3.2e6, net_up: 4.1e5, battery: { level: 0.78, charging: false, on_ac: false, minutes_remaining: 412, cycles: 187, health_percent: 91, temperature_c: 31.4 } },
-    health: { score: 92, reason: "CPU busy", tips: [] }, groups,
+    snapshot: { cpu_total: 0.42, cores: [0.7, 0.5, 0.6, 0.4, 0.38, 0.29, 0.31, 0.22, 0.18, 0.41, 0.35, 0.27], load: [4.8, 4.1, 3.9], mem_total: 24 * 2 ** 30, mem_used: 17 * 2 ** 30, mem_available: 6 * 2 ** 30, swap_used: 3.8 * 2 ** 30, swap_total: 4 * 2 ** 30, pressure: 2, disk_total: 994e9, disk_used: 380e9, net_down: 3.2e6, net_up: 4.1e5, battery: { level: 0.78, charging: false, on_ac: false, minutes_remaining: 412, cycles: 187, health_percent: 91, temperature_c: 31.4 } },
+    health: { score: 68, reason: "Swap heavy", tips: [{ text: "Memory is overcommitted. Google Chrome (1.7 GB) holds the most. Quit apps you aren't using.", action: null, goto: null }, { text: "Free space is under 15%.", action: "Find what to clean", goto: ["cleanup", "disk"] }] }, groups,
     agents: { running: 53, rss: 1.5 * 2 ** 30, cpu: 29, mem_share: 0.06, by_agent: groups.filter((x) => x.agent) }, energy_supported: true,
   };
 };

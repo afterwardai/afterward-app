@@ -9,6 +9,7 @@ import { costSample, csvSample } from "./samples";
 import type { CostData, CsvExport, ModelRow } from "./types";
 import { AgentLink, ProjectLink, SessionLink } from "../../links";
 import { ToolLogo } from "../../brand";
+import { useScope } from "../../scope";
 
 const BUDGET_KEY = "afterward.budget.daily";
 const readBudget = () => { const v = Number(localStorage.getItem(BUDGET_KEY)); return v > 0 ? v : null; };
@@ -16,7 +17,9 @@ const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { mont
 
 export default function Cost({ go }: { go: Go }) {
   const [days, daysControl] = useDays(30, [7, 30, 90]);
-  const [agent, setAgent] = useState("all");
+  const [scope, setScope] = useScope();
+  const agent = scope || "all";
+  const setAgent = (v: string) => setScope(v === "all" ? "" : v);
   const state = useLoad(() => call<CostData>("insights", "cost", { days, agent: agent === "all" ? null : agent }, () => costSample(days, agent === "all" ? null : agent)), [days, agent]);
   const [busy, setBusy] = useState(false);
   const m = meta("cost");

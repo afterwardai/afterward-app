@@ -9,7 +9,7 @@ import { sampleHistory, sampleTimeline } from "./sample";
 import { Toast } from "./parts";
 import { TraceView } from "./Trace";
 import { AgentLink, Go, ProjectLink, projectHref, SessionLink, useParam } from "../../links";
-import type { AgentState, History, HistoryArgs, LiveAgent, Note, Timeline, TimelineSession } from "./types";
+import type { AgentState, History, HistoryArgs, LiveAgent, Timeline, TimelineSession } from "./types";
 
 const RANGES = [{ id: "6", label: "6 hours" }, { id: "24", label: "24 hours" }, { id: "72", label: "3 days" }, { id: "168", label: "7 days" }];
 const LANES = 14;
@@ -202,7 +202,6 @@ export function Swimlanes({ agents, onStop }: { agents: LiveAgent[]; onStop: (a:
 
 /** The trace of the bar you chose, with what the process is doing now on top. */
 function Picked({ item, now, onStop, onClose }: { item: Item; now: number; onStop: (a: LiveAgent) => void; onClose: () => void }) {
-  const [note, setNote] = useState<Note | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const say = (t: string) => { setToast(t); window.setTimeout(() => setToast(null), 4000); };
   const ask = (more: Partial<HistoryArgs>) => {
@@ -213,7 +212,7 @@ function Picked({ item, now, onStop, onClose }: { item: Item; now: number; onSto
   // Other sessions of the same project: for comparing, and for a process that has no log of its own.
   const near = useLoad(() => ask({ project: item.project, limit: 30 }), [item.project]);
   const found = item.file ? one.data?.rows.find((r) => r.id === item.file) ?? null : null;
-  const row = found && note ? { ...found, note } : found;
+  const row = found;
   const live = item.live;
   const strip = live && (
     <div className="swim-now">
@@ -228,7 +227,7 @@ function Picked({ item, now, onStop, onClose }: { item: Item; now: number; onSto
   if (row) return (
     <>
       {strip}
-      <TraceView row={row} others={near.data?.rows ?? [row]} toast={say} onNote={(_, n) => setNote(n)} onTrashed={onClose} />
+      <TraceView row={row} others={near.data?.rows ?? [row]} toast={say} onTrashed={onClose} />
       <Toast text={toast} />
     </>
   );

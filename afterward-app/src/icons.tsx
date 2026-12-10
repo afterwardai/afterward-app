@@ -17,9 +17,10 @@ const ICONS = {
 };
 export type IconName = keyof typeof ICONS;
 
-export function Ico({ name, size = 16 }: { name: IconName; size?: number }) {
+/** `still` skips the hover motion, for long lists where hundreds of icons would each carry a listener. */
+export function Ico({ name, size = 16, still = false }: { name: IconName; size?: number; still?: boolean }) {
   const I = ICONS[name];
-  return <I className="ico" size={size} strokeWidth={1.8} trigger="parent" />;
+  return <I className="ico" size={size} strokeWidth={1.8} trigger={still ? "none" : "parent"} />;
 }
 
 // Card titles and number tiles get their icon from their words, so every screen picks the same one for the same thing.

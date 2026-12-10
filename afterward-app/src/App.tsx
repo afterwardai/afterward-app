@@ -9,6 +9,7 @@ import { REGISTRY } from "./screens/registry";
 import { AREAS, area } from "./nav";
 import { href, navigate, useRoute } from "./links";
 import { ActivityDock } from "./activity";
+import { ScopePicker } from "./ScopePicker";
 
 export type Screen = string;
 
@@ -35,7 +36,7 @@ export function App() {
       {onboard && <Onboarding onDone={() => setOnboard(false)} />}
       <aside className="sb" data-tauri-drag-region>
         <div className="sb-brand" data-tauri-drag-region><Mark size={22} />Afterward</div>
-        <div className="sb-pick"><i />All agents<span>⇅</span></div>
+        <ScopePicker />
         <nav aria-label="Areas">
           {AREAS.map((a) => (
             <div key={a.id}>

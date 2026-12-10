@@ -1,27 +1,27 @@
 // One session in full: the steps the agent took and why, then the conversation, the files and the cost.
 import { Loading } from "../../brand";
 import { useState } from "react";
-import { Btn, Card, CardHead, Confirm, Seg, Table, Tag, useLoad } from "../../kit";
-import { Markdown } from "../../Markdown";
+import { Btn, Card, CardHead, Confirm, Seg, Table, useLoad } from "../../kit";
 import { bytes, tokens } from "../../format";
-import { clock, copy, duration, int, money, pct, shortPath } from "./fmt";
+import { copy, duration, int, money, pct, shortPath } from "./fmt";
 import { tr } from "./api";
 import { sampleDetail } from "./sample";
 import { Meter } from "./parts";
 import { CompareModal } from "./Compare";
 import { ShareModal } from "./Dialogs";
+import { Chat } from "./Chat";
 import { Steps } from "./Steps";
 import { Summary } from "./Summary";
 import { Timeline } from "./Timeline";
 import type { Filter } from "./layout";
 import { AgentLink, ProjectLink } from "../../links";
-import type { Detail, DetailBody, Note, SessionRow } from "./types";
+import type { Detail, DetailBody, SessionRow } from "./types";
 
 type Tab = "summary" | "timeline" | "trace" | "messages" | "files" | "cost";
 
-interface Props { row: SessionRow; others: SessionRow[]; onNote: (id: string, n: Note) => void; onTrashed: () => void; toast: (t: string) => void }
+interface Props { row: SessionRow; others: SessionRow[]; onTrashed: () => void; toast: (t: string) => void }
 
-export function TraceView({ row, others, onNote, onTrashed, toast }: Props) {
+export function TraceView({ row, others, onTrashed, toast }: Props) {
   const file = row.id;
   const state = useLoad(() => tr<Detail>("detail", { file }, () => sampleDetail(file)), [file]);
   const [tab, setTab] = useState<Tab>("summary");
@@ -72,13 +72,12 @@ export function TraceView({ row, others, onNote, onTrashed, toast }: Props) {
         <>
           <div className="tr-bar">
             {d.readable && <div className="tr-tabs"><Seg<Tab> value={tab} onChange={setTab} options={[{ id: "summary", label: "Summary" }, { id: "timeline", label: "Timeline" }, { id: "trace", label: "Steps" }, { id: "messages", label: "Messages" }, { id: "files", label: `Files ${d.detail.files.length}` }, { id: "cost", label: "Cost" }]} /></div>}
-            <Annotate file={file} note={d.note ?? row.note} onNote={onNote} />
           </div>
           {!d.readable ? <Card pad><b>Steps are available for Claude Code and OpenCode sessions</b><p className="dim">Everything in the list comes from {row.agent}'s own history: {int(row.tokens)} tokens, {money(row.cost)} at list prices. Its steps and messages are not recorded in a form that can be read in full.</p></Card> : <>
             {tab === "summary" && <Summary d={d} jump={(id) => { setSel(id); setFilter("all"); setTab("trace") }} open={(url) => tr("open_pr", { file, url }, () => ({})).catch((e) => toast(String(e)))} />}
             {tab === "timeline" && <Timeline d={d} open={(id) => { setSel(id); setFilter("all"); setTab("trace") }} />}
             {tab === "trace" && <Steps d={d} sel={sel} setSel={setSel} filter={filter} setFilter={setFilter} />}
-            {tab === "messages" && <Messages b={d.detail} />}
+            {tab === "messages" && <Chat b={d.detail} agent={d.agent} onOpen={(id) => { setSel(id); setFilter("all"); setTab("trace") }} />}
             {tab === "files" && <Files b={d.detail} />}
             {tab === "cost" && <CostTab d={d} />}
           </>}
@@ -93,51 +92,7 @@ export function TraceView({ row, others, onNote, onTrashed, toast }: Props) {
   );
 }
 
-// MARK: your own marks
-
-function Annotate({ file, note, onNote }: { file: string; note: Note; onNote: (id: string, n: Note) => void }) {
-  const [open, setOpen] = useState(false);
-  const [tag, setTag] = useState("");
-  const [text, setText] = useState<string | null>(null);
-  const set = (patch: Partial<Note>) => tr<Note>("note_set", { id: file, ...patch }, () => ({ ...note, ...patch })).then((r) => onNote(file, r.data));
-  return (
-    <>
-      <div className="tr-marks" role="group" aria-label="Your marks">
-        {note.tags.map((x) => <Tag key={x} tone="blue">{x}</Tag>)}
-        <button className={"tr-icon" + (note.verdict === 1 ? " on" : "")} aria-pressed={note.verdict === 1} title="Good run" onClick={() => set({ verdict: note.verdict === 1 ? 0 : 1 })}>Good</button>
-        <button className={"tr-icon" + (note.verdict === -1 ? " on bad" : "")} aria-pressed={note.verdict === -1} title="Bad run" onClick={() => set({ verdict: note.verdict === -1 ? 0 : -1 })}>Bad</button>
-        <button className={"tr-icon" + (note.starred ? " on" : "")} aria-pressed={note.starred} title="Star to find it again" onClick={() => set({ starred: !note.starred })}>{note.starred ? "Starred" : "Star"}</button>
-        <button className={"tr-icon" + (open || note.text || note.tags.length ? " on" : "")} aria-expanded={open} onClick={() => setOpen(!open)}>Note</button>
-      </div>
-      {open && (
-        <div className="tr-note">
-          <div className="tr-tagrow">
-            <input value={tag} onChange={(e) => setTag(e.target.value)} placeholder="Add a tag and press return" aria-label="Add a tag"
-              onKeyDown={(e) => { if (e.key === "Enter" && tag.trim()) { set({ tags: [...note.tags, tag.trim()] }); setTag("") } }} />
-            {note.tags.map((x) => <button key={x} className="tr-chip" title="Remove this tag" onClick={() => set({ tags: note.tags.filter((y) => y !== x) })}>{x} ×</button>)}
-          </div>
-          <textarea value={text ?? note.text} onChange={(e) => setText(e.target.value)} onBlur={() => { if (text !== null && text !== note.text) set({ text }); setText(null) }} rows={3} placeholder="A note on this run" aria-label="Your note on this run" />
-          <small className="faint">Saved on this Mac only.</small>
-        </div>
-      )}
-    </>
-  );
-}
-
 // MARK: messages, files, cost
-
-function Messages({ b }: { b: DetailBody }) {
-  return (
-    <div className="tr-msgs">
-      {b.turns.map((t) => (
-        <div key={t.id}>
-          <div className="tr-bubble mine"><div><b>You</b> <small className="faint">{clock(t.at)}</small></div><p>{t.prompt}</p></div>
-          {t.reply && <div className="tr-bubble"><div><b>Agent</b> <small className="faint">{clock(new Date(new Date(t.at).getTime() + t.seconds * 1000).toISOString())}</small></div><Markdown text={t.reply} /></div>}
-        </div>
-      ))}
-    </div>
-  );
-}
 
 function Files({ b }: { b: DetailBody }) {
   return (

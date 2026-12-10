@@ -60,10 +60,22 @@ export function rowsOf(b: DetailBody, q: Query): Row[] {
   return out;
 }
 
+/** The time a turn's steps span, worked out once per turn: asking for it on every row made long turns quadratic. */
+const WALLS = new WeakMap<Turn, { start: number; wall: number }>();
+function wallOf(turn: Turn) {
+  let w = WALLS.get(turn);
+  if (!w) {
+    const start = Date.parse(turn.at);
+    let wall = 1000;
+    for (const x of turn.spans) wall = Math.max(wall, Date.parse(x.at) + x.ms - start);
+    WALLS.set(turn, w = { start, wall });
+  }
+  return w;
+}
+
 /** Where a step sat inside its turn, as fractions of the time the turn's steps spanned. */
 export function timing(turn: Turn, s: Span): { left: number; width: number } {
-  const start = Date.parse(turn.at);
-  const wall = Math.max(1000, ...turn.spans.map((x) => Date.parse(x.at) + x.ms - start));
+  const { start, wall } = wallOf(turn);
   const left = Math.min(1, Math.max(0, (Date.parse(s.at) - start) / wall));
   return { left, width: Math.min(1 - left, s.ms / wall) };
 }

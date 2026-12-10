@@ -18,7 +18,7 @@ export default function Speed(_: { go: Go }) {
     <Page title={m.title} subtitle={m.subtitle} state={state} actions={control}>
       {(d) => {
         if (d.sessions === 0) return <Empty title="No sessions in this range">Run an agent that keeps a trace, such as Claude Code, and its timing shows up here.</Empty>;
-        const fmtKpi: Record<string, (v: number) => string> = { first_edit: dur, turn: dur, session: dur, speed: (v) => `${num(v)} tokens/s`, prompts: (v) => num(v) };
+        const fmtKpi: Record<string, (v: number) => string> = { first_edit: dur, turn: dur, session: dur, speed: (v) => num(v), prompts: (v) => num(v) };
         const waitShare = d.phases.find((p) => p.id === "waiting")?.share ?? 0;
         const cols: Col<Compare>[] = [
           { id: "label", label: "Measure", render: (r) => <b>{r.label}</b> },
@@ -29,15 +29,12 @@ export default function Speed(_: { go: Go }) {
         return <>
           <p className="in-lede">Across {plural(d.sessions, "session")}, a typical turn takes {dur(d.turn_p50)} and the slowest 5% take {dur(d.turn_p95)}. {waitShare > 0.05 ? `${num(waitShare * 100)}% of the time was spent waiting on you.` : ""}</p>
           {!d.enough && <p className="faint">Not enough history in the period before to compare, so changes are hidden.</p>}
-          <Tiles tiles={d.kpis.map((k) => kpiTile(k, (fmtKpi[k.id] ?? num)(k.value)))} />
-          <Card>
-            <div className="ch"><b className="with-ico"><Ico name={iconFor("Where the time goes")} />Where the time goes</b><span className="faint">{dur(d.total_seconds)} in total</span></div>
-            <div className="in-body">
-              <Split label="Share of time by phase" parts={d.phases.map((p) => ({ id: p.id, share: p.share, color: PHASE_COLOR[p.id] ?? "var(--c-other)" }))} />
-              <div className="in-pills" style={{ marginTop: 10 }}>{d.phases.map((p) => <span key={p.id} className="dim"><i className="in-dot" style={{ background: PHASE_COLOR[p.id] }} />{p.label} {dur(p.seconds)} ({num(p.share * 100)}%)</span>)}</div>
-            </div>
-          </Card>
-          <div className="in-grid2">
+          <Tiles tiles={d.kpis.map((k) => kpiTile(k, <>{(fmtKpi[k.id] ?? num)(k.value)}{k.id === "speed" && <span className="in-unit">tokens/s</span>}</>))} />
+          <Panel title="Where the time goes" note={`${dur(d.total_seconds)} in total`}>
+            <Split label="Share of time by phase" parts={d.phases.map((p) => ({ id: p.id, share: p.share, color: PHASE_COLOR[p.id] ?? "var(--c-other)" }))} />
+            <div className="in-pills">{d.phases.map((p) => <span key={p.id} className="dim"><i className="in-dot" style={{ background: PHASE_COLOR[p.id] }} />{p.label} {dur(p.seconds)} ({num(p.share * 100)}%)</span>)}</div>
+          </Panel>
+          <div className="in-grid2 even">
             <Panel title="How long turns take" note={`${num(d.turns)} turns`}><Histogram buckets={d.histogram} label="Number of turns by duration" /></Panel>
             <Panel title="Turn time per day" note="median">
               {d.kpis.find((k) => k.id === "turn")?.series?.some((v) => v > 0)
