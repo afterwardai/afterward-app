@@ -284,7 +284,18 @@ fn screens_and_saved_files_are_unchanged() {
     });
     r.exact("traces", "detail", json!({ "file": file }));
     r.exact("traces", "prompts", Value::Null);
-    r.exact("traces", "logs", Value::Null);
+    // The log slots are counted back from the moment the test runs, so which slot a line lands in moves with the hour.
+    r.exact_with("traces", "logs", Value::Null, |v| {
+        if let Some(Value::Array(slots)) = v.get_mut("slots") {
+            let mut sums = [0u64; 2];
+            for s in slots.iter() {
+                for (i, n) in s.as_array().into_iter().flatten().take(2).enumerate() {
+                    sums[i] += n.as_u64().unwrap_or(0);
+                }
+            }
+            *slots = vec![json!(sums)];
+        }
+    });
     r.shaped("traces", "timeline", json!({ "hours": 48 }));
     r.exact("traces", "export_markdown", json!({ "file": file }));
     r.shaped("traces", "share_scan", json!({ "file": file }));
