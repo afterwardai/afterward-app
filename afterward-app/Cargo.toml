@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/afterward-task", "crates/afterward-notify", "crates/afterward-core", "src-tauri"]
+members = ["crates/afterward-task", "crates/afterward-notify", "crates/afterward-core", "crates/afterward-cli", "src-tauri"]
 
 [workspace.package]
 edition = "2021"

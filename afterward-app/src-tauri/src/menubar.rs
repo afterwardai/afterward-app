@@ -45,6 +45,70 @@ pub fn popover_height(app: AppHandle, height: f64) {
     }
 }
 
+/// The popover as the system's own menu bar popovers are: a panel that does not activate the app. Showing a normal window
+/// from another app's full-screen Space makes macOS switch Space to bring Afterward forward, which takes focus away and
+/// closes the popover again; a non-activating panel appears right where you are.
+#[cfg(target_os = "macos")]
+mod panel {
+    use objc2::runtime::{AnyClass, AnyObject};
+    use objc2::{define_class, ClassType};
+    use objc2_app_kit::{NSPanel, NSWindow, NSWindowCollectionBehavior as B, NSWindowStyleMask};
+
+    define_class!(
+        // A borderless panel refuses to become the key window by default. This one accepts it, so it still gets clicks and
+        // tells us when you click away.
+        #[unsafe(super(NSPanel))]
+        #[name = "AfterwardPopoverPanel"]
+        struct PopoverPanel;
+
+        impl PopoverPanel {
+            #[unsafe(method(canBecomeKeyWindow))]
+            fn can_become_key(&self) -> bool {
+                true
+            }
+            #[unsafe(method(canBecomeMainWindow))]
+            fn can_become_main(&self) -> bool {
+                false
+            }
+        }
+    );
+
+    fn window(w: &tauri::WebviewWindow) -> Option<&'static NSWindow> {
+        let ptr = w.ns_window().ok()?;
+        // SAFETY: `ns_window` is this window's live NSWindow, which lives as long as the app.
+        Some(unsafe { &*(ptr as *const NSWindow) })
+    }
+
+    /// Turn the popover's window into a non-activating panel. Called once, on the main thread, before it is first shown.
+    pub fn make(w: &tauri::WebviewWindow) {
+        let Some(win) = window(w) else { return };
+        let class: &AnyClass = PopoverPanel::class();
+        let now: &AnyObject = win.as_ref();
+        // Swapping the class is only sound when the new one lays out its instances the same way; if not, leave it alone.
+        if now.class().instance_size() != class.instance_size() {
+            return;
+        }
+        // SAFETY: same instance size, the new class only overrides two methods, and nothing else uses the window yet.
+        unsafe { AnyObject::set_class(now, class) };
+        win.setStyleMask(win.styleMask() | NSWindowStyleMask::NonactivatingPanel);
+        let panel: &NSPanel = unsafe { &*(win as *const NSWindow as *const NSPanel) };
+        panel.setFloatingPanel(true);
+        win.setHidesOnDeactivate(false);
+        win.setCollectionBehavior(B::CanJoinAllSpaces | B::FullScreenAuxiliary | B::IgnoresCycle);
+        win.setLevel(25); // NSStatusWindowLevel
+    }
+
+    /// Show it in front and make it the key window without bringing Afterward forward.
+    pub fn present(w: &tauri::WebviewWindow) {
+        match window(w) {
+            Some(win) => win.makeKeyAndOrderFront(None),
+            None => {
+                let _ = w.show();
+            }
+        }
+    }
+}
+
 fn toggle(app: &AppHandle, item: Rect) {
     let Some(p) = app.get_webview_window(POPOVER) else { return };
     if p.is_visible().unwrap_or(false) {
@@ -64,8 +128,13 @@ fn toggle(app: &AppHandle, item: Rect) {
         x = x.min(right - width - 8.0 * scale).max(f64::from(m.position().x) + 8.0 * scale);
     }
     let _ = p.set_position(PhysicalPosition::new(x, at.y + size.height + 4.0 * scale));
-    let _ = p.show();
-    let _ = p.set_focus();
+    #[cfg(target_os = "macos")]
+    panel::present(&p);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = p.show();
+        let _ = p.set_focus();
+    }
 }
 
 pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
@@ -84,7 +153,7 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
 }
 
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
-    WebviewWindowBuilder::new(app, POPOVER, WebviewUrl::App("index.html".into()))
+    let popover = WebviewWindowBuilder::new(app, POPOVER, WebviewUrl::App("index.html".into()))
         .initialization_script("window.__AFTERWARD_POPOVER__ = true;")
         .title("Afterward")
         .inner_size(WIDTH, 360.0)
@@ -97,6 +166,8 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         .visible_on_all_workspaces(true)
         .visible(false)
         .build()?;
+    #[cfg(target_os = "macos")]
+    panel::make(&popover);
     let menu = Menu::with_items(
         app,
         &[

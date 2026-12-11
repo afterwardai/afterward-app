@@ -14,11 +14,22 @@ version = "1.0.0"
 dependencies = [
  "afterward-core",
  "afterward-notify",
+ "objc2",
+ "objc2-app-kit",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-notification",
+]
+
+[[package]]
+name = "afterward-cli"
+version = "1.0.0"
+dependencies = [
+ "afterward-core",
+ "chrono",
+ "serde_json",
 ]
 
 [[package]]

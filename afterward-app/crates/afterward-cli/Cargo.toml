@@ -1,0 +1,18 @@
+[package]
+name = "afterward-cli"
+version.workspace = true
+edition.workspace = true
+description = "aw: Afterward in your terminal. Read-only by default."
+
+[lib]
+name = "aw"
+path = "src/lib.rs"
+
+[[bin]]
+name = "aw"
+path = "src/main.rs"
+
+[dependencies]
+afterward-core = { path = "../afterward-core" }
+serde_json = { version = "1", features = ["preserve_order"] }
+chrono = "0.4"
