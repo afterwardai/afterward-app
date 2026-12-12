@@ -303,6 +303,12 @@ footer{border-top-color:var(--line)}
 .gh{display:inline-flex;align-items:center;gap:7px}
 .gh .ic{width:15px;height:15px}
 @media (max-width:900px){.nav ul{display:none}}
+
+/* Photo behind the app mockups (Wikimedia Commons, CC0: "Sunrise (Unsplash DlkF4-dbCOU)"), each inside a macOS window. */
+.stage,.panel,.shelf,.menushelf{background:#3d6f7d url(bg-lake.jpg) center/cover no-repeat;border:0;border-radius:20px;padding:clamp(12px,3.6vw,48px)}
+.stage .win,.panel .win,.shelf .win,.menushelf .win{border:1px solid rgba(255,255,255,.55);border-radius:12px;box-shadow:0 2px 6px rgba(10,30,40,.22),0 40px 80px -28px rgba(10,30,40,.6)}
+.titlebar{position:sticky;left:0;height:36px;display:flex;align-items:center;justify-content:center;background:var(--sec);border-bottom:1px solid var(--line);font-size:13px;font-weight:600;color:var(--muted)}
+.titlebar .lights{top:13px}
 </style>
 </head>
 <body>
@@ -324,7 +330,7 @@ footer{border-top-color:var(--line)}
     <p>Afterward is a Mac app that shows what each session cost, then clears what it left on your disk. Work that exists nowhere else stays until you decide.</p>
   </header>
 
-  <div class="stage wide" data-haze="desk"><div class="win"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><div class="mock" id="m-app" data-w="1280" data-h="800" aria-label="Afterward's Today screen with example data"></div></div></div>
+  <div class="stage wide" data-haze="desk"><div class="win"><div class="titlebar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>Afterward</div><div class="mock" id="m-app" data-w="1280" data-h="800" aria-label="Afterward's Today screen with example data"></div></div></div>
   <p class="hint">Example data, try Review and clear or Trace</p>
 
   <section class="reads" aria-label="What Afterward reads">
@@ -380,7 +386,7 @@ footer{border-top-color:var(--line)}
         <button role="tab" aria-selected="false" data-view="compare">Compare</button>
       </div>
     </div>
-    <div class="panel wide"><div class="win"><div class="mock" id="m-trace" data-w="1280" data-h="800" aria-label="A session trace in Afterward with example data"></div></div></div>
+    <div class="panel wide"><div class="win"><div class="titlebar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>Afterward</div><div class="mock" id="m-trace" data-w="1280" data-h="800" aria-label="A session trace in Afterward with example data"></div></div></div>
   </section>
 
   <section class="part" id="cleanup">
@@ -425,7 +431,7 @@ footer{border-top-color:var(--line)}
           <li><b>Busy folders left alone</b><p>If an agent is running in a workspace, Afterward skips it and says why.</p></li>
         </ul>
       </div>
-      <div class="shelf"><div class="win review"><div class="mock" id="m-review" data-w="720" data-h="780" aria-label="The review list Afterward shows before clearing, with example data"></div></div></div>
+      <div class="shelf"><div class="win review"><div class="titlebar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>Afterward</div><div class="mock" id="m-review" data-w="720" data-h="780" aria-label="The review list Afterward shows before clearing, with example data"></div></div></div>
     </div>
   </section>
 
