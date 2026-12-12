@@ -14,10 +14,11 @@ html{scroll-behavior:smooth}@media (prefers-reduced-motion:reduce){html{scroll-b
 body{background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 a{color:inherit}:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
-.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
-header .wrap{display:flex;align-items:center;gap:28px;height:64px}
+.wrap{max-width:1160px;margin:0 auto;padding:0 20px}
+.nav{display:flex;align-items:center;gap:32px;height:64px}
 .brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:19px;text-decoration:none;margin-right:auto}
-header ul{display:flex;gap:28px;list-style:none;font-size:14px}header ul a{text-decoration:none;color:var(--muted)}header ul a:hover,header ul a[aria-current]{color:var(--fg)}
+.nav ul{display:flex;gap:28px;list-style:none;font-size:14px}.nav ul a{text-decoration:none;color:var(--muted)}.nav ul a:hover,.nav ul a[aria-current]{color:var(--fg)}
+.gh{display:inline-flex;align-items:center;gap:7px}.gh .ic{width:15px;height:15px;fill:currentColor}.btn .ic{width:16px;height:16px;fill:currentColor;margin-right:8px}
 .btn{display:inline-flex;align-items:center;height:40px;padding:0 20px;background:var(--primary);color:#fff;text-decoration:none;font-size:15px}
 h1{font-size:clamp(36px,5vw,56px);font-weight:500;letter-spacing:-.035em;line-height:1.05;padding:72px 0 12px}
 .lead{color:var(--muted);font-size:18px;padding-bottom:48px}
@@ -40,13 +41,27 @@ code{font:14px ui-monospace,"SF Mono",Menlo,monospace;background:var(--sec);padd
 .bar{display:flex;gap:7px;align-items:center;height:28px;padding-left:12px;background:var(--sec);border-bottom:1px solid var(--line)}
 .bar i{width:10px;height:10px;border-radius:50%;background:#ff5f57}.bar i+i{background:#febc2e}.bar i+i+i{background:#28c840}
 footer{border-top:1px solid var(--line);padding:32px 0 48px;font-size:13px;color:var(--faint)}
-@media (max-width:860px){.layout{grid-template-columns:minmax(0,1fr);gap:0}.toc{position:static;max-height:none;border-bottom:1px solid var(--line)}header ul{display:none}h3{font-size:24px}}
+@media (max-width:860px){.layout{grid-template-columns:minmax(0,1fr);gap:0}.toc{position:static;max-height:none;border-bottom:1px solid var(--line)}h3{font-size:24px}}
+.nav ul a,.nav .btn{white-space:nowrap}
+.menu{display:none}
+.menu summary{display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--line);cursor:pointer;list-style:none}
+.menu summary::-webkit-details-marker{display:none}
+.menu summary i,.menu summary i::before,.menu summary i::after{display:block;width:16px;height:1.5px;background:var(--fg);content:""}
+.menu summary i::before{transform:translateY(-5px)}.menu summary i::after{transform:translateY(3.5px)}
+@media (max-width:1060px){
+  .nav{position:relative;gap:8px}
+  .nav>ul{display:none}
+  .menu{display:block}
+  .menu ul{position:absolute;left:0;right:0;top:100%;display:flex;flex-direction:column;gap:0;margin:0;padding:8px 0;background:var(--bg);border:1px solid var(--line);box-shadow:0 16px 32px -16px rgba(20,20,19,.25);font-size:15px;list-style:none;max-height:calc(100vh - 72px);overflow:auto}
+  .menu ul a{display:flex;align-items:center;min-height:44px;padding:0 16px}
+}
 </style>
 </head>
 <body>
-<header><div class="wrap"><a class="brand" href="./"><svg width="22" height="22" viewBox="20 18 84 84" aria-hidden="true" style="flex: 0 0 auto;"><defs><linearGradient id="tm" x1="22" y1="20" x2="98" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4F46E5"></stop><stop offset=".55" stop-color="#7C3AED"></stop><stop offset="1" stop-color="#06B6D4"></stop></linearGradient></defs><path d="M22 100L48 20H61L35 100H22Z" fill="#06B6D4" fill-opacity=".35"></path><path d="M42 100L68 20H82.5L102 100H86.5L75.5 55L57 100H42Z" fill="url(#tm)"></path><circle cx="79.5" cy="87" r="7.5" fill="#06B6D4"></circle></svg>Afterward</a>
-<nav aria-label="Main"><ul><li><a href="./#traces">Traces</a></li><li><a href="./#cleanup">Cleanup</a></li><li><a href="./#watch">Menu bar</a></li><li><a href="./#safety">Safety</a></li><li><a href="./#faq">Questions</a></li><li><a href="tutorials.html" aria-current="page">Tutorials</a></li><li><a href="https://github.com/afterwardai/afterward-app">GitHub</a></li></ul></nav>
-<a class="btn" href="https://github.com/afterwardai/afterward-app/releases/latest/download/Afterward-arm64.dmg">Download</a></div></header>
+<header><nav class="nav wrap" aria-label="Main"><a class="brand" href="./"><svg width="22" height="22" viewBox="20 18 84 84" aria-hidden="true" style="flex: 0 0 auto;"><defs><linearGradient id="tm" x1="22" y1="20" x2="98" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4F46E5"></stop><stop offset=".55" stop-color="#7C3AED"></stop><stop offset="1" stop-color="#06B6D4"></stop></linearGradient></defs><path d="M22 100L48 20H61L35 100H22Z" fill="#06B6D4" fill-opacity=".35"></path><path d="M42 100L68 20H82.5L102 100H86.5L75.5 55L57 100H42Z" fill="url(#tm)"></path><circle cx="79.5" cy="87" r="7.5" fill="#06B6D4"></circle></svg>Afterward</a>
+<ul><li><a href="./#traces">Traces</a></li><li><a href="./#cleanup">Cleanup</a></li><li><a href="./#watch">Menu bar</a></li><li><a href="./#safety">Safety</a></li><li><a href="./#faq">Questions</a></li><li><a href="tutorials.html" aria-current="page">Tutorials</a></li><li><a href="https://afterward-app-three.vercel.app/">Demo</a></li><li><a class="gh" href="https://github.com/afterwardai/afterward-app"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a></li></ul>
+<a class="btn" href="https://github.com/afterwardai/afterward-app/releases/latest/download/Afterward-arm64.dmg"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>Download</a>
+<details class="menu"><summary aria-label="Menu"><i></i></summary><ul><li><a href="./#traces">Traces</a></li><li><a href="./#cleanup">Cleanup</a></li><li><a href="./#watch">Menu bar</a></li><li><a href="./#safety">Safety</a></li><li><a href="./#faq">Questions</a></li><li><a href="tutorials.html" aria-current="page">Tutorials</a></li><li><a href="https://afterward-app-three.vercel.app/">Demo</a></li><li><a class="gh" href="https://github.com/afterwardai/afterward-app"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a></li></ul></details></nav></header>
 <div class="wrap">
 <h1>Tutorials</h1>
 <p class="lead">Short guides for the things you will do first</p>
@@ -56,5 +71,6 @@ footer{border-top:1px solid var(--line);padding:32px 0 48px;font-size:13px;color
 </div>
 <footer>Screenshots show example data. Costs are estimates at list prices. Something missing? <a href="https://github.com/afterwardai/afterward-app/issues">Ask on GitHub</a>.</footer>
 </div>
+<script>addEventListener("click",e=>{const d=document.querySelector(".menu[open]");if(d&&(e.target.closest("a")||!d.contains(e.target)))d.open=false})</script>
 </body>
 </html>

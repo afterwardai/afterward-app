@@ -308,6 +308,33 @@ footer{border-top-color:var(--line)}
 /* Photo behind the app mockups (Wikimedia Commons, CC0: "Sunrise (Unsplash DlkF4-dbCOU)"), each inside a macOS window. */
 .stage,.panel,.shelf,.menushelf{background:#3d6f7d url(bg-lake.jpg) center/cover no-repeat;border:0;border-radius:20px;padding:clamp(12px,3.6vw,48px)}
 .stage .win,.panel .win,.shelf .win,.menushelf .win{border:1px solid rgba(255,255,255,.55);border-radius:12px;box-shadow:0 2px 6px rgba(10,30,40,.22),0 40px 80px -28px rgba(10,30,40,.6)}
+.nav ul a,.nav .btn{white-space:nowrap}
+.menu{display:none}
+.menu summary{display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--line);cursor:pointer;list-style:none}
+.menu summary::-webkit-details-marker{display:none}
+.menu summary i,.menu summary i::before,.menu summary i::after{display:block;width:16px;height:1.5px;background:var(--fg);content:""}
+.menu summary i::before{transform:translateY(-5px)}.menu summary i::after{transform:translateY(3.5px)}
+@media (max-width:1060px){
+  .nav{position:relative;gap:8px}
+  .nav>ul{display:none}
+  .menu{display:block}
+  .menu ul{position:absolute;left:0;right:0;top:100%;display:flex;flex-direction:column;gap:0;margin:0;padding:8px 0;background:var(--bg);border:1px solid var(--line);box-shadow:0 16px 32px -16px rgba(20,20,19,.25);font-size:15px;list-style:none;max-height:calc(100vh - 72px);overflow:auto}
+  .menu ul a{display:flex;align-items:center;min-height:44px;padding:0 16px}
+}
+.guides{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.guide{display:flex;flex-direction:column;border:1px solid var(--line);text-decoration:none;color:var(--fg);transition:border-color .15s}
+.guide:hover{border-color:var(--primary)}
+.guide .pic{display:block;height:184px;padding:20px 20px 0;overflow:hidden;background:#3d6f7d url(bg-lake.jpg) center/cover}
+.guide .pic img{display:block;width:100%;height:auto;border-radius:8px 8px 0 0;box-shadow:0 16px 32px -16px rgba(10,30,40,.6)}
+.guide .pic.clean{background-image:url(bg-dunes.jpg);background-color:#b08a66}
+.guide .pic.cost{background-image:url(bg-stars.jpg);background-color:#14233f}
+.guide .pic.safety{background-image:url(bg-forest.jpg);background-color:#2c3a2e}
+.guide .pic.menubar{background-image:url(bg-coast.jpg);background-color:#7d93a0;padding:20px 22% 0}
+.guide b{padding:16px 20px 4px;font-size:17px;font-weight:600}
+.guide small{padding:0 20px 20px;font-size:14px;line-height:1.5;color:var(--muted)}
+.guides+p{margin-top:24px}
+@media (max-width:900px){.guides{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:600px){.guides{grid-template-columns:minmax(0,1fr)}}
 /* One photo per section (Wikimedia Commons, CC0): Traces night sky, Cleanup dunes, Menu bar coast. The hero keeps the lake. */
 #traces .panel{background-image:url(bg-stars.jpg);background-color:#14233f}
 #cleanup .shelf{background-image:url(bg-dunes.jpg);background-color:#b08a66}
@@ -323,6 +350,7 @@ footer{border-top-color:var(--line)}
     <a class="brand" href="#"><svg width="22" height="22" viewBox="20 18 84 84" aria-hidden="true" style="flex: 0 0 auto;"><defs><linearGradient id="mk1" x1="22" y1="20" x2="98" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4F46E5"></stop><stop offset=".55" stop-color="#7C3AED"></stop><stop offset="1" stop-color="#06B6D4"></stop></linearGradient></defs><path d="M22 100L48 20H61L35 100H22Z" fill="#06B6D4" fill-opacity=".35"></path><path d="M42 100L68 20H82.5L102 100H86.5L75.5 55L57 100H42Z" fill="url(#mk1)"></path><circle cx="79.5" cy="87" r="7.5" fill="#06B6D4"></circle></svg>Afterward</a>
     <ul><li><a href="#traces">Traces</a></li><li><a href="#cleanup">Cleanup</a></li><li><a href="#watch">Menu bar</a></li><li><a href="#safety">Safety</a></li><li><a href="#faq">Questions</a></li><li><a href="tutorials.html">Tutorials</a></li><li><a href="https://afterward-app-three.vercel.app/">Demo</a></li><li><a class="gh" href="https://github.com/afterwardai/afterward-app" aria-label="Afterward on GitHub"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a></li></ul>
     <a class="btn primary" href="https://github.com/afterwardai/afterward-app/releases/latest/download/Afterward-arm64.dmg"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>Download</a>
+    <details class="menu"><summary aria-label="Menu"><i></i></summary><ul><li><a href="#traces">Traces</a></li><li><a href="#cleanup">Cleanup</a></li><li><a href="#watch">Menu bar</a></li><li><a href="#safety">Safety</a></li><li><a href="#faq">Questions</a></li><li><a href="tutorials.html">Tutorials</a></li><li><a href="https://afterward-app-three.vercel.app/">Demo</a></li><li><a class="gh" href="https://github.com/afterwardai/afterward-app" aria-label="Afterward on GitHub"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a></li></ul></details>
   </nav>
 </div></div>
 
@@ -523,7 +551,13 @@ footer{border-top-color:var(--line)}
     </div>
   </section>
 
-  <section class="part faq" id="faq">
+  <section class="part" id="tutorials">
+    <div class="lead-row"><h2 class="big">Tutorials</h2><p class="sub">Short guides for the things you will do first</p></div>
+    <div class="guides"><a class="guide" href="tutorials.html#today"><span class="pic "><img src="tutorials-img/today.jpg" alt="" loading="lazy"></span><b>How to read the Today screen</b><small>What is safe to clear and which agent needs you</small></a><a class="guide" href="tutorials.html#cleanup"><span class="pic clean"><img src="tutorials-img/cleanup.jpg" alt="" loading="lazy"></span><b>How to clean up safely</b><small>Choose what goes, then check the list</small></a><a class="guide" href="tutorials.html#trace"><span class="pic cost"><img src="tutorials-img/trace.jpg" alt="" loading="lazy"></span><b>How to view a trace</b><small>Follow one session from the first prompt</small></a><a class="guide" href="tutorials.html#skills"><span class="pic safety"><img src="tutorials-img/skills.jpg" alt="" loading="lazy"></span><b>How to scan skills</b><small>Find risky scripts before an agent runs them</small></a><a class="guide" href="tutorials.html#budgets"><span class="pic cost"><img src="tutorials-img/budgets.jpg" alt="" loading="lazy"></span><b>How to set a spending limit</b><small>Daily and weekly limits for your agents</small></a><a class="guide" href="tutorials.html#menubar"><span class="pic menubar"><img src="tutorials-img/popover.jpg" alt="" loading="lazy"></span><b>How to use the menu bar</b><small>Check disk space and spend in one click</small></a></div>
+    <p><a class="btn" href="tutorials.html">All 22 tutorials</a></p>
+  </section>
+
+    <section class="part faq" id="faq">
     <h2 class="big">Questions</h2>
     <div>
       <details><summary>Will it delete work I care about?</summary><p>No. You see the exact paths first, files go to the Trash unless you choose otherwise, and running workspaces are skipped. Work saved only on your Mac is not selected.</p></details>
@@ -2274,6 +2308,7 @@ for (const stage of document.querySelectorAll("[data-haze]")) {
   const top = document.querySelector(".top");
   const stuck = () => top.classList.toggle("stuck", scrollY > 4);
   addEventListener("scroll", stuck, { passive: true }); stuck();
+  addEventListener("click", (e) => { const d = document.querySelector(".menu[open]"); if (d && (e.target.closest("a") || !d.contains(e.target))) d.open = false; });
 
   const flow = document.querySelector(".flow");
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches && flow.getBoundingClientRect().top > innerHeight) {
