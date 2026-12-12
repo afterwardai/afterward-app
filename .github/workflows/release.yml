@@ -41,7 +41,7 @@ jobs:
 
       - name: Build the app
         working-directory: afterward-app
-        run: pnpm tauri build --bundles app
+        run: pnpm tauri build --bundles app,dmg --config '{"bundle":{"macOS":{"signingIdentity":"-"}}}'
 
       # Ad-hoc signed: it runs, but macOS shows a warning on first open until the build is signed with a Developer ID
       # certificate and notarized.
@@ -58,6 +58,10 @@ jobs:
           ditto -c -k --keepParent "$APP" "$ZIP"
           (cd dist && shasum -a 256 "$(basename "$ZIP")" > "$(basename "$ZIP").sha256")
           echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+          # The website links releases/latest/download/Afterward-arm64.dmg, so the name carries no version.
+          cp afterward-app/target/release/bundle/dmg/*.dmg dist/Afterward-arm64.dmg
+          hdiutil verify dist/Afterward-arm64.dmg
+          (cd dist && shasum -a 256 Afterward-arm64.dmg > Afterward-arm64.dmg.sha256)
 
       - name: Check the zip
         run: |
@@ -72,5 +76,6 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" \
             "${{ steps.pack.outputs.zip }}" "${{ steps.pack.outputs.zip }}.sha256" \
+            dist/Afterward-arm64.dmg dist/Afterward-arm64.dmg.sha256 \
             --title "Afterward ${{ steps.meta.outputs.version }}" \
             --generate-notes
