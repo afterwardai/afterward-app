@@ -9,6 +9,7 @@ import { CleanResult } from "./CleanResult";
 import { sampleHistory, samplePlan, sampleScan, sampleSources } from "./samples";
 import { TIERS, tierTitle, type Entry, type History, type Item, type Outcome, type Scan, type Source, type Sources, type Tier } from "./types";
 import { Check, Notice, Pick, TierTag, useAction } from "./ui";
+import { TrashCard } from "./Trash";
 import { useParam } from "../../links";
 
 type Go = (area: string, page?: string) => void;
@@ -42,6 +43,7 @@ export function SmartScan({ go }: { go: Go }) {
         ]} />
         {sc.warnings.map((w) => <Notice key={w} tone="warn">{w}</Notice>)}
         {(mode === "review" || item) && <Review sc={sc} onReview={setReview} go={go} />}
+        {mode === "review" && !item && <TrashCard onChanged={hist.reload} />}
         {mode === "agent" && !item && <AgentData go={go} onReview={setReview} onChanged={rescan} />}
         {mode === "history" && !item && <HistoryPane h={hist.data} reload={() => { hist.reload(); scan.reload(); }} />}
         <ReviewDrawer req={review} onClose={() => setReview(null)} onDone={rescan} onResult={setResult} />
@@ -143,7 +145,9 @@ export function ReviewDrawer({ req, onClose, onDone, onResult }: { req: { entrie
   // The Trash is the default every time; deleting for good is chosen again for each cleanup.
   const [erase, setErase] = useState(false);
   const [tiers, setTiers] = useState<Tier[]>(["rebuildable"]);
-  useEffect(() => { setErase(false); setTiers(["rebuildable"]); }, [req]);
+  // Rows unticked here are left out: they are not sent, so they are neither moved nor deleted.
+  const [skip, setSkip] = useState<Set<string>>(new Set());
+  useEffect(() => { setErase(false); setTiers(["rebuildable"]); setSkip(new Set()); }, [req]);
   const permanent = erase ? tiers : [];
   const key = req ? req.entries.join("|") + "#" + req.buildOnly.join("|") + "#" + permanent.join("|") : "";
   const plan = useLoad(() => req ? call<Outcome>("disk", "clean", { entries: req.entries, build_only: req.buildOnly, permanent, confirm: false }, () => samplePlan(req.entries, false, permanent)) : Promise.resolve({ data: null as unknown as Outcome, sample: false }), [key]);
@@ -158,7 +162,10 @@ export function ReviewDrawer({ req, onClose, onDone, onResult }: { req: { entrie
   useEffect(() => { if (req) away.current = false; }, [req]);
   const close = () => { setAsk(false); if (moving) { away.current = true; onClose(); return; } if (done) { onDone(); if (done.removed > 0) onResult?.(done); } setRun(null); setDone(null); onClose(); };
   const p = plan.data?.plan;
-  const ok = p?.rows.filter((r) => !r.refused) ?? [], refused = p?.rows.filter((r) => r.refused) ?? [];
+  const every = p?.rows.filter((r) => !r.refused) ?? [], refused = p?.rows.filter((r) => r.refused) ?? [];
+  const ok = every.filter((r) => !skip.has(r.id));
+  const tick = (id: string, on: boolean) => setSkip((cur) => { const n = new Set(cur); if (on) n.delete(id); else n.add(id); return n; });
+  const entries = ok.map((r) => r.id), buildOnly = req ? req.buildOnly.filter((b) => entries.includes(b)) : [];
   const gone = ok.filter((r) => r.permanent), kept = ok.filter((r) => !r.permanent);
   const size = (rows: typeof ok) => bytes(rows.reduce((a, r) => a + r.bytes, 0));
   const items = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
@@ -169,7 +176,7 @@ export function ReviewDrawer({ req, onClose, onDone, onResult }: { req: { entrie
       items: ok.map((r) => ({ id: r.id, name: r.name, detail: gone.length && kept.length ? `${whatGoes(r)}, ${r.permanent ? "deleted for good" : "to the Trash"}` : whatGoes(r), bytes: r.bytes })),
       skipped: refused.map((r) => ({ name: r.name, why: r.refused! })) };
     setRun(started); keepRun(started, !gone.length);
-    const r = await act<Outcome>("clean", "disk", "clean", { entries: req!.entries, build_only: req!.buildOnly, permanent, confirm: true }, () => samplePlan(req!.entries, true, permanent));
+    const r = await act<Outcome>("clean", "disk", "clean", { entries, build_only: buildOnly, permanent, confirm: true }, () => samplePlan(entries, true, permanent));
     if (!r) { setRun(null); dropRun(started.taskKey); return; }
     // The core plans again before moving, so a row it refused this time did not move either.
     const why: Record<string, string> = {};
@@ -195,7 +202,7 @@ export function ReviewDrawer({ req, onClose, onDone, onResult }: { req: { entrie
       </>}</Removal>
       : plan.loading && !p ? <Loading compact label="Working out exactly what would move…" /> : plan.error ? <Notice tone="warn">{plan.error}</Notice> : p && <>
         <p className="dim">This is a dry run. Nothing has moved yet.</p>
-        <div className="summary"><b className="fig">{bytes(p.bytes)}</b><span className="dim">{p.count} item{p.count === 1 ? "" : "s"}{p.snapshots > 0 ? ` · ${p.snapshots} saved as a snapshot first` : ""}</span></div>
+        <div className="summary"><b className="fig">{size(ok)}</b><span className="dim">{ok.length} item{ok.length === 1 ? "" : "s"}{p.snapshots > 0 ? ` · ${p.snapshots} saved as a snapshot first` : ""}</span></div>
         <fieldset className="rm-how">
           <legend className="sr">What happens to these</legend>
           <label className={erase ? "" : "on"}><input type="radio" name="rm-how" checked={!erase} onChange={() => setErase(false)} /><span><b>Move to the Trash</b><small>You can put things back. Space returns when you empty the Trash.</small></span></label>
@@ -212,7 +219,10 @@ export function ReviewDrawer({ req, onClose, onDone, onResult }: { req: { entrie
             {gone.some((r) => r.tier === "on_remote") && <p className="dim small">What you pushed is still on the remote. Files git ignores, such as .env, are not.</p>}
           </div>}
         </fieldset>
-        <Table rows={ok} rowKey={(r) => r.id} cols={[
+        {every.length > 1 && <div className="acts"><span className="dim grow">{ok.length} of {every.length} ticked</span>
+          <Btn onClick={() => setSkip(new Set())} disabled={!skip.size}>Tick all</Btn><Btn onClick={() => setSkip(new Set(every.map((r) => r.id)))} disabled={!ok.length}>Untick all</Btn></div>}
+        <Table rows={every} rowKey={(r) => r.id} cols={[
+          { id: "c", label: "", width: "32px", render: (r) => <Check on={!skip.has(r.id)} label={`Include ${r.name}`} onChange={(v) => tick(r.id, v)} /> },
           { id: "n", label: "What", render: (r) => <div className="cell"><b className="trunc">{r.name}</b><small className="faint trunc">{whatGoes(r)}{r.permanent && <span className="bad">, deleted for good</span>}</small>
             <details className="paths"><summary>Show paths</summary><ul className="plain">{(r.action === "clear" ? [r.path] : r.paths).slice(0, 50).map((p) => <li key={p} className="mono small">{p}</li>)}</ul></details></div> },
           { id: "t", label: "Trust", render: (r) => <TierTag tier={r.tier} /> },

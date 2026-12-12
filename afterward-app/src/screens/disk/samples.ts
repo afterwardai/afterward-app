@@ -100,3 +100,23 @@ export const sampleRuns = (): T.RuleRun[] => [
 ];
 export const sampleRulePreview = (id: string): T.RuleRun => ({ time: new Date().toISOString(), rule: id, name: id, mode: "dry_run", bytes: id === "build" ? 21 * GB : id === "merged" ? 3.3 * GB : id === "docker" ? 5.8 * GB : 0.4 * GB, count: 2, notes: [] });
 export const sampleSettings = (): T.Settings => ({ settings: { floor_gb: 50, rate_gb: 10, stale_days: 14, vault_days: 30, roots: [], allow_unattended: false, keep_days_claude: 60, keep_days_codex: 60 }, keep: [] });
+
+// ---- Trash ---------------------------------------------------------------------------------------------------------------
+export const sampleTrash = (): T.TrashScan => {
+  const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+  const items: T.TrashItem[] = [
+    { name: "old-api-server", bytes: 6.4e9, dir: true, changed: day(52), age_days: 52 },
+    { name: "Screen Recording 2026-10-02.mov", bytes: 2.1e9, dir: false, changed: day(61), age_days: 61 },
+    { name: "node_modules", bytes: 1.3e9, dir: true, changed: day(3), age_days: 3 },
+    { name: "llama-3-8b.Q4.gguf", bytes: 0.9e9, dir: false, changed: day(34), age_days: 34 },
+    { name: "export (3).zip", bytes: 120e6, dir: false, changed: day(1), age_days: 1 },
+    { name: "notes.txt", bytes: 4e3, dir: false, changed: day(9), age_days: 9 },
+  ];
+  const old = items.filter((i) => (i.age_days ?? 0) >= 30);
+  return { readable: true, why: null, count: items.length, bytes: items.reduce((a, i) => a + i.bytes, 0), items, old_bytes: old.reduce((a, i) => a + i.bytes, 0), old_count: old.length };
+};
+export const samplePlanTrash = (s: T.TrashScan, args: { older_than_days?: number; all?: boolean; names?: string[] }) => {
+  const list = s.items.filter((i) => args.all || (args.older_than_days !== undefined && (i.age_days ?? 0) >= args.older_than_days) || args.names?.includes(i.name));
+  return { dry_run: true, plan: { count: list.length, bytes: list.reduce((a, i) => a + i.bytes, 0), items: list } };
+};
+export const sampleEmptied = (p?: { count: number; bytes: number }): T.TrashEmptied => ({ count: p?.count ?? 0, bytes: p?.bytes ?? 0, failed: [] });

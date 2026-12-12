@@ -1,6 +1,7 @@
 //! Cleanup: the storage map, Smart scan, optimize and automations. Port of Cleanup/* from the Swift app.
-//! Every method that removes anything takes `confirm` (default false = a dry run that lists exactly what would move)
-//! and removes only by moving to the Trash through `crate::safety`.
+//! Every method that removes anything takes `confirm` (default false = a dry run that lists exactly what would go).
+//! Things go to the Trash through `crate::safety`; deleting for good is only for what the review drawer asks for by name,
+//! and for emptying the Trash itself (`trash` / `empty_trash`).
 use crate::json;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -16,6 +17,7 @@ pub mod optimize;
 pub mod scan;
 pub mod settings;
 pub mod storage;
+pub mod trash;
 pub mod util;
 pub mod vault;
 
@@ -369,6 +371,22 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             json(
                 json!({ "summary": log::summarize(&recs, today), "weeks": log::weeks_grid(weeks, today), "recent": recs.iter().rev().take(20).collect::<Vec<_>>(), "restores": restores, "archives": archive::list() }),
             )
+        }
+        "trash" => json(trash::scan(&home, chrono::Utc::now())),
+        "empty_trash" => {
+            let pick = trash::Pick {
+                names: strings(args, "names"),
+                older_than_days: args.get("older_than_days").and_then(|v| v.as_i64()).filter(|d| *d >= 0),
+                all: flag(args, "all"),
+            };
+            let plan = trash::plan(&home, chrono::Utc::now(), &pick)?;
+            if !flag(args, "confirm") {
+                return json(json!({ "dry_run": true, "plan": plan }));
+            }
+            let done = trash::empty(&home, &plan);
+            // The free space changed, so a scan from before is out of date.
+            *SCAN.lock().unwrap() = None;
+            json(json!({ "dry_run": false, "emptied": done }))
         }
         "show_trash" => {
             let bin = home.join(".Trash");

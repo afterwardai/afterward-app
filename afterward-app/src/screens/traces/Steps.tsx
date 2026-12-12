@@ -389,7 +389,7 @@ export function Fold({ end, children }: { end?: boolean; children: ReactNode }) 
 }
 
 /** The core writes an edit as the path, then "− old" and "+ new" blocks. */
-function Diff({ text }: { text: string }) {
+export function Diff({ text }: { text: string }) {
   let tone = "";
   return <pre className="tr-code" tabIndex={0}>{text.split("\n").map((line, n) => {
     if (line.startsWith("− ")) tone = "del"; else if (line.startsWith("+ ")) tone = "add";
@@ -398,4 +398,4 @@ function Diff({ text }: { text: string }) {
 }
 
 /** Tool input that is JSON reads better laid out; anything else stays as it was. */
-function pretty(s: string): string { const t = s.trim(); if (!/^[{[]/.test(t)) return s; try { return JSON.stringify(JSON.parse(t), null, 2); } catch { return s; } }
+export function pretty(s: string): string { const t = s.trim(); if (!/^[{[]/.test(t)) return s; try { return JSON.stringify(JSON.parse(t), null, 2); } catch { return s; } }

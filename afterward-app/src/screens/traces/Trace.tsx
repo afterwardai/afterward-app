@@ -10,6 +10,7 @@ import { Meter } from "./parts";
 import { CompareModal } from "./Compare";
 import { ShareModal } from "./Dialogs";
 import { Chat } from "./Chat";
+import { Waterfall } from "./Waterfall";
 import { Steps } from "./Steps";
 import { Summary } from "./Summary";
 import { Timeline } from "./Timeline";
@@ -17,7 +18,7 @@ import type { Filter } from "./layout";
 import { AgentLink, ProjectLink } from "../../links";
 import type { Detail, DetailBody, SessionRow } from "./types";
 
-type Tab = "summary" | "timeline" | "trace" | "messages" | "files" | "cost";
+type Tab = "summary" | "timeline" | "waterfall" | "trace" | "messages" | "files" | "cost";
 
 interface Props { row: SessionRow; others: SessionRow[]; onTrashed: () => void; toast: (t: string) => void }
 
@@ -39,7 +40,7 @@ export function TraceView({ row, others, onTrashed, toast }: Props) {
   if (usual > 0 && cost > usual * 2) flags.push(`${(cost / usual).toFixed(1)}× your usual cost`);
 
   return (
-    <div className={"tr-detail" + (tab === "trace" ? " fill" : "")}>
+    <div className={"tr-detail" + (tab === "trace" || tab === "waterfall" ? " fill" : "")}>
       <div className="tr-dhead">
         <div className="tr-titlerow">
           <h2 title={row.title}>{title}</h2>
@@ -71,11 +72,12 @@ export function TraceView({ row, others, onTrashed, toast }: Props) {
       {state.error ? <Card pad>{state.error}</Card> : !d ? <Loading label="Reading the session's log…" /> : (
         <>
           <div className="tr-bar">
-            {d.readable && <div className="tr-tabs"><Seg<Tab> value={tab} onChange={setTab} options={[{ id: "summary", label: "Summary" }, { id: "timeline", label: "Timeline" }, { id: "trace", label: "Steps" }, { id: "messages", label: "Messages" }, { id: "files", label: `Files ${d.detail.files.length}` }, { id: "cost", label: "Cost" }]} /></div>}
+            {d.readable && <div className="tr-tabs"><Seg<Tab> value={tab} onChange={setTab} options={[{ id: "summary", label: "Summary" }, { id: "timeline", label: "Timeline" }, { id: "waterfall", label: "Waterfall" }, { id: "trace", label: "Steps" }, { id: "messages", label: "Messages" }, { id: "files", label: `Files ${d.detail.files.length}` }, { id: "cost", label: "Cost" }]} /></div>}
           </div>
           {!d.readable ? <Card pad><b>Steps are available for Claude Code and OpenCode sessions</b><p className="dim">Everything in the list comes from {row.agent}'s own history: {int(row.tokens)} tokens, {money(row.cost)} at list prices. Its steps and messages are not recorded in a form that can be read in full.</p></Card> : <>
             {tab === "summary" && <Summary d={d} jump={(id) => { setSel(id); setFilter("all"); setTab("trace") }} open={(url) => tr("open_pr", { file, url }, () => ({})).catch((e) => toast(String(e)))} />}
             {tab === "timeline" && <Timeline d={d} open={(id) => { setSel(id); setFilter("all"); setTab("trace") }} />}
+            {tab === "waterfall" && <Waterfall d={d} open={(id) => { setSel(id); setFilter("all"); setTab("trace") }} />}
             {tab === "trace" && <Steps d={d} sel={sel} setSel={setSel} filter={filter} setFilter={setFilter} />}
             {tab === "messages" && <Chat b={d.detail} agent={d.agent} onOpen={(id) => { setSel(id); setFilter("all"); setTab("trace") }} />}
             {tab === "files" && <Files b={d.detail} />}

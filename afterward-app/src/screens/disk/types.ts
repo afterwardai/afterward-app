@@ -47,3 +47,7 @@ export interface Rule { id: string; name: string; title: string; detail: string;
 export interface RuleRun { time: string; rule: string; name: string; mode: "dry_run" | "manual" | "auto"; bytes: number; count: number; notes: string[] }
 export interface Rules { rules: Rule[]; allow_unattended: boolean }
 export interface Settings { settings: { floor_gb: number; rate_gb: number; stale_days: number; vault_days: number; roots: string[]; allow_unattended: boolean; keep_days_claude: number; keep_days_codex: number }; keep: string[] }
+
+export interface TrashItem { name: string; bytes: number; dir: boolean; changed: string | null; age_days: number | null }
+export interface TrashScan { readable: boolean; why: string | null; count: number; bytes: number; items: TrashItem[]; old_bytes: number; old_count: number }
+export interface TrashEmptied { count: number; bytes: number; failed: string[] }
