@@ -2,10 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<!-- Google Tag Manager. Cookies stay off: Google only gets cookieless pings. -->
+<!-- Google Tag Manager. Cookies stay off until the visitor allows them. -->
 <script>
 window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}
 gtag('consent','default',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});
+try{if(localStorage.getItem('analytics-consent')==='granted')gtag('consent','update',{analytics_storage:'granted'})}catch(e){}
 (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s);j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i;f.parentNode.insertBefore(j,f)})(window,document,'script','dataLayer','GTM-N7KF7T27');
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -365,6 +366,15 @@ footer{border-top-color:var(--line)}
 <meta name="twitter:description" content="A Mac app that shows every step and cost of your coding agent sessions, then finds the worktrees, build folders and caches they left on your disk.">
 <meta name="twitter:image" content="https://www.after-ward.com/og.png">
 <meta name="twitter:image:alt" content="Afterward: what your coding agents cost, and what they left behind">
+<style>
+.consent{position:fixed;left:16px;bottom:16px;z-index:50;width:360px;max-width:calc(100vw - 32px);padding:16px;background:var(--bg);border:1px solid var(--line);box-shadow:0 16px 32px -16px rgba(20,20,19,.3);font-size:14px;line-height:1.5}
+.consent[hidden]{display:none}
+.consent p{margin:0 0 12px;flex:none}
+.consent div{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.consent button{height:40px;border:1px solid var(--line);border-radius:0;background:var(--bg);color:var(--fg);font:inherit;cursor:pointer}
+.consent button:hover{border-color:var(--primary)}
+.linklike{border:0;padding:0;background:none;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+</style>
 </head>
 <body>
 <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-N7KF7T27" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
@@ -599,7 +609,7 @@ footer{border-top-color:var(--line)}
   <footer>
     <a class="brand" href="#"><svg width="22" height="22" viewBox="20 18 84 84" aria-hidden="true" style="flex: 0 0 auto;"><defs><linearGradient id="mk2" x1="22" y1="20" x2="98" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4F46E5"></stop><stop offset=".55" stop-color="#7C3AED"></stop><stop offset="1" stop-color="#06B6D4"></stop></linearGradient></defs><path d="M22 100L48 20H61L35 100H22Z" fill="#06B6D4" fill-opacity=".35"></path><path d="M42 100L68 20H82.5L102 100H86.5L75.5 55L57 100H42Z" fill="url(#mk2)"></path><circle cx="79.5" cy="87" r="7.5" fill="#06B6D4"></circle></svg>Afterward</a>
     <nav aria-label="Footer"><a href="#traces">Traces</a><a href="#cleanup">Cleanup</a><a href="#watch">Menu bar</a><a href="#safety">Safety</a><a href="#faq">Questions</a><a href="tutorials.html">Tutorials</a><a href="https://afterward-app-three.vercel.app/">Demo</a><a class="gh" href="https://github.com/afterwardai/afterward-app"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a></nav>
-    <p>Costs are estimates at list prices. Product names belong to their owners; Afterward is not affiliated with them.</p>
+    <p>Costs are estimates at list prices. Product names belong to their owners; Afterward is not affiliated with them. <button type="button" class="linklike" data-consent-open>Cookie settings</button></p>
   </footer>
 </main>
 
@@ -2342,6 +2352,30 @@ for (const stage of document.querySelectorAll("[data-haze]")) {
       flow.classList.remove("wait"); seen.disconnect();
     }, { threshold: 0.4 }).observe(flow);
   }
+})();
+</script>
+<section class="consent" id="consent" aria-label="Cookies" hidden>
+<p>Allow Google Analytics cookies, so we can count visits to this site?</p>
+<div><button type="button" data-consent="denied">Decline</button><button type="button" data-consent="granted">Allow</button></div>
+</section>
+<script>
+(function(){
+  var box=document.getElementById('consent'),key='analytics-consent',saved=null;
+  try{saved=localStorage.getItem(key)}catch(e){}
+  if(!saved)box.hidden=false;
+  document.addEventListener('click',function(e){
+    if(e.target.closest('[data-consent-open]')){box.hidden=false;return}
+    var b=e.target.closest('[data-consent]');if(!b)return;
+    var v=b.getAttribute('data-consent');
+    try{localStorage.setItem(key,v)}catch(e){}
+    gtag('consent','update',{analytics_storage:v});
+    if(v==='denied')document.cookie.split('; ').forEach(function(c){
+      var n=c.split('=')[0];if(n.indexOf('_ga')!==0)return;
+      var h=location.hostname.split('.');
+      ['',';domain='+location.hostname,';domain=.'+h.slice(-2).join('.')].forEach(function(d){document.cookie=n+'=;max-age=0;path=/'+d});
+    });
+    box.hidden=true;
+  });
 })();
 </script>
 </body>
