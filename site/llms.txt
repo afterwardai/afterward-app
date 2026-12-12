@@ -1,0 +1,20 @@
+# Afterward
+
+> A Mac app for people who code with agents. It shows what each coding agent session cost, and finds the worktrees, build folders and caches that Claude Code, Codex, Conductor and other agents left on your disk. It reads from your own disk and has no account.
+
+- Requires a Mac with Apple silicon. The app is not notarized yet.
+- Costs are estimates at public list prices, not a bill.
+- The Trash is the default for every cleanup, and you see the exact paths before anything is removed.
+
+## Docs
+
+- [Overview](https://www.after-ward.com/index.md): features, supported tools, safety, privacy and questions
+- [Tutorials](https://www.after-ward.com/tutorials.md): install, set up, clean up, read traces, run a safety check
+- [Everything in one file](https://www.after-ward.com/llms-full.txt)
+
+## Links
+
+- [Download for Mac](https://github.com/afterwardai/afterward-app/releases/latest/download/Afterward-arm64.dmg)
+- [Source code](https://github.com/afterwardai/afterward-app): MIT license
+- [Releases](https://github.com/afterwardai/afterward-app/releases)
+- [Report a problem](https://github.com/afterwardai/afterward-app/issues)

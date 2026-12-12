@@ -1,4 +1,5 @@
+# Agents: a plain-text summary of this site is at https://www.after-ward.com/llms.txt
 User-agent: *
 Allow: /
 
-Sitemap: https://app.after-ward.com/sitemap.xml
+Sitemap: https://www.after-ward.com/sitemap.xml
