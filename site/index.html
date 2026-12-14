@@ -478,6 +478,10 @@ html main.wrap>section.part{margin-inline:-40px!important;padding-inline:40px!im
 html main .panel,html main .shelf,html main .menushelf,html main .guide .pic{background:var(--sec)!important}
 html main .panel,html main .shelf,html main .menushelf{border:1px solid var(--line)!important;border-radius:var(--r-m)!important;margin-inline:0!important;width:auto!important;max-width:100%!important;left:auto!important;transform:none!important;padding:clamp(12px,2.6vw,32px)!important}
 #consent{border-radius:var(--r-m)}#consent button{border-radius:var(--r-s)}
+/* product video */
+.watchit{padding:104px 0 0}
+.watchit p{color:var(--muted);margin-top:12px;max-width:60ch}
+.watchit video{display:block;width:100%;height:auto;margin-top:32px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--bg)}
 </style>
 </head>
 <body>
@@ -512,6 +516,15 @@ html main .panel,html main .shelf,html main .menushelf{border:1px solid var(--li
   <section class="say" aria-labelledby="say-h">
     <h2 id="say-h">Your agents do the work <span aria-hidden="true"><i class="lg lg-claude"></i><i class="lg lg-codex"></i><i class="lg lg-pi"></i></span></h2>
     <p>Afterward keeps the books. Every prompt has a price. Every worktree, build folder and cache is accounted for. Work saved only on your Mac is never cleared unless you pick it.</p>
+  </section>
+
+  <section class="watchit" id="video" aria-labelledby="video-h">
+    <h2 id="video-h" class="big">Watch it work</h2>
+    <p>Forty seconds, from clearing disk space to the price of one session. Shown with example data, no sound.</p>
+    <video controls muted playsinline preload="none" poster="demo-poster.jpg" width="1920" height="1080">
+      <source src="demo.mp4" type="video/mp4">
+      <a href="demo.mp4">Download the video</a>
+    </video>
   </section>
 
   <section class="asks" aria-labelledby="asks-h">
