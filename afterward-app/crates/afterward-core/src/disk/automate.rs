@@ -385,7 +385,8 @@ mod tests {
     }
     #[test]
     fn update_is_clamped_and_unknown_ids_fail() {
-        std::env::set_var("AFTERWARD_DATA", std::env::temp_dir().join(format!("afterward-test-rules-{}", std::process::id())));
+        let t = tempfile::tempdir().unwrap();
+        let _data = crate::base::paths::own_data_dir(t.path().to_path_buf());
         assert!(update("nope", Some(true), None, None).is_err());
         let r = update("build", Some(true), Some(99_999), None).unwrap();
         assert!(r.enabled && r.days == 3650 && r.next.is_some());

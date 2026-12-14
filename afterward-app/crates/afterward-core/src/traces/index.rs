@@ -573,7 +573,7 @@ mod tests {
             r#"{"message":{"role":"user","content":"do pi thing"}}"#.to_string(),
             r#"{"message":{"role":"assistant","timestamp":1800000000000,"model":"m","usage":{"input":10,"output":5,"cacheRead":0,"cacheWrite":0,"cost":{"total":0.5}}}}"#.to_string(),
         ]);
-        std::env::set_var("AFTERWARD_DATA", d.path().join("data"));
+        let _data = crate::base::paths::own_data_dir(d.path().join("data"));
         let sessions = load(&roots(d.path()), 3650);
         assert_eq!(sessions.len(), 3, "agent-1.jsonl folds into A");
         let a = sessions.iter().find(|s| s.agent() == "Claude").unwrap();
@@ -612,7 +612,7 @@ mod tests {
         // One helper, one nested under a workflow; "m1" is a copy of the session's own message.
         put(&d.path().join("claude/-p/b/subagents/agent-1.jsonl"), &[said("m1", true), said("h1", true)]);
         put(&d.path().join("claude/-p/b/subagents/workflows/w/agent-2.jsonl"), &[said("h2", true)]);
-        std::env::set_var("AFTERWARD_DATA", d.path().join("data"));
+        let _data = crate::base::paths::own_data_dir(d.path().join("data"));
         let sessions = load(&roots(d.path()), 3650);
         assert_eq!(sessions.len(), 1);
         let each = pricing::cost("claude-sonnet-5", 1000, 100, 0, 0);

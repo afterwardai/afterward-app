@@ -293,7 +293,6 @@ mod tests {
         if !have_git() {
             return;
         }
-        std::env::set_var("AFTERWARD_DATA", std::env::temp_dir().join(format!("afterward-test-{}", std::process::id())));
         let t = tempfile::tempdir().unwrap();
         let home = t.path().canonicalize().unwrap();
         let (repo, wt, trash) = (home.join("Developer/app"), home.join("Developer/app-feat"), home.join("trashed-app-feat"));

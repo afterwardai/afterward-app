@@ -368,7 +368,6 @@ pub mod tests {
         if !have_git() {
             return None;
         }
-        std::env::set_var("AFTERWARD_DATA", std::env::temp_dir().join(format!("afterward-test-{}", std::process::id())));
         let t = tempfile::tempdir().unwrap();
         let home = fixture(t.path());
         let s = scan::scan(&Opts::sandbox(&home));

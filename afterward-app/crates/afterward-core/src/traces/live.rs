@@ -788,7 +788,7 @@ mod tests {
 {"type":"assistant","timestamp":"2026-01-01T00:00:05Z","message":{"id":"m","model":"claude-sonnet-5","usage":{"input_tokens":10,"output_tokens":10},"content":[{"type":"tool_use","id":"t","name":"Bash","input":{"command":"ls"}}]}}
 "#;
         std::fs::write(dir.join("s.jsonl"), log).unwrap();
-        std::env::set_var("AFTERWARD_DATA", d.path().join("data"));
+        let _data = crate::base::paths::own_data_dir(d.path().join("data"));
         let mut agents = scan_agents(&[proc(10, 1, 0.0, "claude")], 0, 1100);
         // make the log look old so state comes from the tail, not from "touched a moment ago"
         let old = SystemTime::now() - Duration::from_secs(600);
