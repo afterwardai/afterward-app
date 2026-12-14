@@ -1,12 +1,13 @@
 :root {
-  --bg: #fafaf7; --card: #fafaf7; --sec: #f1f0ea; --fg: #141413; --muted: #4a4a48; --faint: #6e6e6a; --line: #d8d7d0;
+  --bg: #f7f7f4; --card: #fff; --sec: #eeeee9; --fg: #1d1d1b; --muted: #4a4a48; --faint: #6e6e6a; --line: #e1e1da;
+  --action: #1f1f1e; --action-hover: #000; --on-action: #fff; --r-s: 7px; --r-m: 10px;
   --primary: #4f46e5; --primary-tint: #e0e2ff; --on-primary: #fff; --warn: #92400e; --warn-bg: #fbf0dc; --ok: #15803d; --bad: #b0463b;
-  --ink-spark: #6f6f6a; --shadow: none; --display: "Instrument Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, system-ui, sans-serif;
+  --ink-spark: #6f6f6a; --shadow: none; --display: "Helvetica Neue", -apple-system, BlinkMacSystemFont, Arial, sans-serif;
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #0e0e10; --card: #151518; --sec: #1c1c20; --fg: #ededf0; --muted: #a1a1aa; --faint: #8a8a95; --line: #26262b; --primary: #7480ff; --primary-tint: #1b1c33; --on-primary: #0e0e10; --warn: #e5a13a; --warn-bg: #2a2112; --bad: #e08a7e; --ink-spark: #9a9aa5; --shadow: 0 0 0 1px #26262b; }
+  :root { --bg: #0e0e10; --card: #151518; --sec: #1c1c20; --fg: #ededf0; --muted: #a1a1aa; --faint: #8a8a95; --line: #26262b; --primary: #7480ff; --primary-tint: #1b1c33; --on-primary: #0e0e10; --warn: #e5a13a; --warn-bg: #2a2112; --bad: #e08a7e; --ink-spark: #9a9aa5; --action: #ededf0; --action-hover: #fff; --on-action: #0e0e10; --shadow: 0 0 0 1px #26262b; }
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
@@ -357,3 +358,19 @@ html.is-popover, html.is-popover body { background: transparent; overflow: hidde
 .td-acts .btn { width: 30px; height: 30px; padding: 0; border-radius: 0; }
 .td-more { margin: 0; padding: 4px 20px 8px; font-size: 12px; } .td-more button { border: 0; background: none; padding: 0; color: var(--primary); font: inherit; cursor: pointer; } .td-more button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .td-memhead { display: flex; align-items: baseline; gap: 6px; font-size: 12px; } .td-memhead > :nth-child(2) { margin-right: auto; } .td-swap { color: var(--warn); font-weight: 600; }
+
+/* Soft corners and ink actions. Indigo stays for data and selection.
+   `:not(z)` lifts these above the square defaults, including screen styles loaded later. */
+:is(.card, .sb-menu, .ld-rows, .ld-tiles i, .md pre, .md-table, .sf-item pre, .notice, .cd, .tm-box, .lastrun,
+  .in-tiles, .in-cell, .lib-note, .lib-agree, .lib-running, .ob-list, .tr-menu > div, .tr-tip, .tr-code, .tr-json,
+  .trs-alert, .tl-card, .tl-tip, .cx-verdict, .cx-read, .tr-bubble, .ch-bubble, .ch-calls, .ch-fold, .lim-tile,
+  .dock-fly, .dock-inbox, .tr-toast, .trm-said, .rm-how > label):not(z) { border-radius: var(--r-m); }
+:is(.btn, .sb-pick, .sb-opt, .ni, .sb-sub button, .search, select, textarea, input:not([type=checkbox], [type=radio], [type=range]),
+  .seg, .tag, .key, .glyph, .tlogo, .sample, .tr-chip, .lib-chips button, .tr-flag, .pick, .ntf-mark, .pop-icon,
+  .lib-ico.letter, .lib-rail > button, .ntf-row:focus-visible, kbd):not(z) { border-radius: var(--r-s); }
+:is(.seg button):not(z) { border-radius: calc(var(--r-s) - 2px); }
+:is(.bar, .meter, .td-meter, .tr-meter, .cr-meter, .lib-meter, .tm-tile, .tm-key, .sw, .stack, .in-track, .mc-level .bar):not(z) { border-radius: 3px; }
+.in-tiles:not(z) { overflow: hidden; }
+.btn.primary:not(z) { --tone: var(--action); color: var(--on-action); border-color: var(--action); }
+.btn.primary:not(z):hover:not(:disabled) { border-color: var(--action-hover); background: var(--action-hover); filter: none; }
+h1:not(z), h2:not(z), .lead:not(z) { font-weight: 500; }
