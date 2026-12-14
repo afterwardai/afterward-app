@@ -78,6 +78,6 @@ function Body({ d, reload }: { d: DockerReport; reload: () => void }) {
       <p className="lib-note">{KINDS.find((k) => k.id === cur.kind)?.why}</p>
       <dl className="kv"><dt>Kind</dt><dd>{KINDS.find((k) => k.id === cur.kind)?.title}</dd><dt>Details</dt><dd>{cur.detail}</dd><dt>Size</dt><dd>{cur.bytes ? bytes(cur.bytes) : "Not reported"}</dd><dt>Command</dt><dd className="mono">{cur.command}</dd></dl>
       <Btn onClick={() => pick.toggle(cur.key)}>{pick.has(cur.key) ? "Take out of the selection" : "Add to the selection"}</Btn></>}</Drawer>
-    <ActionUI a={act} trash={false} title={(o) => `Run ${plural(o.items.length, "docker command")}?`} confirm={(o) => `Remove ${bytes(o.bytes)}`} />
+    <ActionUI a={act} title={(o) => `Run ${plural(o.items.length, "docker command")}?`} confirm={(o) => `Remove ${bytes(o.bytes)}`} />
   </>;
 }

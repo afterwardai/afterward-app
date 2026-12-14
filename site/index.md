@@ -44,8 +44,8 @@ Plain git worktrees are found whatever made them.
 ## How deleting works
 
 1. **Review.** Each cleanup opens with the exact paths and sizes.
-2. **Confirm.** The Trash is the default. Permanent delete is chosen for one cleanup at a time.
-3. **Restore.** Put items back from the Trash until you empty it.
+2. **Confirm.** Permanent delete is selected by default. You can choose the Trash before you confirm. Automations always use the Trash.
+3. **Restore.** If you chose the Trash, put items back until you empty it. A permanent delete cannot be undone.
 
 Main checkouts are never removed, only their build folders. A workspace with uncommitted changes is never marked safe, and gets a recovery snapshot before it goes. A workspace with a running agent is skipped. Work saved only on your Mac is not selected.
 
@@ -55,7 +55,7 @@ Afterward does not upload your logs or code. It runs `git`, and the GitHub CLI i
 
 ## Questions
 
-**Will it delete work I care about?** You see the exact paths first, files go to the Trash unless you choose otherwise, and running workspaces are skipped. Work saved only on your Mac is not selected.
+**Will it delete work I care about?** You see the exact paths first and running workspaces are skipped. What you confirm is deleted for good unless you choose the Trash. Work saved only on your Mac is not selected.
 
 **Are the costs my real bill?** No. They are estimates at public list prices. On a subscription, read them as how much you used.
 

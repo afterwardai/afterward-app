@@ -76,14 +76,14 @@ function Large() {
       ? <div className="empty">Nothing matches this filter. <Btn onClick={() => { setFlt("100"); setQ(""); }}>Show everything over 100 MB</Btn></div>
       : <Table cols={cols} rows={rows} rowKey={(x) => x.path} onRow={(x) => setOpen(x.path)} selected={open} />}</Card>
     <div className="lib-sel"><span className="dim">{picked.length ? `${plural(picked.length, "file")} selected · ${bytes(picked.reduce((a, x) => a + x.bytes, 0))}` : `${plural(rows.length, "file")} · ${bytes(rows.reduce((a, x) => a + x.bytes, 0))}`}</span>
-      <Btn primary icon="trash" disabled={!picked.length || act.busy} onClick={() => act.review({ paths: picked.map((x) => x.path) })}>Review {picked.length} for the Trash</Btn></div>
+      <Btn primary icon="trash" disabled={!picked.length || act.busy} onClick={() => act.review({ paths: picked.map((x) => x.path) })}>Review removal of {picked.length}</Btn></div>
     <Drawer open={!!open && !cur && !!state.data} onClose={() => setOpen(null)} title="Not found"><p className="dim">This file is not among the large files on this Mac now.</p></Drawer>
     <Drawer open={!!cur} onClose={() => setOpen(null)} title={cur?.name}>{cur && <>
       <div className="lib-tags"><TierTag tier={cur.tier} label={cur.regret} />{(cur.days_unused ?? 0) >= 365 && <Tag>Not opened in a year</Tag>}</div>
       <dl className="kv"><dt>Kind</dt><dd>{cur.kind}</dd><dt>Size</dt><dd>{bytes(cur.bytes)}</dd><dt>Where</dt><dd className="mono">{cur.folder}</dd><dt>Last opened</dt><dd>{since(cur.opened, "Unknown")}</dd></dl>
-      <p className="lib-note">{cur.tier === "rebuildable" ? "Safe to remove. Download it again from the vendor." : "Check before you remove. Nothing else has a copy. In the Trash you can put it back."}</p>
-      <Btn icon="trash" primary disabled={act.busy} onClick={() => act.review({ paths: [cur.path] })}>Review move to Trash · {bytes(cur.bytes)}</Btn></>}</Drawer>
-    <ActionUI a={act} title={(o) => `Move ${o.items.length === 1 ? o.items[0].name : plural(o.items.length, "item")} to the Trash?`} confirm={(o) => `Move ${bytes(o.bytes)} to the Trash`} />
+      <p className="lib-note">{cur.tier === "rebuildable" ? "Safe to remove. Download it again from the vendor." : "Check before you remove. Nothing else has a copy."}</p>
+      <Btn icon="trash" primary disabled={act.busy} onClick={() => act.review({ paths: [cur.path] })}>Review removal · {bytes(cur.bytes)}</Btn></>}</Drawer>
+    <ActionUI a={act} title={(o) => `Remove ${o.items.length === 1 ? o.items[0].name : plural(o.items.length, "item")}?`} />
   </>;
 }
 
@@ -117,12 +117,12 @@ function Dups() {
         <ul className="lib-list pad-x" role="radiogroup" aria-label="Copy to keep">{g.files.map((x) => <li key={x.path}>
           <input type="radio" className="lib-check" name={g.hash} checked={keeper(g) === x.path} onChange={() => setKeep({ ...keep, [g.hash]: x.path })} aria-label={`Keep ${x.path}`} />
           <span className="grow"><b>{x.name}</b><small className="mono dim">{x.folder}</small></span>
-          {keeper(g) === x.path ? <Tag tone="green">Keep</Tag> : <Tag>Move to Trash</Tag>}<span className="dim num">{since(x.modified, "")}</span></li>)}</ul>
+          {keeper(g) === x.path ? <Tag tone="green">Keep</Tag> : <Tag>Remove</Tag>}<span className="dim num">{since(x.modified, "")}</span></li>)}</ul>
       </Card>)}
-      <div className="lib-sel"><span className="dim">Afterward never removes the last copy: the copy marked Keep stays, and each file is compared again before it moves.</span>
+      <div className="lib-sel"><span className="dim">Afterward never removes the last copy: the copy marked Keep stays, and each file is compared again before it is removed.</span>
         <Btn icon="trash" primary disabled={act.busy} onClick={() => act.review({ groups: plan })}>Review {plural(d.duplicate_files, "duplicate")} · {bytes(total)}</Btn></div>
     </>}
-    <ActionUI a={act} title={(o) => `Move ${plural(o.items.length, "duplicate")} to the Trash?`} confirm={(o) => `Move ${bytes(o.bytes)} to the Trash`} />
+    <ActionUI a={act} title={(o) => `Remove ${plural(o.items.length, "duplicate")}?`} />
   </>;
 }
 

@@ -131,7 +131,7 @@ function CleanupTab({ p, set, go }: { p: Prefs; set: Set; go: Go }) {
   return (
     <>
       <Group>
-        <Row title="Cleanup moves things to the Trash" hint="To delete for good instead, choose it in the review before you clean."><Tag>Default</Tag></Row>
+        <Row title="Cleanup deletes permanently" hint="To keep a way back, choose Move to the Trash before you confirm. Automations always use the Trash."><Tag>Default</Tag></Row>
         <Row title="Skip folders an agent has open" hint="Not a setting."><Tag>Always</Tag></Row>
         <Row title="Snapshots of unsaved work" hint="Kept until you delete them, under Automations, Saved snapshots."><Tag>Kept</Tag></Row>
       </Group>

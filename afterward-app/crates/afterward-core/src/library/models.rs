@@ -498,7 +498,7 @@ pub fn remove_with(
         }
     }
     out.settle(g);
-    out.execute(g);
+    out.execute(g, arg_bool(args, "permanent"));
     if out.confirm {
         for p in out.items.clone().iter().filter(|p| p.command.is_some()) {
             let tag = items.iter().find(|m| m.id == p.path).and_then(|m| m.ollama_tag.clone()).unwrap_or_default();
@@ -561,18 +561,19 @@ fn copy_tree(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// `{ id: path, dest: folder, confirm, extra? }`: copy the model to `dest`, check the copy, move the original to the
-/// Trash, then leave a link at the old path so every tool still finds it. Without `confirm` it only reports the plan.
+/// `{ id: path, dest: folder, confirm, permanent?, extra? }`: copy the model to `dest`, check the copy, delete the original
+/// (or move it to the Trash unless `permanent`), then leave a link at the old path so every tool still finds it. Without `confirm` it only reports the plan.
 pub fn move_to(args: &Value) -> Result<Value, String> {
     let roots = Roots::real(extra_from(args));
     let items = scan_roots(&roots, SystemTime::now()).items;
     let id = arg_str(args, "id").ok_or("id is required")?;
     let dest = arg_str(args, "dest").ok_or("dest is required")?;
     let m = items.iter().find(|m| m.id == id).ok_or("Not a model Afterward found.")?;
-    crate::json(move_with(m, Path::new(dest), arg_bool(args, "confirm"), &Guard::real(), free_space(Path::new(dest))))
+    let (confirm, permanent) = (arg_bool(args, "confirm"), arg_bool(args, "permanent"));
+    crate::json(move_with(m, Path::new(dest), confirm, permanent, &Guard::real(), free_space(Path::new(dest))))
 }
 
-pub fn move_with(m: &Model, dest_dir: &Path, confirm: bool, g: &Guard, dest_free: Option<u64>) -> MovePlan {
+pub fn move_with(m: &Model, dest_dir: &Path, confirm: bool, permanent: bool, g: &Guard, dest_free: Option<u64>) -> MovePlan {
     let src = Path::new(&m.path);
     let to = dest_dir.join(src.file_name().unwrap_or_default());
     let mut p = MovePlan {
@@ -625,15 +626,15 @@ pub fn move_with(m: &Model, dest_dir: &Path, confirm: bool, g: &Guard, dest_free
         p.ok = false;
         return p;
     }
-    if let Err(e) = (g.trash)(&a) {
-        p.error = Some(format!("The copy is on the drive, but the original could not be moved to the Trash: {e}"));
+    if let Err(e) = g.remover(permanent)(&a) {
+        p.error = Some(format!("The copy is on the drive, but the original could not be removed: {e}"));
         p.ok = false;
         return p;
     }
-    p.original_in_trash = true;
+    p.original_in_trash = !permanent;
     #[cfg(unix)]
     if let Err(e) = std::os::unix::fs::symlink(&b, &a) {
-        p.error = Some(format!("Copied, and the original is in the Trash, but the link could not be made: {e}"));
+        p.error = Some(format!("Copied, and the original is removed, but the link could not be made: {e}"));
         p.ok = false;
         return p;
     }
@@ -765,7 +766,7 @@ mod tests {
         let items = scan_roots(&r, SystemTime::now()).items;
         let id = |n: &str| items.iter().find(|m| m.name == n).unwrap().id.clone();
         let trash = fake_trash(t.path().join("bin"));
-        let g = Guard { protected: &never_protected, trash: &trash };
+        let g = Guard { protected: &never_protected, trash: &trash, erase: &crate::safety::erase_unchecked };
         let ran = std::cell::RefCell::new(vec![]);
         let exec = |tag: &str| {
             ran.borrow_mut().push(tag.to_string());
@@ -797,13 +798,13 @@ mod tests {
         let drive = t.path().join("Volumes/Archive");
         fs::create_dir_all(&drive).unwrap();
         let trash = fake_trash(t.path().join("bin"));
-        let g = Guard { protected: &never_protected, trash: &trash };
+        let g = Guard { protected: &never_protected, trash: &trash, erase: &crate::safety::erase_unchecked };
         let m = items.iter().find(|m| m.name == "sd_xl.safetensors").unwrap();
-        let plan = move_with(m, &drive, false, &g, Some(u64::MAX));
+        let plan = move_with(m, &drive, false, false, &g, Some(u64::MAX));
         assert!(plan.ok && !plan.done && Path::new(&m.path).is_file(), "dry run changes nothing");
-        let low = move_with(m, &drive, true, &g, Some(1000));
+        let low = move_with(m, &drive, true, false, &g, Some(1000));
         assert!(!low.ok && !low.problems.is_empty() && Path::new(&m.path).is_file());
-        let done = move_with(m, &drive, true, &g, Some(u64::MAX));
+        let done = move_with(m, &drive, true, false, &g, Some(u64::MAX));
         assert!(done.done, "{:?}", done);
         assert!(drive.join("sd_xl.safetensors").is_file());
         assert!(fs::symlink_metadata(&m.path).unwrap().file_type().is_symlink());
@@ -814,11 +815,11 @@ mod tests {
         assert!(l.linked_to.is_some() && l.local_bytes == 0 && !l.can_move);
         // Moving a folder model keeps its structure.
         let q = items.iter().find(|m| m.name == "mlx-community/Qwen-4bit").unwrap();
-        let moved = move_with(q, &drive, true, &g, Some(u64::MAX));
+        let moved = move_with(q, &drive, true, false, &g, Some(u64::MAX));
         assert!(moved.done, "{:?}", moved);
         assert!(drive.join("Qwen-4bit/model-00002.safetensors").is_file());
         // Ollama models cannot be moved by file.
         let o = items.iter().find(|m| m.name == "llama3:8b").unwrap();
-        assert!(!move_with(o, &drive, true, &g, None).ok);
+        assert!(!move_with(o, &drive, true, false, &g, None).ok);
     }
 }

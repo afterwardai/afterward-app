@@ -1,7 +1,8 @@
 //! Deletion guard shared by every module that removes files. Port of Cleaner.refusal / Prefs.isKept in the Swift app.
 //! Rules: nothing is removed unless it sits at least two levels below the home folder after symlinks are resolved,
-//! nothing in the user's keep list is removed, and "removed" means "moved to the Trash". The one exception is `erase`, which
-//! only Cleanup calls, and only for the kinds of items the user chose to delete for good in that run.
+//! nothing in the user's keep list is removed, and a removal is either `trash` or
+//! `erase` (deleted for good). `erase` runs only when the request says so: the app asks for it unless the user picks the Trash.
+//! A request that says nothing means the Trash, which is what automations send.
 use std::path::{Path, PathBuf};
 
 const KEEP_FILE: &str = "keep-folders.json";

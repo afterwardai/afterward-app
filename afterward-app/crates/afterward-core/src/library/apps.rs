@@ -468,7 +468,7 @@ pub fn remove_with(args: &Value, env: &Env, guard: &Guard, now: SystemTime) -> O
         out.skip(b.path, "Outside the Applications folders and ~/Library.");
     }
     out.settle(guard);
-    out.execute(guard);
+    out.execute(guard, arg_bool(args, "permanent"));
     out
 }
 
@@ -579,7 +579,7 @@ mod tests {
         let env = fixture(t.path());
         let bin = t.path().join("bin");
         let trash = fake_trash(bin.clone());
-        let g = Guard { protected: &never_protected, trash: &trash };
+        let g = Guard { protected: &never_protected, trash: &trash, erase: &crate::safety::erase_unchecked };
         let figma = t.path().join("Applications/Figma.app").to_string_lossy().into_owned();
         let mail = t.path().join("Applications/Mail.app").to_string_lossy().into_owned();
         let args = json!({ "apps": [{ "path": figma, "include_bundle": true }, { "path": mail, "include_bundle": true }, { "path": "/etc/passwd", "include_bundle": true }] });
@@ -606,7 +606,7 @@ mod tests {
         env.running = vec![figma.join("Contents/MacOS/Figma")];
         let bin = t.path().join("bin");
         let trash = fake_trash(bin);
-        let g = Guard { protected: &never_protected, trash: &trash };
+        let g = Guard { protected: &never_protected, trash: &trash, erase: &crate::safety::erase_unchecked };
         let outside = t.path().join("precious.txt");
         write(&outside, b"mine");
         let args = json!({ "apps": [{ "path": figma.to_string_lossy(), "include_bundle": true }] });
@@ -623,7 +623,7 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let env = fixture(t.path());
         let trash = fake_trash(t.path().join("bin"));
-        let g = Guard { protected: &never_protected, trash: &trash };
+        let g = Guard { protected: &never_protected, trash: &trash, erase: &crate::safety::erase_unchecked };
         let future = SystemTime::now() + Duration::from_secs(30 * 86_400);
         let args = json!({ "confirm": true, "orphans": ["com.gone.oldapp", "com.figma.Other", "com.apple.mail"] });
         let r = remove_with(&args, &env, &g, future);

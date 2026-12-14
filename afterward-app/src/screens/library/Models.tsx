@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Btn, Card, Drawer, Page, Table, Tag, useLoad, type Col } from "../../kit";
+import { Btn, Card, Drawer, HowToRemove, Page, Table, Tag, useLoad, type Col } from "../../kit";
 import { call } from "../../api";
 import { bytes } from "../../format";
 import { ActionUI, Check, Meter, plural, sampleOutcome, SearchBox, since, tilde, useAction, useSet } from "./shared";
@@ -118,14 +118,15 @@ function Inspector({ m, all, drives, folders, act, reload }: { m: Model; all: Mo
   const [plan, setPlan] = useState<{ p: MovePlan; sample: boolean } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [forGood, setForGood] = useState(true);
   const twins = m.duplicate_of.map((p) => all.find((x) => x.path === p)).filter(Boolean) as Model[];
   const sampleMove = (): MovePlan => ({ confirm: false, ok: true, from: m.path, to: `${dest}/${m.name}`, bytes: m.local_bytes, dest_free: 820e9, problems: [], done: false, error: null, original_in_trash: false });
-  const preview = async () => { setBusy(true); setMsg(null); try { const r = await call<MovePlan>("library", "models_move", { id: m.id, dest, extra: folders, confirm: false }, sampleMove); setPlan({ p: r.data, sample: r.sample }); } catch (e) { setMsg(String(e)); } finally { setBusy(false); } };
+  const preview = async () => { setBusy(true); setMsg(null); setForGood(true); try { const r = await call<MovePlan>("library", "models_move", { id: m.id, dest, extra: folders, confirm: false }, sampleMove); setPlan({ p: r.data, sample: r.sample }); } catch (e) { setMsg(String(e)); } finally { setBusy(false); } };
   const go = async () => {
     if (!plan) return; setBusy(true);
     try {
       if (plan.sample) setMsg("Sample data: nothing was moved.");
-      else { const r = await call<MovePlan>("library", "models_move", { id: m.id, dest, extra: folders, confirm: true }, sampleMove); setMsg(r.data.done ? `Moved to ${tilde(r.data.to)}. A link stays at the old path.` : r.data.error ?? r.data.problems.join(" ")); if (r.data.done) reload(); }
+      else { const r = await call<MovePlan>("library", "models_move", { id: m.id, dest, extra: folders, permanent: forGood, confirm: true }, sampleMove); setMsg(r.data.done ? `Moved to ${tilde(r.data.to)}. A link stays at the old path.` : r.data.error ?? r.data.problems.join(" ")); if (r.data.done) reload(); }
       setPlan(null);
     } catch (e) { setMsg(String(e)); } finally { setBusy(false); }
   };
@@ -135,14 +136,15 @@ function Inspector({ m, all, drives, folders, act, reload }: { m: Model; all: Mo
     {m.advice && <p className="lib-note"><b>Suggestion.</b> {m.advice}</p>}
     {twins.length > 0 && <><b>Same content as</b><ul className="lib-list">{twins.map((t) => <li key={t.id}><span className="grow"><b><Link to={href("cleanup", "models", { model: t.id })}>{t.name}</Link></b><small className="mono dim">{t.shown_path}</small></span><Tag>{t.source_label}</Tag><span className="num">{bytes(t.bytes)}</span></li>)}</ul></>}
     <p className="lib-note">{note(m)}</p>
-    {!m.linked_to && <div className="lib-stack"><Btn icon="trash" primary disabled={act.busy} onClick={() => act.review({ ids: [m.id], extra: folders })}>{m.ollama_tag ? `Review ollama rm · ${bytes(m.bytes)}` : `Review move to Trash · ${bytes(m.bytes)}`}</Btn></div>}
-    {m.can_move && <div className="lib-move"><b>Move to a drive</b><p className="dim">Copies the model, checks the copy, moves the original to the Trash and leaves a link, so every tool still finds it.</p>
+    {!m.linked_to && <div className="lib-stack"><Btn icon="trash" primary disabled={act.busy} onClick={() => act.review({ ids: [m.id], extra: folders })}>{m.ollama_tag ? `Review ollama rm · ${bytes(m.bytes)}` : `Review removal · ${bytes(m.bytes)}`}</Btn></div>}
+    {m.can_move && <div className="lib-move"><b>Move to a drive</b><p className="dim">Copies the model, checks the copy, removes the original and leaves a link, so every tool still finds it.</p>
       {drives.length > 0 && <select className="search" aria-label="Drive" value={drives.some((x) => x.path === dest) ? dest : ""} onChange={(e) => { setDest(e.target.value); setPlan(null); }}><option value="" disabled>Pick a drive</option>{drives.map((x) => <option key={x.path} value={x.path}>{x.name} · {bytes(x.free)} free</option>)}</select>}
       <input className="search" placeholder="/Volumes/Archive/models" aria-label="Folder to move the model into" value={dest} onChange={(e) => { setDest(e.target.value); setPlan(null); }} />
       <Btn icon="scan" disabled={!dest || busy} onClick={preview}>Check the move</Btn>
       {plan && <div className="lib-plan"><p><b>{plan.p.ok ? `Ready: ${bytes(plan.p.bytes)} to ${tilde(plan.p.to)}` : "Cannot move yet"}</b>{plan.p.dest_free != null && <span className="dim"> · {bytes(plan.p.dest_free)} free there</span>}</p>
         {plan.p.problems.map((p) => <p key={p} className="lib-warn">{p}</p>)}{plan.sample && <p className="lib-note">Sample data: confirming moves nothing.</p>}
-        <Btn icon="trash" primary disabled={!plan.p.ok || busy} onClick={go}>Copy, then move the original to the Trash</Btn></div>}
+        <HowToRemove permanent={forGood} onChange={setForGood} />
+        <Btn icon="trash" primary disabled={!plan.p.ok || busy} onClick={go}>{forGood ? "Copy, then delete the original permanently" : "Copy, then move the original to the Trash"}</Btn></div>}
       {msg && <p className="lib-note" role="status">{msg}</p>}</div>}
   </>;
 }

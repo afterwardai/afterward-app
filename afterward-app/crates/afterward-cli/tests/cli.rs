@@ -241,7 +241,7 @@ fn clean_is_a_dry_run_that_leaves_out_what_exists_only_here() {
     let sent = &f.sent("disk.clean")[0];
     assert_eq!(sent["entries"], json!(["ws:/a", "ws:/b"]), "the entry that exists only here is not offered");
     assert!(sent.get("confirm").is_none() && sent.get("permanent").is_none(), "never asks the core to delete: {sent}");
-    assert!(t.contains("Dry run: 2 items (99.2 GB) would go to the Trash."), "{t}");
+    assert!(t.contains("Dry run: 2 items (99.2 GB) would be cleared."), "{t}");
     assert!(t.contains("Nothing was changed."), "{t}");
 }
 

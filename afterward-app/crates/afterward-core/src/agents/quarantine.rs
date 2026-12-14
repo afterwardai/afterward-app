@@ -203,7 +203,7 @@ pub fn restore(q: &Quarantined, qdir: &Path, home: &Path) -> Result<(), String> 
     Ok(())
 }
 
-/// Forgets a quarantined skill for good: the folder goes to the Trash (via the callback), so even this can be undone.
+/// Forgets a quarantined skill: the callback deletes the folder or moves it to the Trash.
 pub fn delete(q: &Quarantined, qdir: &Path, trash: &dyn Fn(&Path) -> Result<(), String>) -> Result<(), String> {
     if !valid_id(&q.id) {
         return Err("This record is damaged.".into());

@@ -213,7 +213,7 @@ pub fn shown(path: &Path) -> String {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Removal plumbing: one shape for every "move to the Trash" action
+// Removal plumbing: one shape for every removal, for good or to the Trash
 
 #[derive(Serialize, Clone, Debug)]
 pub struct Planned {
@@ -247,11 +247,25 @@ pub struct Outcome {
 pub struct Guard<'a> {
     pub protected: &'a dyn Fn(&Path) -> bool,
     pub trash: &'a dyn Fn(&Path) -> Result<(), String>,
+    pub erase: &'a dyn Fn(&Path) -> Result<(), String>,
 }
 impl Guard<'static> {
     pub fn real() -> Self {
-        Guard { protected: &crate::safety::is_protected, trash: &crate::safety::trash }
+        Guard { protected: &crate::safety::is_protected, trash: &crate::safety::trash, erase: &erase_one }
     }
+}
+impl Guard<'_> {
+    /// How this request removes a path: for good only when it asks, otherwise the Trash.
+    pub fn remover(&self, permanent: bool) -> &dyn Fn(&Path) -> Result<(), String> {
+        if permanent {
+            self.erase
+        } else {
+            self.trash
+        }
+    }
+}
+fn erase_one(p: &Path) -> Result<(), String> {
+    crate::safety::erase(&[p.to_path_buf()])
 }
 
 impl Outcome {
@@ -286,15 +300,16 @@ impl Outcome {
         self.bytes = self.items.iter().map(|p| p.bytes).sum();
     }
 
-    /// Move every file item to the Trash (only when `confirm`). Items with a `command` are left to the caller.
-    pub fn execute(&mut self, g: &Guard) {
+    /// Remove every file item (only when `confirm`): for good when `permanent`, else to the Trash.
+    /// Items with a `command` are left to the caller.
+    pub fn execute(&mut self, g: &Guard, permanent: bool) {
         if !self.confirm {
             return;
         }
         let total = self.items.len() as u32;
         for p in self.items.iter().filter(|p| p.command.is_none()) {
             afterward_task::progress((self.moved.len() + self.failed.len()) as u32, total, &p.name);
-            let done = (g.trash)(Path::new(&p.path));
+            let done = g.remover(permanent)(Path::new(&p.path));
             afterward_task::step(&p.path, done.is_ok());
             match done {
                 Ok(()) => {

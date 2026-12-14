@@ -2,7 +2,7 @@ import { Loading } from "../../brand";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { call } from "../../api";
 import { ago, bytes } from "../../format";
-import { atLeast, Btn, Card, CardHead, Confirm, Drawer, Empty, Page, Seg, StatStrip, Table, Tag, useLoad } from "../../kit";
+import { atLeast, Btn, Card, CardHead, Confirm, Drawer, Empty, HowToRemove, Page, Seg, StatStrip, Table, Tag, useLoad } from "../../kit";
 import { Removal, type Run, dropRun, keepRun } from "../../removal";
 import { Contribution, Stack } from "./charts";
 import { CleanResult } from "./CleanResult";
@@ -85,7 +85,7 @@ function Review({ sc, onReview, go }: { sc: Scan; onReview: (r: { entries: strin
           if (!items.length) return null;
           return (
             <Card key={t.id}>
-              <div className="tier-head"><TierTag tier={t.id} /><b>{bytes(items.reduce((a, i) => a + i.bytes, 0))}</b>{t.id === "only_here" && <span className="faint">Not selected. Each one is saved as a snapshot first, and goes to the Trash unless you choose otherwise.</span>}</div>
+              <div className="tier-head"><TierTag tier={t.id} /><b>{bytes(items.reduce((a, i) => a + i.bytes, 0))}</b>{t.id === "only_here" && <span className="faint">Not selected. Each one is saved as a snapshot first, and is deleted for good unless you choose the Trash.</span>}</div>
               <ul className="items">
                 {items.map((i) => (
                   <li key={i.id} className={ticked(i) ? "picked" : ""}>
@@ -108,7 +108,7 @@ function Review({ sc, onReview, go }: { sc: Scan; onReview: (r: { entries: strin
       <aside className="basket" aria-label="Basket">
         <Card pad>
           <div className="row-flex"><b className="grow">Basket</b><span className="faint">{count} item{count === 1 ? "" : "s"} · {bytes(total)}</span></div>
-          <p className="dim small">Nothing is removed until you confirm. Safe items start ticked. Everything goes to the Trash unless you choose to delete it in the review.</p>
+          <p className="dim small">Nothing is removed until you confirm. Safe items start ticked. What you clear is deleted for good unless you choose the Trash in the review.</p>
           {picked.length === 0 ? <p className="dim">Tick a row to add it.</p> : <ul className="plain">{picked.map((i) => <li key={i.id} className="row-flex"><span className="grow trunc">{i.title}</span><span className="num">{bytes(bytesOf(i))}</span></li>)}</ul>}
           <Btn primary icon="trash" disabled={!count} onClick={() => onReview({ ...basket, title: "Review the basket" })}>Review and clear {count ? bytes(total) : ""}</Btn>
           <button className="link small" onClick={() => { setOff(new Set()); setOn(new Set()); setExcluded(new Set()); setBuildOnly(new Set()); }}>Reset to the safe items</button>
@@ -141,13 +141,15 @@ function EntryList({ item, excluded, buildOnly, toggle, toggleBuild, cost }: { i
 
 // ---- Review drawer: the exact dry run, then the confirm --------------------------------------------------------------
 
+const EVERY_TIER: Tier[] = TIERS.map((t) => t.id);
+
 export function ReviewDrawer({ req, onClose, onDone, onResult }: { req: { entries: string[]; buildOnly: string[]; title: string } | null; onClose: () => void; onDone: () => void; onResult?: (o: Outcome) => void }) {
-  // The Trash is the default every time; deleting for good is chosen again for each cleanup.
-  const [erase, setErase] = useState(false);
-  const [tiers, setTiers] = useState<Tier[]>(["rebuildable"]);
+  // Deleting for good is where every cleanup starts; the Trash is chosen again each time it is wanted.
+  const [erase, setErase] = useState(true);
+  const [tiers, setTiers] = useState<Tier[]>(EVERY_TIER);
   // Rows unticked here are left out: they are not sent, so they are neither moved nor deleted.
   const [skip, setSkip] = useState<Set<string>>(new Set());
-  useEffect(() => { setErase(false); setTiers(["rebuildable"]); setSkip(new Set()); }, [req]);
+  useEffect(() => { setErase(true); setTiers(EVERY_TIER); setSkip(new Set()); }, [req]);
   const permanent = erase ? tiers : [];
   const key = req ? req.entries.join("|") + "#" + req.buildOnly.join("|") + "#" + permanent.join("|") : "";
   const plan = useLoad(() => req ? call<Outcome>("disk", "clean", { entries: req.entries, build_only: req.buildOnly, permanent, confirm: false }, () => samplePlan(req.entries, false, permanent)) : Promise.resolve({ data: null as unknown as Outcome, sample: false }), [key]);
@@ -203,10 +205,7 @@ export function ReviewDrawer({ req, onClose, onDone, onResult }: { req: { entrie
       : plan.loading && !p ? <Loading compact label="Working out exactly what would move…" /> : plan.error ? <Notice tone="warn">{plan.error}</Notice> : p && <>
         <p className="dim">This is a dry run. Nothing has moved yet.</p>
         <div className="summary"><b className="fig">{size(ok)}</b><span className="dim">{ok.length} item{ok.length === 1 ? "" : "s"}{p.snapshots > 0 ? ` · ${p.snapshots} saved as a snapshot first` : ""}</span></div>
-        <fieldset className="rm-how">
-          <legend className="sr">What happens to these</legend>
-          <label className={erase ? "" : "on"}><input type="radio" name="rm-how" checked={!erase} onChange={() => setErase(false)} /><span><b>Move to the Trash</b><small>You can put things back. Space returns when you empty the Trash.</small></span></label>
-          <label className={erase ? "on danger" : ""}><input type="radio" name="rm-how" checked={erase} onChange={() => setErase(true)} /><span><b>Delete permanently</b><small>Frees the space now. There is no undo.</small></span></label>
+        <HowToRemove permanent={erase} onChange={setErase}>
           {erase && <div className="rm-which">
             <span className="dim">Delete for good:</span>
             {TIERS.map((t) => {
@@ -218,7 +217,7 @@ export function ReviewDrawer({ req, onClose, onDone, onResult }: { req: { entrie
             {gone.some((r) => r.tier === "only_here") && <Notice tone="warn">Only here means no other copy exists. Workspaces with unsaved work get a snapshot first; anything else, such as old chat history, is lost.</Notice>}
             {gone.some((r) => r.tier === "on_remote") && <p className="dim small">What you pushed is still on the remote. Files git ignores, such as .env, are not.</p>}
           </div>}
-        </fieldset>
+        </HowToRemove>
         {every.length > 1 && <div className="acts"><span className="dim grow">{ok.length} of {every.length} ticked</span>
           <Btn onClick={() => setSkip(new Set())} disabled={!skip.size}>Tick all</Btn><Btn onClick={() => setSkip(new Set(every.map((r) => r.id)))} disabled={!ok.length}>Untick all</Btn></div>}
         <Table rows={every} rowKey={(r) => r.id} cols={[
@@ -256,14 +255,15 @@ function AgentData({ go, onReview, onChanged }: { go: Go; onReview: (r: { entrie
   const { busy, error, act } = useAction();
   const [plan, setPlan] = useState<{ s: Source; days: number; count: number; bytes: number; root: string } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [forGood, setForGood] = useState(true);
   const ask = async (s: Source, days: number) => {
     const r = await act<{ count: number; bytes: number; root: string }>("plan-" + s.id, "disk", "archive", { id: s.id, days, confirm: false }, () => ({ count: 412, bytes: 3.1e9, root: `~/.${s.id}` }));
     if (!r) return;
-    if (r.count === 0) setMsg(`No ${s.name.toLowerCase()} are older than ${days} days.`); else setPlan({ s, days, ...r });
+    if (r.count === 0) setMsg(`No ${s.name.toLowerCase()} are older than ${days} days.`); else { setForGood(true); setPlan({ s, days, ...r }); }
   };
   const run = async () => {
     if (!plan) return; const p = plan; setPlan(null);
-    const r = await act<{ count: number }>("archive", "disk", "archive", { id: p.s.id, days: p.days, confirm: true }, () => ({ count: p.count }));
+    const r = await act<{ count: number }>("archive", "disk", "archive", { id: p.s.id, days: p.days, permanent: forGood, confirm: true }, () => ({ count: p.count }));
     if (r) { setMsg(`Archived ${r.count} sessions. Unpack them from History.`); src.reload(); onChanged(); }
   };
   if (src.error) return <Empty title="Could not read agent data">{src.error}</Empty>;
@@ -293,7 +293,8 @@ function AgentData({ go, onReview, onChanged }: { go: Go; onReview: (r: { entrie
           </Card>
           <p className="faint note">Not listed on purpose: your Documents, Photos, iCloud Drive, Mail and system files. If an agent or dev tool did not make it, it is not ours to remove.</p>
           <Confirm open={!!plan} title={`Archive ${plan?.count} sessions?`} confirm={`Archive ${plan ? bytes(plan.bytes) : ""}`} onCancel={() => setPlan(null)} onConfirm={run}
-            body={plan && <>Sessions not touched for {plan.days} days, {bytes(plan.bytes)} in all, are packed into one compressed file in Afterward's folder, then the originals are moved to the Trash from {plan.root}. They stop appearing in Traces until you unpack the archive from History.</>} />
+            body={plan && <>Sessions not touched for {plan.days} days, {bytes(plan.bytes)} in all, are packed into one compressed file in Afterward's folder, then the originals in {plan.root} are {forGood ? "deleted for good" : "moved to the Trash"}. They stop appearing in Traces until you unpack the archive from History.</>}
+            aside={<HowToRemove permanent={forGood} onChange={setForGood} />} />
         </>;
       })(src.data)}
     </>
@@ -319,7 +320,7 @@ function HistoryPane({ h, reload }: { h: History | null; reload: () => void }) {
     <div className="two wide">
       <Card>
         <CardHead title="Recently removed" right={h.restores.length ? String(h.restores.length) : undefined} />
-        <Table rows={h.restores} rowKey={(r) => r.id} empty="Nothing yet. When you remove a workspace, it appears here with a way to bring it back."
+        <Table rows={h.restores} rowKey={(r) => r.id} empty="Nothing yet. When you remove a workspace, it appears here, with a way to bring it back when there is one."
           cols={[
             { id: "n", label: "Name", render: (r) => <div className="cell"><b className="trunc">{r.name}</b><small className="faint trunc">{ago(r.date)} · {r.trash ? "in the Trash" : r.repo && r.branch ? `recreate from ${r.branch}` : "cannot be restored"}</small></div> },
             { id: "b", label: "Size", align: "right", render: (r) => bytes(r.bytes) },

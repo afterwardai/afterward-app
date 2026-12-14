@@ -1,4 +1,4 @@
-//! Packs old session logs into one compressed file, then moves the originals to the Trash.
+//! Packs old session logs into one compressed file, then removes the originals.
 //! Port of Archiver in AgentData.swift. The file stays in Afterward's folder and can be unpacked from History.
 use super::util::*;
 use serde::Serialize;
@@ -47,7 +47,7 @@ pub fn candidates(root: &Path, days: u32, now: chrono::DateTime<chrono::Utc>) ->
     Plan { root: root.to_string_lossy().into_owned(), files, bytes }
 }
 
-/// Returns the archive path. Originals go to the Trash only after tar succeeded and listing the archive shows every file in it.
+/// Returns the archive path. `mover` removes the originals (Trash or for good) only after tar succeeded and listing the archive shows every file in it.
 pub fn archive(plan: &Plan, id: &str, into: Option<&Path>, mover: &dyn Fn(&[PathBuf]) -> Result<(), String>) -> Result<PathBuf, String> {
     if plan.files.is_empty() {
         return Err("Nothing is old enough.".into());
@@ -71,7 +71,7 @@ pub fn archive(plan: &Plan, id: &str, into: Option<&Path>, mover: &dyn Fn(&[Path
         return Err("The archive did not contain every session, so nothing was removed.".into());
     }
     let originals: Vec<PathBuf> = plan.files.iter().map(|f| Path::new(&plan.root).join(f)).collect();
-    mover(&originals).map_err(|e| format!("Archived to {}, but the originals could not be moved to the Trash: {e}", out.display()))?;
+    mover(&originals).map_err(|e| format!("Archived to {}, but the originals could not be removed: {e}", out.display()))?;
     Ok(out)
 }
 

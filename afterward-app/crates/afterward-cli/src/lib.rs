@@ -50,7 +50,7 @@ Commands:
   sessions               List and search agent sessions
   trace <id>             One session: cost, time, what failed
   cost                   Spend by day, agent, project or model
-  clean                  Show what Cleanup would move to the Trash (dry run)
+  clean                  Show what Cleanup would remove (dry run)
 
 Every command takes --json for output a script can read.
 

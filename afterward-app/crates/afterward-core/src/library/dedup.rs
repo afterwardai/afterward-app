@@ -268,7 +268,7 @@ pub fn remove_with(args: &Value, home: &Path, g: &Guard) -> Outcome {
         }
     }
     out.settle(g);
-    out.execute(g);
+    out.execute(g, arg_bool(args, "permanent"));
     out
 }
 
@@ -329,7 +329,7 @@ mod tests {
         let home = t.path().to_path_buf();
         tree(&home);
         let trash = fake_trash(t.path().join("bin"));
-        let g = Guard { protected: &never_protected, trash: &trash };
+        let g = Guard { protected: &never_protected, trash: &trash, erase: &crate::safety::erase_unchecked };
         let keep = home.join("Documents/report.pdf");
         let dup1 = home.join("Downloads/report.pdf");
         let dup2 = home.join("Downloads/report (1).pdf");

@@ -1,7 +1,7 @@
 //! Cleanup: the storage map, Smart scan, optimize and automations. Port of Cleanup/* from the Swift app.
 //! Every method that removes anything takes `confirm` (default false = a dry run that lists exactly what would go).
-//! Things go to the Trash through `crate::safety`; deleting for good is only for what the review drawer asks for by name,
-//! and for emptying the Trash itself (`trash` / `empty_trash`).
+//! Removal goes through `crate::safety`: for good when the request asks for it, else to the Trash. Emptying the Trash itself
+//! (`trash` / `empty_trash`) is always for good.
 use crate::json;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -329,7 +329,8 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
                 );
             }
             let env = clean::Env::real();
-            match archive::archive(&plan, id, None, &|ps| env.remove(ps)) {
+            let permanent = flag(args, "permanent");
+            match archive::archive(&plan, id, None, &|ps| if permanent { env.erase(ps) } else { env.remove(ps) }) {
                 Ok(f) => {
                     log::record(plan.bytes, plan.files.len(), "transcripts");
                     json(
@@ -423,7 +424,8 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             if !flag(args, "confirm") {
                 return json(json!({ "dry_run": true, "id": id }));
             }
-            vault::delete(id, &|p| crate::safety::trash(p))?;
+            let permanent = flag(args, "permanent");
+            vault::delete(id, &|p| if permanent { crate::safety::erase(&[p.to_path_buf()]) } else { crate::safety::trash(p) })?;
             json(json!({ "dry_run": false, "ok": true }))
         }
 

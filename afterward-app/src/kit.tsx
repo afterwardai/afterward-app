@@ -1,6 +1,6 @@
 // Shared UI kit. Screens compose these; do not restyle them per screen.
 import { Loading } from "./brand";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Ico, iconFor, type IconName } from "./icons";
 import { Spark } from "./Spark";
 import { read, remembered } from "./api";
@@ -98,6 +98,17 @@ export function Confirm({ open, title, body, confirm, onConfirm, onCancel, wide,
   if (!open) return null;
   return <div className="scrim center" onClick={onCancel}><div className={"modal card pad" + (wide ? " roomy" : "")} onClick={(e) => e.stopPropagation()} role="alertdialog" aria-label={title}>
     <b className="mtitle">{title}</b><div className="mbody dim">{body}</div>{aside}<div className="acts"><Btn onClick={onCancel}>Cancel</Btn><Btn danger={!safe} primary={safe} disabled={blocked} onClick={onConfirm}>{confirm}</Btn></div></div></div>;
+}
+
+/** How a removal happens. Deleting for good comes first and is what every dialog starts on. */
+export function HowToRemove({ permanent, onChange, children }: { permanent: boolean; onChange: (v: boolean) => void; children?: ReactNode }) {
+  const name = useId();
+  return <fieldset className="rm-how">
+    <legend className="sr">What happens to these</legend>
+    <label className={permanent ? "on danger" : ""}><input type="radio" name={name} checked={permanent} onChange={() => onChange(true)} /><span><b>Delete permanently</b><small>Frees the space now. There is no undo.</small></span></label>
+    <label className={permanent ? "" : "on"}><input type="radio" name={name} checked={!permanent} onChange={() => onChange(false)} /><span><b>Move to the Trash</b><small>You can put things back. Space returns when you empty the Trash.</small></span></label>
+    {children}
+  </fieldset>;
 }
 
 /** While a removal runs: files drop into the Trash. No percentage, because the work does not report one. */

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
-import { Btn, Confirm, Drawer, Tag } from "../../kit";
+import { Btn, Confirm, Drawer, HowToRemove, Tag } from "../../kit";
 import { dropRun, keepRun, Removal, type Run } from "../../removal";
 import { call } from "../../api";
 import { ago, bytes } from "../../format";
@@ -50,32 +50,35 @@ export function Meter({ parts }: { parts: { id: string; label: string; value: nu
 }
 
 /** The two-step removal flow every page shares: ask the core for a dry run, show exactly what would happen, then run it. */
-export function useAction(method: string, sample: () => Outcome, onDone: () => void, module = "library", trash = true) {
+export function useAction(method: string, sample: () => Outcome, onDone: () => void, module = "library", choosable = true) {
   const [plan, setPlan] = useState<{ args: Record<string, unknown>; out: Outcome; sample: boolean } | null>(null);
-  const [progress, setProgress] = useState<(Run & { sample: boolean }) | null>(null); // what is being removed, and how it went
+  const [progress, setProgress] = useState<(Run & { sample: boolean; trash: boolean }) | null>(null); // what is being removed, and how it went
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Where a choice exists, every review starts on deleting for good.
+  const [permanent, setPermanent] = useState(true);
   // Closing the drawer does not stop the removal; it carries on, listed in the sidebar.
   const [hidden, setHidden] = useState(false);
   const away = useRef(false);
   const hide = (v: boolean) => { away.current = v; setHidden(v); };
   const review = async (args: Record<string, unknown>) => {
-    setBusy(true); setError(null); setProgress(null);
+    setBusy(true); setError(null); setProgress(null); setPermanent(true);
     try { const r = await call<Outcome>(module, method, { ...args, confirm: false }, sample); setPlan({ args, out: r.data, sample: r.sample }); }
     catch (e) { setError(String(e)); } finally { setBusy(false); }
   };
   const run = async () => {
     if (!plan || busy) return;
     const p = plan;
+    const forGood = choosable && permanent, trash = choosable && !permanent;
     hide(false);
-    const started = { since: Date.now(), taskKey: `${module}.${method}`, sample: p.sample, result: null,
+    const started = { since: Date.now(), taskKey: `${module}.${method}`, sample: p.sample, trash, result: null,
       items: p.out.items.map((i) => ({ id: i.path, name: shortName(i.name), detail: shortName(i.command ?? tilde(i.path)), bytes: i.bytes })),
       skipped: p.out.skipped.map((s) => ({ name: tilde(s.path), why: s.reason })) };
     setPlan(null); setBusy(true); setProgress(started); keepRun(started, trash);
     try {
       let why: Record<string, string> = {}, freed = p.out.bytes;
       if (!p.sample) {
-        const r = (await call<Outcome>(module, method, { ...p.args, confirm: true }, sample)).data;
+        const r = (await call<Outcome>(module, method, { ...p.args, permanent: forGood, confirm: true }, sample)).data;
         const failed = new Map(r.failed.map((f) => [f.path, f.reason]));
         for (const i of started.items) if (!r.moved.includes(i.id)) why[i.id] = failed.get(i.id) ?? "It was not moved.";
         freed = r.freed;
@@ -84,7 +87,7 @@ export function useAction(method: string, sample: () => Outcome, onDone: () => v
       setProgress(away.current ? null : { ...started, result: { why, freed } }); onDone();
     } catch (e) { setError(String(e)); setProgress(null); dropRun(started.taskKey); } finally { setBusy(false); }
   };
-  return { plan, progress, error, busy, hidden, hide, review, run, cancel: () => setPlan(null), clear: () => { setProgress(null); setError(null); } };
+  return { plan, progress, error, busy, hidden, hide, choosable, permanent, setPermanent, review, run, cancel: () => setPlan(null), clear: () => { setProgress(null); setError(null); } };
 }
 export type Action = ReturnType<typeof useAction>;
 
@@ -111,30 +114,33 @@ export function OutcomeList({ out, commands }: { out: Outcome; commands?: boolea
   </div>;
 }
 
-/** Confirm dialog + result notice for an `Action`. `trash` says the items go to the Trash; otherwise the commands can be shown as they are. */
-export function ActionUI({ a, title, confirm, trash = true, extra }: { a: Action; title: (o: Outcome) => string; confirm: (o: Outcome) => string; trash?: boolean; extra?: ReactNode }) {
+/** Confirm dialog + result notice for an `Action`. Actions with no choice (Docker) pass `confirm` and show their commands as they are. */
+export function ActionUI({ a, title, confirm, extra }: { a: Action; title: (o: Outcome) => string; confirm?: (o: Outcome) => string; extra?: ReactNode }) {
   const out = a.plan?.out;
+  const commands = out?.items.some((i) => i.command) ?? false;
+  const label = (o: Outcome) => confirm ? confirm(o) : a.permanent ? `Delete ${bytes(o.bytes)} permanently` : `Move ${bytes(o.bytes)} to the Trash`;
   const volumes = out?.items.filter((i) => i.kind === "volumes").length ?? 0;
   // Agreeing is about this plan: another plan asks again.
   const [agreed, setAgreed] = useState<Outcome | null>(null);
   return <>
-    <Confirm open={!!out && out.items.length > 0} wide title={out ? title(out) : ""} confirm={out ? confirm(out) : ""} onConfirm={a.run} onCancel={a.cancel}
+    <Confirm open={!!out && out.items.length > 0} wide title={out ? title(out) : ""} confirm={out ? label(out) : ""} onConfirm={a.run} onCancel={a.cancel}
       blocked={volumes > 0 && agreed !== out}
       aside={volumes > 0 && <label className="lib-agree"><input type="checkbox" className="lib-check" checked={agreed === out} onChange={(e) => setAgreed(e.target.checked ? out! : null)} />
         <span>Delete the data in {plural(volumes, "volume")} for good. It cannot be restored.</span></label>}
       body={out && <>
-        <p>{!trash ? "Afterward runs one docker command for each item below." : out.items.some((i) => i.command) ? "Files move to the Trash, so you can put them back from there. Lines that show a command run exactly that command." : "Everything moves to the Trash, so you can put it back from there. Space returns when the Trash is emptied."}</p>
+        {a.choosable ? <><HowToRemove permanent={a.permanent} onChange={a.setPermanent} />{commands && <p>Lines that show a command run exactly that command, and cannot be undone either way.</p>}</>
+          : <p>Afterward runs one docker command for each item below.</p>}
         {a.plan?.sample && <p className="lib-note">Sample data: confirming here removes nothing.</p>}
         {extra}
-        <OutcomeList out={out} commands={!trash} />
+        <OutcomeList out={out} commands={!a.choosable} />
       </>} />
     <Confirm open={!!out && out.items.length === 0} title="Nothing to remove" confirm="OK" onConfirm={a.cancel} onCancel={a.cancel}
       body={out && <><p>Every item you chose is protected, open, or already gone.</p><OutcomeList out={out} /></>} />
     <Drawer open={!!a.progress && !a.hidden} onClose={() => (a.progress?.result ? a.clear() : a.hide(true))} title="Cleanup">
       {a.progress && <>
         {!a.progress.result && <p className="faint">You can close this. Removing carries on and stays in the sidebar.</p>}
-        <Removal run={a.progress} trash={trash}>
-          <p className="dim">{a.progress.sample ? "Sample data: nothing was removed." : trash ? "Space comes back when the Trash is emptied. Put Back in the Trash undoes it." : "These cannot be put back from the Trash."}</p>
+        <Removal run={a.progress} trash={a.progress.trash}>
+          <p className="dim">{a.progress.sample ? "Sample data: nothing was removed." : a.progress.trash ? "Space comes back when the Trash is emptied. Put Back in the Trash undoes it." : a.choosable ? "Deleted for good. There is nothing in the Trash to put back." : "These cannot be put back from the Trash."}</p>
           <div className="acts end"><Btn primary onClick={a.clear}>Done</Btn></div>
         </Removal>
       </>}

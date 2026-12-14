@@ -163,7 +163,7 @@ pub fn remove_with(args: &Value, home: &Path, g: &Guard) -> Outcome {
             continue;
         }
         if !path.starts_with(home) {
-            out.skip(p, "Only files inside your home folder can be moved to the Trash here.");
+            out.skip(p, "Only files inside your home folder can be removed here.");
             continue;
         }
         let bytes = du(&path);
@@ -176,7 +176,7 @@ pub fn remove_with(args: &Value, home: &Path, g: &Guard) -> Outcome {
         });
     }
     out.settle(g);
-    out.execute(g);
+    out.execute(g, arg_bool(args, "permanent"));
     out
 }
 
@@ -233,6 +233,27 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn permanent_deletes_and_a_request_that_says_nothing_uses_the_trash() {
+        let t = tempfile::tempdir().unwrap();
+        let home = t.path().join("home");
+        let (gone, binned) = (home.join("Downloads/a.dmg"), home.join("Downloads/b.dmg"));
+        write(&gone, b"a");
+        write(&binned, b"b");
+        let bin = t.path().join("bin");
+        let trash = fake_trash(bin.clone());
+        let g = Guard { protected: &never_protected, trash: &trash, erase: &crate::safety::erase_unchecked };
+
+        let asked = json!({ "confirm": true, "paths": [gone.to_string_lossy()], "permanent": true });
+        assert_eq!(remove_with(&asked, &home, &g).moved.len(), 1);
+        assert!(!gone.exists() && !bin.exists(), "deleted for good, never in the Trash");
+
+        let silent = json!({ "confirm": true, "paths": [binned.to_string_lossy()] });
+        assert_eq!(remove_with(&silent, &home, &g).moved.len(), 1);
+        assert!(!binned.exists());
+        assert_eq!(std::fs::read_dir(&bin).unwrap().count(), 1, "the silent request went to the Trash");
+    }
+
+    #[test]
     fn finds_large_files_and_packages_and_skips_noise() {
         let t = tempfile::tempdir().unwrap();
         let r = t.path();
@@ -265,7 +286,7 @@ mod tests {
         let outside = t.path().join("elsewhere.txt");
         write(&outside, b"x");
         let trash = fake_trash(t.path().join("bin"));
-        let g = Guard { protected: &never_protected, trash: &trash };
+        let g = Guard { protected: &never_protected, trash: &trash, erase: &crate::safety::erase_unchecked };
         let args = json!({ "paths": [a.to_string_lossy(), home.join("Movies").to_string_lossy(), outside.to_string_lossy(), "relative/x", home.join("nope").to_string_lossy()] });
         let r = remove_with(&args, &home, &g);
         assert!(a.exists() && r.moved.is_empty());
@@ -285,7 +306,7 @@ mod tests {
         write(&home.join("Documents/a.txt"), b"x");
         let trash = fake_trash(t.path().join("bin"));
         let protect = |p: &Path| p == home.join("Documents");
-        let g = Guard { protected: &protect, trash: &trash };
+        let g = Guard { protected: &protect, trash: &trash, erase: &crate::safety::erase_unchecked };
         let r = remove_with(&json!({ "confirm": true, "paths": [home.join("Documents").to_string_lossy()] }), &home, &g);
         assert!(r.items.is_empty() && r.moved.is_empty() && r.skipped[0].reason.contains("Protected"));
         assert!(home.join("Documents/a.txt").exists());

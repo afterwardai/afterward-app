@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { call } from "../../api";
 import { ago, bytes } from "../../format";
-import { atLeast, Moving, Btn, Card, CardHead, Confirm, Empty, Page, Seg, Table, Tag, useLoad } from "../../kit";
+import { atLeast, Moving, Btn, Card, CardHead, Confirm, Empty, HowToRemove, Page, Seg, Table, Tag, useLoad } from "../../kit";
 import { sampleRulePreview, sampleRules, sampleRuns, sampleVault } from "./samples";
 import type { Rule, RuleRun, Rules, VaultItem } from "./types";
 import { Notice, Pick, TierTag, useAction } from "./ui";
@@ -122,9 +122,10 @@ function Snapshots() {
   const { busy, error, act } = useAction();
   const [msg, setMsg] = useState<string | null>(null);
   const [del, setDel] = useState<VaultItem | null>(null);
+  const [forGood, setForGood] = useState(true);
   useEffect(() => setMsg(null), []);
   const restore = async (i: VaultItem) => { const x = await act("r" + i.id, "disk", "vault_restore", { id: i.id, confirm: true }, () => ({ ok: true })); if (x) { setMsg(`Restored to ${i.path}.`); v.reload(); } };
-  const remove = async (i: VaultItem) => { setDel(null); const x = await act("d" + i.id, "disk", "vault_delete", { id: i.id, confirm: true }, () => ({ ok: true })); if (x) v.reload(); };
+  const remove = async (i: VaultItem) => { setDel(null); const x = await act("d" + i.id, "disk", "vault_delete", { id: i.id, permanent: forGood, confirm: true }, () => ({ ok: true })); if (x) v.reload(); };
   return (
     <Card>
       <CardHead title="Saved snapshots" right="Kept 30 days by default" />
@@ -135,9 +136,9 @@ function Snapshots() {
           { id: "n", label: "Workspace", render: (i) => <div className="cell"><b><ProjectLink name={i.name} /></b><small className="mono faint trunc">{i.path}</small></div> },
           { id: "c", label: "Holds", render: (i) => <span className="chips">{i.has_bundle && <Tag tone="blue">Unpushed commits</Tag>}{i.has_patch && <Tag tone="amber">Uncommitted changes</Tag>}{i.has_untracked && <Tag>Untracked files</Tag>}</span> },
           { id: "b", label: "Size", align: "right", render: (i) => <span>{bytes(i.bytes)}<br /><small className="faint">{ago(i.date)}</small></span> },
-          { id: "a", label: "", align: "right", render: (i) => <span className="chips"><Btn icon="undo" primary disabled={busy !== null} onClick={() => restore(i)}>{busy === "r" + i.id ? "Restoring…" : "Restore"}</Btn><Btn disabled={busy !== null} onClick={() => setDel(i)}>Delete</Btn></span> },
+          { id: "a", label: "", align: "right", render: (i) => <span className="chips"><Btn icon="undo" primary disabled={busy !== null} onClick={() => restore(i)}>{busy === "r" + i.id ? "Restoring…" : "Restore"}</Btn><Btn disabled={busy !== null} onClick={() => { setForGood(true); setDel(i); }}>Delete</Btn></span> },
         ]} />
-      <Confirm open={!!del} title="Delete this snapshot?" confirm="Move to the Trash" onCancel={() => setDel(null)} onConfirm={() => del && remove(del)} body={`The snapshot of ${del?.name} moves to the Trash. You will not be able to recreate that workspace from Afterward afterwards.`} />
+      <Confirm open={!!del} title="Delete this snapshot?" confirm={forGood ? "Delete permanently" : "Move to the Trash"} aside={<HowToRemove permanent={forGood} onChange={setForGood} />} onCancel={() => setDel(null)} onConfirm={() => del && remove(del)} body={`You will not be able to recreate the workspace from the snapshot of ${del?.name} in Afterward afterwards.`} />
     </Card>
   );
 }

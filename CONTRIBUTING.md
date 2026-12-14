@@ -39,7 +39,7 @@ The screens and saved files are recorded in `afterward-app/crates/afterward-core
 Afterward deletes things, so these rules are not negotiable and a change must not weaken them:
 
 - Anything that deletes is a preview until the user confirms.
-- The Trash is the default. Permanent delete is a choice made for one cleanup.
+- Permanent delete is the default for cleanups a person confirms, with the Trash offered next to it. Anything unattended uses the Trash.
 - Unsaved work (uncommitted files, unpushed commits) is saved to the vault before a workspace is removed.
 - A workspace with a running agent is skipped. Main checkouts are never removed.
 - Paths are validated before anything is removed (a removal refuses a path outside your home folder), and the skills scanner refuses symlinks.

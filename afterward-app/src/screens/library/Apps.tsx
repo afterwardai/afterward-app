@@ -99,7 +99,7 @@ function Body({ d, reload }: { d: AppsScan; reload: () => void }) {
       <OrphanList orphans={d.orphans} pick={orphanPick} set={setOrphanPick} />
       <div className="acts"><Btn icon="trash" primary disabled={!orphanPick.size || act.busy} onClick={() => act.review({ orphans: [...orphanPick] })}>Review removal · {bytes(d.orphans.filter((o) => orphanPick.has(o.bundle_id)).reduce((s, o) => s + o.bytes, 0))}</Btn></div>
     </Drawer>
-    <ActionUI a={act} title={(o) => `Remove ${plural(o.items.length, "item")}?`} confirm={(o) => `Move ${bytes(o.bytes)} to the Trash`}
+    <ActionUI a={act} title={(o) => `Remove ${plural(o.items.length, "item")}?`}
       extra={act.plan?.out.items.some((i) => ["Application Support", "Containers", "Group Containers"].includes(i.kind)) ? <p className="lib-note">Includes folders that can hold your own data. Check them first.</p> : null} />
 
   </>;

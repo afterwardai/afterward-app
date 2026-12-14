@@ -1,7 +1,7 @@
 // One session in full: the steps the agent took and why, then the conversation, the files and the cost.
 import { Loading } from "../../brand";
 import { useState } from "react";
-import { Btn, Card, CardHead, Confirm, Seg, Table, useLoad } from "../../kit";
+import { Btn, Card, CardHead, Confirm, HowToRemove, Seg, Table, useLoad } from "../../kit";
 import { bytes, tokens } from "../../format";
 import { copy, duration, int, money, pct, shortPath } from "./fmt";
 import { tr } from "./api";
@@ -29,6 +29,7 @@ export function TraceView({ row, others, onTrashed, toast }: Props) {
   const [sel, setSel] = useState<string>("s");
   const [filter, setFilter] = useState<Filter>("all");
   const [dialog, setDialog] = useState<null | "share" | "compare" | "trash">(null);
+  const [forGood, setForGood] = useState(true);
   const d = state.data;
   const act = (method: string, ok: string) => tr<{ path?: string }>(method, { file }, () => ({ path: "~/Downloads/sample" })).then((r) => toast(r.data.path ? `${ok} ${shortPath(r.data.path)}` : ok)).catch((e) => toast(String(e)));
   const title = row.title.replace(/^Background \([^)]*\):\s*/, "");
@@ -54,7 +55,7 @@ export function TraceView({ row, others, onTrashed, toast }: Props) {
                 <button onClick={() => act("export_markdown", "Saved")} disabled={row.agent !== "Claude" && row.agent !== "OpenCode"}>Export Markdown</button>
                 {row.agent !== "OpenCode" && <button onClick={() => act("reveal", "Revealed")}>Reveal log</button>}
                 <button onClick={() => { copy(row.session_id); toast("Session ID copied") }}>Copy session ID</button>
-                {row.agent !== "OpenCode" && <button className="bad" onClick={() => setDialog("trash")}>Move log to Trash…</button>}
+                {row.agent !== "OpenCode" && <button className="bad" onClick={() => { setForGood(true); setDialog("trash") }}>Delete log…</button>}
               </div>
             </details>
           </div>
@@ -87,9 +88,10 @@ export function TraceView({ row, others, onTrashed, toast }: Props) {
       )}
       {dialog === "share" && <ShareModal file={file} onClose={() => setDialog(null)} />}
       {dialog === "compare" && <CompareModal row={row} others={others} onClose={() => setDialog(null)} />}
-      <Confirm open={dialog === "trash"} title="Move this session log to the Trash?" confirm="Move to Trash" onCancel={() => setDialog(null)}
-        body={<>{title}. The log is {bytes(row.bytes)}. You can put it back from the Trash. Nothing else is touched.</>}
-        onConfirm={() => { setDialog(null); tr("trash_log", { file, confirm: true }, () => ({})).then(() => { toast("Moved to the Trash"); onTrashed() }).catch((e) => toast(String(e))) }} />
+      <Confirm open={dialog === "trash"} title="Remove this session log?" confirm={forGood ? "Delete permanently" : "Move to Trash"} onCancel={() => setDialog(null)}
+        body={<>{title}. The log is {bytes(row.bytes)}. Nothing else is touched.</>}
+        aside={<HowToRemove permanent={forGood} onChange={setForGood} />}
+        onConfirm={() => { setDialog(null); tr("trash_log", { file, permanent: forGood, confirm: true }, () => ({})).then(() => { toast(forGood ? "Deleted" : "Moved to the Trash"); onTrashed() }).catch((e) => toast(String(e))) }} />
     </div>
   );
 }

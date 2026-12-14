@@ -4,7 +4,7 @@
 
 - Requires a Mac with Apple silicon. The app is not notarized yet.
 - Costs are estimates at public list prices, not a bill.
-- The Trash is the default for every cleanup, and you see the exact paths before anything is removed.
+- You see the exact paths before anything is removed. Cleanups you confirm delete permanently unless you choose the Trash; automations use the Trash.
 
 ## Docs
 

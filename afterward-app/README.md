@@ -36,7 +36,7 @@ Plain git worktrees are found whatever made them. Missing your tool? [Ask for it
 ## Safety
 
 - You see the exact list before anything is removed.
-- The Trash is the default. Permanent delete is something you choose for one cleanup.
+- Permanent delete is the default for cleanups you confirm. You can choose the Trash instead. Automations always use the Trash.
 - A workspace with uncommitted changes is never marked safe, and gets a recovery snapshot before it goes.
 - Main checkouts are never removed. Only their build folders are cleaned.
 - A cleanup skips a folder an agent is running in.

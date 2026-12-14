@@ -9,7 +9,7 @@ import { sampleTools, type Detection, type ToolsPage } from "../agents/data";
 const POINTS = [
   ["Finds your agents", "Claude Code, Codex, Cursor, Gemini CLI, Goose, Aider, OpenCode, Pi and more, by their commands, apps and data folders."],
   ["Shows what they cost and leave behind", "Sessions, spend, skills, MCP servers and hooks, read from files already on this Mac."],
-  ["Asks before it changes anything", "Nothing is removed without you, and everything it removes can be put back."],
+  ["Asks before it changes anything", "You see the exact list first. Deleting is permanent unless you pick the Trash."],
 ];
 
 /** First-run flow: welcome, which agents and folders, done. The shell shows it while `settings.first_run` says so, and calls `onDone` at the end. */

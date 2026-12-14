@@ -1,7 +1,7 @@
 //! Agents: which coding agents are on this Mac, their skills, MCP servers, hooks and budgets.
 //! Port of Agents/{Agents,AgentsExtras,AgentsPage,FleetView}.swift, Skills/*.swift and Core/ToolCatalog.swift.
 //! Reading is always free. Anything that changes a file takes `confirm`; without it the call is a dry run that returns
-//! what would happen. Removal only moves things (into the quarantine) or goes to the Trash via `crate::safety::trash`.
+//! what would happen. Removal only moves things (into the quarantine) or is deleted or goes to the Trash via `crate::safety`.
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
@@ -275,8 +275,9 @@ fn install_scanner(args: &Value) -> Result<Value, String> {
     Ok(json!({ "dry_run": false, "ok": ok, "message": message }))
 }
 
-/// Remove skills. Without `confirm`, returns the plan. `mode`: "quarantine" (default, reversible) or "trash".
-/// Project skills are only touched with `include_project: true`, and always go to the Trash so git shows the change.
+/// Remove skills. Without `confirm`, returns the plan. `mode`: "delete" (for good, what the app preselects), "quarantine"
+/// (reversible, and what a request with no mode means) or "trash".
+/// Project skills are only touched with `include_project: true`; they are deleted or go to the Trash, so git shows the change.
 fn skill_remove(args: &Value) -> Result<Value, String> {
     let paths = strings(args.get("paths"));
     let mode = args.get("mode").and_then(Value::as_str).unwrap_or("quarantine");
@@ -303,9 +304,10 @@ fn skill_remove(args: &Value) -> Result<Value, String> {
     let cache = scanner::load_cache(&dir);
     let qdir = quarantine::directory(&dir);
     let trash = |p: &Path| crate::safety::trash(p);
+    let discard = |p: &Path| if mode == "delete" { crate::safety::erase(&[p.to_path_buf()]) } else { trash(p) };
     for i in &plan.removable {
         let s = &chosen[*i];
-        let res = if mode == "trash" {
+        let res = if mode == "trash" || mode == "delete" {
             let links: Vec<PathBuf> = s
                 .locations
                 .iter()
@@ -313,9 +315,9 @@ fn skill_remove(args: &Value) -> Result<Value, String> {
                 .map(PathBuf::from)
                 .filter(|l| std::fs::symlink_metadata(l).map(|m| m.file_type().is_symlink()).unwrap_or(false))
                 .collect();
-            crate::safety::trash(Path::new(&s.real_path)).map(|_| {
+            discard(Path::new(&s.real_path)).map(|_| {
                 for l in links {
-                    let _ = crate::safety::trash(&l);
+                    let _ = discard(&l);
                 }
             })
         } else {
@@ -337,7 +339,7 @@ fn skill_remove(args: &Value) -> Result<Value, String> {
     if include_project {
         for i in &project {
             let s = &chosen[*i];
-            match crate::safety::trash(Path::new(&s.real_path)) {
+            match discard(Path::new(&s.real_path)) {
                 Ok(()) => trashed_projects.push(s.name.clone()),
                 Err(e) => failed.push(json!({ "name": s.name, "error": e })),
             }
@@ -361,15 +363,16 @@ fn skill_restore(args: &Value) -> Result<Value, String> {
     Ok(json!({ "dry_run": false, "restored": q.name }))
 }
 
-/// Forget a quarantined skill: its folder goes to the Trash, not deleted.
+/// Forget a quarantined skill: its folder is deleted for good when `permanent`, else goes to the Trash.
 fn skill_forget(args: &Value) -> Result<Value, String> {
     let (q, qdir) = quarantined(args.get("id").and_then(Value::as_str).ok_or("id is required")?)?;
     if !confirm(args) {
         return Ok(
-            json!({ "dry_run": true, "would_trash": q.name, "note": "It moves to the Trash, so it can still be put back from there." }),
+            json!({ "dry_run": true, "would_trash": q.name, "note": "Pass permanent: true to delete it for good, otherwise it moves to the Trash." }),
         );
     }
-    quarantine::delete(&q, &qdir, &|p| crate::safety::trash(p))?;
+    let permanent = args.get("permanent").and_then(Value::as_bool).unwrap_or(false);
+    quarantine::delete(&q, &qdir, &|p| if permanent { crate::safety::erase(&[p.to_path_buf()]) } else { crate::safety::trash(p) })?;
     Ok(json!({ "dry_run": false, "trashed": q.name }))
 }
 

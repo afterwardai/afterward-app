@@ -216,10 +216,14 @@ pub fn call(method: &str, a: &Value) -> Result<Value, String> {
             let bytes = std::fs::metadata(&f).map(|m| m.len()).unwrap_or(0);
             if a.get("confirm").and_then(Value::as_bool) != Some(true) {
                 return Ok(
-                    json!({ "dry_run": true, "path": f, "bytes": bytes, "note": "Pass confirm: true to move this log to the Trash." }),
+                    json!({ "dry_run": true, "path": f, "bytes": bytes, "note": "Pass confirm: true to remove this log, and permanent: true to delete it for good." }),
                 );
             }
-            crate::safety::trash(&f)?;
+            if a.get("permanent").and_then(Value::as_bool) == Some(true) {
+                crate::safety::erase(std::slice::from_ref(&f))?;
+            } else {
+                crate::safety::trash(&f)?;
+            }
             recent::forget_all();
             Ok(json!({ "dry_run": false, "trashed": f, "bytes": bytes }))
         }

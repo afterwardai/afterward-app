@@ -339,7 +339,9 @@ pub fn cost(argv: &[String], src: &dyn Source) -> Result<String, Fail> {
 /// Shows what Cleanup would do. It never sends `confirm`, so the core can only answer with a plan.
 pub fn clean(argv: &[String], src: &dyn Source) -> Result<String, Fail> {
     if let Some(bad) = argv.iter().find(|a| ["--yes", "-y", "--confirm", "--permanent", "--force"].contains(&a.as_str())) {
-        return Err(usage(format!("{bad}: aw never clears anything. Review the list in the app (Cleanup), where it goes to the Trash")));
+        return Err(usage(format!(
+            "{bad}: aw never clears anything. Review the list in the app (Cleanup), where you choose what is deleted"
+        )));
     }
     let p = parse(argv, &[], &["json"]).map_err(usage)?;
     if !p.words.is_empty() {
@@ -380,7 +382,11 @@ pub fn clean(argv: &[String], src: &dyn Source) -> Result<String, Fail> {
         .map(|i| vec![clip(s(i, "title"), 40), tier(s(i, "tier")).to_string(), bytes(f(i, "bytes")), clip(s(i, "regret"), 50)])
         .collect();
     let mut o = table(&["WHAT", "TIER", "SIZE", "IF YOU LOSE IT"], &body, &[2]);
-    o += &format!("\nDry run: {n} item{} ({}) would go to the Trash.", if n == 1 { "" } else { "s" }, bytes(bytes_total));
+    o += &format!(
+        "\nDry run: {n} item{} ({}) would be cleared. The app deletes for good unless you pick the Trash.",
+        if n == 1 { "" } else { "s" },
+        bytes(bytes_total)
+    );
     if f(&plan, "refused") > 0.0 {
         o += &format!(" {} refused (an agent is running there, or the path is protected).", f(&plan, "refused"));
     }

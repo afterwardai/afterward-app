@@ -36,14 +36,14 @@ Nothing is removed until you confirm.
 1. Open **Cleanup**, then **Smart scan**.
 2. Read the three groups. **Rebuildable** and **On a remote** start ticked. **Only here** does not.
 3. Untick anything you want to keep, then press **Review and clear**.
-4. Check the list. **Move to the Trash** is selected by default.
-5. Press the button at the bottom of the review to move the items.
+4. Check the list. **Delete permanently** is selected by default. Choose **Move to the Trash** if you want a way back.
+5. Press the button at the bottom of the review, then confirm.
 
 Files git ignores, such as `.env`, are not on your remote. Check a workspace before you remove it.
 
 ### How to get the space back
 
-Items in the Trash still use disk space.
+A permanent delete frees the space at once. What you or an automation moved to the Trash still uses disk space.
 1. On **Smart scan**, scroll to **Trash** and press **Review the Trash**.
 2. Read what is inside.
 3. Confirm to empty it.
@@ -52,7 +52,7 @@ Emptying the Trash deletes for good. You cannot put anything back.
 
 ### How to get something back
 
-This works until you empty the Trash.
+This works for what went to the Trash, until you empty it. A permanent delete cannot be undone.
 1. Open the Trash in Finder, right-click the item and choose **Put Back**.
 2. For a workspace that had unsaved work, open **Cleanup**, **Automations**, then **Saved snapshots**, and restore it.
 
@@ -75,7 +75,7 @@ Deleting an app often leaves files in your Library.
 3. Press **Review removal** and check the list.
 4. For apps you already deleted, press **Review leftovers**.
 
-Some leftover folders can hold your own data. Read the list before you confirm.
+Some leftover folders can hold your own data. Read the list before you confirm, or choose the Trash.
 
 ### How to find large and duplicate files
 1. Open **Cleanup**, then **Files**.
@@ -88,7 +88,7 @@ Covers Ollama, LM Studio, Hugging Face and more.
 1. Open **Cleanup**, then **Models**.
 2. Choose **Duplicates** to find models you downloaded twice.
 3. Tick a model to review removing it.
-4. To move one to another disk, open **Move off this disk**. The original goes to the Trash and a link stays behind.
+4. To move one to another disk, open **Move off this disk**. The original is deleted and a link stays behind. You can choose to move it to the Trash instead.
 
 ### How to clean Docker and OrbStack
 
@@ -162,7 +162,7 @@ Scanning reads a skill’s files and never runs them.
 1. Open **Agents**, then **Skills**.
 2. Press the **Scan** button. New and changed skills are checked.
 3. Read the verdict and score. Click a skill to see its findings.
-4. To remove one, tick it, press **Remove…**, and choose **Quarantine (can restore)** or **Move to Trash**.
+4. To remove one, tick it, press **Remove…**, and choose **Delete permanently** (selected by default), **Quarantine (can restore)** or **Move to Trash**.
 
 For a deeper scan you can install NVIDIA SkillSpector from the same screen. It looks up the packages a skill lists on osv.dev.
 
