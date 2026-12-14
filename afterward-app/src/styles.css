@@ -7,7 +7,7 @@
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #0e0e10; --card: #151518; --sec: #1c1c20; --fg: #ededf0; --muted: #a1a1aa; --faint: #8a8a95; --line: #26262b; --primary: #7480ff; --primary-tint: #1b1c33; --on-primary: #0e0e10; --warn: #e5a13a; --warn-bg: #2a2112; --bad: #e08a7e; --ink-spark: #9a9aa5; --action: #ededf0; --action-hover: #fff; --on-action: #0e0e10; --shadow: 0 0 0 1px #26262b; }
+  :root { --bg: #0e0e10; --card: #151518; --sec: #1c1c20; --fg: #ededf0; --muted: #a1a1aa; --faint: #8a8a95; --line: #26262b; --primary: #7480ff; --primary-tint: #1b1c33; --on-primary: #0e0e10; --warn: #e5a13a; --warn-bg: #2a2112; --bad: #e08a7e; --ink-spark: #9a9aa5; --action: #ededf0; --action-hover: #fff; --on-action: #0e0e10; --shadow: none; }
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
@@ -374,3 +374,9 @@ html.is-popover, html.is-popover body { background: transparent; overflow: hidde
 .btn.primary:not(z) { --tone: var(--action); color: var(--on-action); border-color: var(--action); }
 .btn.primary:not(z):hover:not(:disabled) { border-color: var(--action-hover); background: var(--action-hover); filter: none; }
 h1:not(z), h2:not(z), .lead:not(z) { font-weight: 500; }
+/* Switches are pills. Then the controls, rows and tracks whose own selectors outrank the rules above. */
+.st-sw:not(z) { border-radius: 999px; }
+:is(.tr-tabs .seg button, .tr-menu > div button, .td-acts .btn, .ag-code, .ag-num input, .bg-edit input, .trs-row, .trs-ic, .trs-ask,
+  .trm-list button, .tl-lane.prompts button, .ch-call, .ch-callh, .dock-row, .pop-wait, .md code):not(z) { border-radius: var(--r-s); }
+:is(.tr-tabs .seg, .ag-bar, .tl-ledger, .ch-calls, .ch-fold):not(z) { border-radius: var(--r-m); }
+:is(.lib-bar0, .mc-share, .trs-strip, .trs-bar, .swim-bar, .task-bar, .dock-text progress):not(z) { border-radius: 3px; }
