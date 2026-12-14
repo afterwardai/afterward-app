@@ -10,6 +10,7 @@ import { AREAS, area } from "./nav";
 import { href, navigate, useRoute } from "./links";
 import { ActivityDock } from "./activity";
 import { ScopePicker } from "./ScopePicker";
+import { SupportPrompt } from "./SupportPrompt";
 
 export type Screen = string;
 
@@ -58,6 +59,7 @@ export function App() {
           {route.area === "today" ? <Today go={go} /> : Page ? <Page go={go} /> : <div className="soon"><h1>{cur?.label}</h1></div>}
         </main>
       </div>
+      <SupportPrompt />
     </div>
   );
 }

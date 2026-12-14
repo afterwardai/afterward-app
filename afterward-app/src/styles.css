@@ -68,6 +68,26 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .drawer { width: min(720px, 92vw); height: 100%; background: var(--card); border-left: 1px solid var(--line); display: flex; flex-direction: column; } .dh { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--line); } .db { flex: 1; min-height: 0; padding: 16px 20px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
 .modal { width: min(440px, 90vw); max-height: min(720px, 86vh); display: flex; flex-direction: column; gap: 12px; } .modal.roomy { width: min(560px, 92vw); } .modal > * { flex: none; }
 .modal > .mbody { flex: 0 1 auto; min-height: 0; padding-right: 10px; margin-right: -6px; overflow-y: auto; overflow-x: hidden; overflow-wrap: anywhere; scrollbar-width: thin; } .mtitle { font-size: 15px; } .modal .acts { justify-content: flex-end; margin-top: 6px; }
+/* The one-time ask for support, after the first cleanup. */
+dialog.support { margin: auto; padding: 0; gap: 0; color: inherit; overflow: hidden; animation: sp-in .28s cubic-bezier(.2,.8,.2,1); } dialog.support:not([open]) { display: none; } dialog.support::backdrop { background: rgba(0,0,0,.28); }
+.sp-art { position: relative; height: 148px; background: var(--sec); border-bottom: 1px solid var(--line); } .sp-art > svg { width: 100%; height: 100%; display: block; }
+.sp-floor { stroke: var(--line); }
+.sp-trail { fill: #06b6d4; animation: sp-trail .5s ease-out backwards, sp-pulse 1.3s ease-in-out infinite alternate; }
+.sp-bit { fill: #7c3aed; animation: sp-bit .5s ease-out backwards, sp-float 1.5s ease-in-out infinite alternate; } .sp-bit:nth-of-type(odd) { fill: #4f46e5; } .sp-bit:nth-of-type(3n) { fill: #06b6d4; }
+/* The star drops in and hits at .9s; the ring, the sparks and the mark all answer that moment. */
+.sp-star { fill: #06b6d4; transform-box: fill-box; transform-origin: center; animation: sp-star .5s .5s cubic-bezier(.5,0,.6,1.6) backwards, sp-twinkle 1.6s 1.6s ease-in-out infinite; }
+.sp-ring { fill: none; stroke: #7c3aed; stroke-width: 2; opacity: 0; animation: sp-ring .6s .9s ease-out; }
+.sp-spark { fill: #06b6d4; opacity: 0; animation: sp-spark .8s .9s cubic-bezier(.15,.7,.3,1); } g:nth-of-type(even) > .sp-spark { fill: #7c3aed; }
+.sp-mark { position: absolute; left: 50%; top: 50%; translate: -50% -50%; line-height: 0; animation: sp-mark .45s .15s cubic-bezier(.2,.8,.2,1) backwards, sp-bump .35s .9s ease-out; }
+.sp-body { display: flex; flex-direction: column; gap: 10px; padding: 20px 28px 16px; text-align: center; } .sp-body > b { font-family: var(--display); font-size: 22px; line-height: 1.2; letter-spacing: -.01em; } .sp-body p { margin: 0 0 6px; text-wrap: balance; }
+.sp-body .btn { height: 38px; } .sp-btnstar { width: 15px; height: 15px; fill: currentColor; } .sp-later { border: 0; background: none; padding: 4px; color: var(--muted); } .sp-later:hover { color: var(--fg); }
+@keyframes sp-in { from { opacity: 0; transform: translateY(8px); } } @keyframes sp-trail { from { opacity: 0; transform: translateX(28px); } } @keyframes sp-bit { from { opacity: 0; transform: translate(-22px, 16px); } }
+@keyframes sp-star { from { opacity: 0; transform: translate(26px, -30px) scale(2.2) rotate(-200deg); } } @keyframes sp-mark { from { opacity: 0; transform: translate(-12px, 10px); } }
+@keyframes sp-bump { 40% { transform: scale(1.09); } } @keyframes sp-twinkle { 50% { transform: scale(1.18) rotate(12deg); } }
+@keyframes sp-ring { from { opacity: .9; transform: scale(.4); } to { opacity: 0; transform: scale(2.6); } }
+@keyframes sp-spark { from { opacity: 1; transform: translateX(10px); } 60% { opacity: 1; } to { opacity: 0; transform: translateX(var(--far)) scaleX(.3); } }
+@keyframes sp-float { to { transform: translate(4px, -7px); } } @keyframes sp-pulse { to { opacity: .35; transform: translateX(-5px); } }
+@media (prefers-reduced-motion: reduce) { dialog.support, .sp-trail, .sp-bit, .sp-star, .sp-mark, .sp-ring, .sp-spark { animation: none; } }
 .strip.card { display: grid; }
 .sb-sub { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 6px 26px; border-left: 1px solid var(--line); } .sb-sub button { border: 0; background: none; text-align: left; padding: 5px 10px; color: var(--muted); border-radius: 0; } .sb-sub button.on { color: var(--primary); font-weight: 500; } .sb-sub button:hover { color: var(--fg); }
 .ni:focus-visible, .sb-sub button:focus-visible, .btn:focus-visible, .seg button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }

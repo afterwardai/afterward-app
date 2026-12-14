@@ -32,6 +32,12 @@ async fn call(module: String, method: String, args: Option<serde_json::Value>) -
     tauri::async_runtime::spawn_blocking(move || afterward_core::dispatch(&module, &method, args)).await.map_err(|e| e.to_string())?
 }
 
+/// Opens the project page in the default browser. The address is fixed, so the page cannot open anything else.
+#[tauri::command]
+fn open_repo() -> Result<(), String> {
+    std::process::Command::new("open").arg("https://github.com/afterwardai/afterward-app").spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -44,7 +50,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(menubar::on_window_event)
-        .invoke_handler(tauri::generate_handler![today_summary, call, menubar::open_main, menubar::popover_height])
+        .invoke_handler(tauri::generate_handler![today_summary, call, open_repo, menubar::open_main, menubar::popover_height])
         .build(tauri::generate_context!())
         .expect("error while running Afterward")
         .run(|app, event| {

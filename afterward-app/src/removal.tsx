@@ -16,7 +16,12 @@ export interface Run { since: number; taskKey: string; items: RemovalItem[]; ski
 type Kept = { run: Run; trash: boolean };
 let runs: Record<string, Kept> = {};
 const watchers = new Set<() => void>();
-export function keepRun(run: Run, trash: boolean) { runs = { ...runs, [run.taskKey]: { run, trash } }; watchers.forEach((f) => f()); }
+export function keepRun(run: Run, trash: boolean) {
+  runs = { ...runs, [run.taskKey]: { run, trash } };
+  watchers.forEach((f) => f());
+  const { result, items } = run;
+  if (result && items.some((i) => !(i.id in result.why))) window.dispatchEvent(new CustomEvent("afterward:cleaned", { detail: result.freed }));
+}
 export function dropRun(taskKey: string) { const { [taskKey]: _, ...rest } = runs; runs = rest; watchers.forEach((f) => f()); }
 const subscribe = (f: () => void) => { watchers.add(f); return () => { watchers.delete(f); }; };
 /** The run behind a task, if this window started it. */
