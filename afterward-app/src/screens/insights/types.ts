@@ -27,12 +27,19 @@ export interface ReliabilityData {
   days: number; sessions: number; enough: boolean; dates: string[]; kpis: Kpi[]; kinds: string[]; per_day: number[][]; totals: number[];
   loops: { file: string; what: string; detail: string; count: number; session: string }[]; commands: { command: string; runs: number; fail_pct: number }[];
 }
-export interface ContextData {
-  days: number; sessions: number; enough: boolean; kpis: Kpi[]; cache_hit_pct: number | null; cache_saved: number; big_context: number;
-  peak_histogram: Bucket[]; curves: { file: string; title: string; project: string; values: number[]; peak: number }[];
-  cache: { agent: string; name: string; hit_pct: number; saved: number; prompt_tokens: number }[];
-  habits: { id: string; title: string; why: string; count: number }[];
+export interface FootprintStart { runs: number; first_median: number; resent_pct: number | null }
+export interface FootprintShare { name: string; chars: number; share: number; reading: boolean }
+export interface Suggestion { id: string; title: string; body: string; figure: string; caption: string; link: { label: string; area: string; page: string } | null }
+export interface Footprint {
+  agent: string; name: string; suggestions: Suggestion[];
+  main: FootprintStart; subagents: FootprintStart; compactions: number; past_400k: number;
+  peak_median: number; peaks: number[]; curves: { file: string; title: string; project: string; values: number[]; peak: number }[];
+  habits: { idle_replies: number | null; model_switches: number | null }; cache: { hit_pct: number; saved: number } | null;
+  tools: FootprintShare[]; tool_chars: number; bash: FootprintShare[]; bash_chars: number;
+  skills: { installed: number; unused: { name: string; scope: string; plugin: string | null; used_elsewhere?: boolean }[] };
+  files: { path: string; bytes: number; lines: number; est_tokens: number; copies: number }[]; file_count: number;
 }
+export interface ContextData { days: number; footprint: { agents: Footprint[]; unmeasured: string[] } }
 export interface Tip { group: "agent" | "harness" | "habit"; title: string; body: string; save: string | null; action: string; goto: { area: string; page: string }; value: string; caption: string; fraction: number; why: string }
 export interface FindingsData {
   tips: Tip[]; dismissed: number; sessions: number; traces_ready: boolean;

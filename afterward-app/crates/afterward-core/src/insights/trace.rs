@@ -77,6 +77,20 @@ pub struct TraceSummary {
     /// Prompt size at each model reply, sampled to at most 60 points.
     pub context: Vec<u64>,
     pub peak_context: u64,
+    /// Prompt size at the first model reply: everything sent before real work.
+    pub first_context: u64,
+    /// Prompt sizes added up over every reply.
+    pub sent_context: u64,
+    /// Of `sent_context`, how much is the first request's size sent again by later replies (an estimate).
+    pub resent_start: u64,
+    /// Slash commands you typed, without the slash.
+    pub slash: HashMap<String, usize>,
+    /// Characters of tool result text, by tool.
+    pub result_chars: HashMap<String, u64>,
+    /// Tool results longer than `BIG_RESULT` characters.
+    pub big_results: usize,
+    /// Characters of shell output, by the command that was run.
+    pub bash_chars: HashMap<String, u64>,
     /// Failures per day: [shell commands, other tools, declined by you, API errors].
     pub error_days: BTreeMap<i32, [u32; 4]>,
 }
@@ -118,8 +132,59 @@ fn s<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
     v.get(k).and_then(Value::as_str)
 }
 
-#[allow(unused_assignments)]
+pub const BIG_RESULT: u64 = 20_000;
+
+/// Text in a tool result. Images are left out: their size in characters says nothing about tokens.
+fn result_len(content: Option<&Value>) -> u64 {
+    let len = |x: &str| x.chars().count() as u64;
+    match content {
+        Some(Value::String(x)) => len(x),
+        Some(Value::Array(a)) => a.iter().filter_map(|b| s(b, "text")).map(len).sum(),
+        _ => 0,
+    }
+}
+
+/// MCP tools are many and their server names are often ids, so they count as one.
+fn tool_group(name: &str) -> &str {
+    if name.starts_with("mcp__") {
+        "MCP tools"
+    } else {
+        name
+    }
+}
+
+fn slash_command(text: &str) -> Option<&str> {
+    if !text.starts_with("<command-") {
+        return None;
+    }
+    let rest = &text[text.find("<command-name>")? + "<command-name>".len()..];
+    Some(rest[..rest.find("</command-name>")?].trim().trim_start_matches('/'))
+}
+
 pub fn parse_text(text: &str, file: &str, home: &str) -> TraceSummary {
+    parse_log(text, file, home, false)
+}
+
+/// At most 60 points, evenly spread.
+pub fn sample_context(sizes: &[u64]) -> Vec<u64> {
+    if sizes.len() > 60 {
+        let stride = sizes.len() as f64 / 60.0;
+        (0..60).map(|i| sizes[((i as f64 * stride) as usize).min(sizes.len() - 1)]).collect()
+    } else {
+        sizes.to_vec()
+    }
+}
+
+/// What the first request held, what every request added up to, and how much of that was the first one again.
+pub fn set_context_sizes(t: &mut TraceSummary, sizes: &[u64]) {
+    t.first_context = sizes.first().copied().unwrap_or(0);
+    t.sent_context = sizes.iter().sum();
+    t.resent_start = sizes.iter().skip(1).map(|c| (*c).min(t.first_context)).sum();
+}
+
+/// `subagent` reads a subagent's own log, where every line is marked as a sidechain.
+#[allow(unused_assignments)]
+pub fn parse_log(text: &str, file: &str, home: &str, subagent: bool) -> TraceSummary {
     let mut t = TraceSummary { file: file.into(), ..Default::default() };
     // name, at, detail, key
     let mut pending: HashMap<String, (String, DateTime<Utc>, String, String)> = HashMap::new();
@@ -171,7 +236,7 @@ pub fn parse_text(text: &str, file: &str, home: &str) -> TraceSummary {
         }
         let Ok(o) = serde_json::from_str::<Value>(line) else { continue };
         let Some(kind) = s(&o, "type") else { continue };
-        if o.get("isSidechain").and_then(Value::as_bool) == Some(true) {
+        if !subagent && o.get("isSidechain").and_then(Value::as_bool) == Some(true) {
             continue;
         }
         let Some(ts) = s(&o, "timestamp").and_then(super::usage::parse_ts) else { continue };
@@ -296,6 +361,12 @@ pub fn parse_text(text: &str, file: &str, home: &str) -> TraceSummary {
                     saw_result = true;
                     tick2!(ts);
                     let Some(p) = pending.remove(id) else { continue };
+                    let chars = result_len(b.get("content"));
+                    *t.result_chars.entry(tool_group(&p.0).into()).or_default() += chars;
+                    t.big_results += usize::from(chars > BIG_RESULT);
+                    if p.0.eq_ignore_ascii_case("bash") {
+                        *t.bash_chars.entry(p.3.clone()).or_default() += chars;
+                    }
                     let ms = o
                         .pointer("/toolUseResult/durationMs")
                         .and_then(Value::as_f64)
@@ -337,6 +408,9 @@ pub fn parse_text(text: &str, file: &str, home: &str) -> TraceSummary {
                     continue;
                 }
                 let Some(raw) = text.filter(|x| !x.is_empty()) else { continue };
+                if let Some(c) = slash_command(&raw) {
+                    *t.slash.entry(c.into()).or_default() += 1;
+                }
                 let Some(cleaned) = clean_title(&raw) else { continue };
                 close_turn!();
                 last_event = Some(ts);
@@ -406,12 +480,8 @@ pub fn parse_text(text: &str, file: &str, home: &str) -> TraceSummary {
     }
     t.replies = seen_replies.len();
     t.output_tokens = reply_out.values().sum();
-    t.context = if contexts.len() > 60 {
-        let stride = contexts.len() as f64 / 60.0;
-        (0..60).map(|i| contexts[((i as f64 * stride) as usize).min(contexts.len() - 1)]).collect()
-    } else {
-        contexts
-    };
+    set_context_sizes(&mut t, &contexts);
+    t.context = sample_context(&contexts);
     if t.files.len() > 40 {
         let mut v: Vec<_> = t.files.drain().collect();
         v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
@@ -450,6 +520,38 @@ pub fn load(home: &Path) -> Vec<TraceSummary> {
     let h = home.to_string_lossy().to_string();
     let parsed = par_map(&list, crate::base::parallel::cores(), |p| cached("trace", p, file_sig(p), || parse_file(p, &h)));
     parsed.into_iter().map(|a| (*a).clone()).filter(|t| t.first.is_some() && (!t.prompts.is_empty() || t.tool_calls > 0)).collect()
+}
+
+pub const MAX_SUBAGENT_FILES: usize = 4000;
+
+/// Subagent logs of the last 30 days, newest first. They sit under `<project>/<session>/subagents/`.
+pub fn subagent_files(root: &Path) -> Vec<PathBuf> {
+    let cutoff = std::time::SystemTime::now() - std::time::Duration::from_secs(DAYS as u64 * 86_400);
+    let mut v: Vec<(PathBuf, std::time::SystemTime)> = walkdir::WalkDir::new(root)
+        .min_depth(4)
+        .max_depth(6)
+        .into_iter()
+        .flatten()
+        .filter(|e| e.file_type().is_file() && e.path().extension().and_then(|x| x.to_str()) == Some("jsonl"))
+        .filter(|e| e.path().components().any(|c| c.as_os_str() == "subagents"))
+        .filter_map(|e| Some((e.path().to_path_buf(), e.metadata().ok()?.modified().ok()?)))
+        .filter(|(_, m)| *m >= cutoff)
+        .collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1));
+    v.into_iter().take(MAX_SUBAGENT_FILES).map(|x| x.0).collect()
+}
+
+/// Every recent subagent run that reached the model.
+pub fn load_subagents(home: &Path) -> Vec<TraceSummary> {
+    let list = subagent_files(&home.join(".claude").join("projects"));
+    let h = home.to_string_lossy().to_string();
+    let parsed = par_map(&list, crate::base::parallel::cores(), |p| {
+        cached("trace-subagent", p, file_sig(p), || {
+            let text = std::fs::read(p).unwrap_or_default();
+            parse_log(&String::from_utf8_lossy(&text), &p.to_string_lossy(), &h, true)
+        })
+    });
+    parsed.into_iter().map(|a| (*a).clone()).filter(|t| t.first_context > 0).collect()
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

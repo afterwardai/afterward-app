@@ -927,47 +927,73 @@
     }
   ],
   "insights.context null (shape)": {
-    "big_context": "number",
-    "cache": [
-      {
-        "agent": "text",
-        "hit_pct": "number",
-        "name": "text",
-        "prompt_tokens": "number",
-        "saved": "number"
-      }
-    ],
-    "cache_hit_pct": "number",
-    "cache_saved": "number",
-    "curves": [],
     "days": "number",
-    "enough": "bool",
-    "habits": [
-      {
-        "count": "number",
-        "id": "text",
-        "title": "text",
-        "why": "text"
-      }
-    ],
-    "kpis": [
-      {
-        "change": "null",
-        "good": "null",
-        "id": "text",
-        "label": "text",
-        "note": "text",
-        "value": "number"
-      }
-    ],
-    "peak_histogram": [
-      {
-        "count": "number",
-        "label": "text",
-        "lo": "number"
-      }
-    ],
-    "sessions": "number"
+    "footprint": {
+      "agents": [
+        {
+          "agent": "text",
+          "bash": [
+            {
+              "chars": "number",
+              "name": "text",
+              "reading": "bool",
+              "share": "number"
+            }
+          ],
+          "bash_chars": "number",
+          "cache": {
+            "hit_pct": "number",
+            "saved": "number"
+          },
+          "compactions": "number",
+          "curves": [],
+          "file_count": "number",
+          "files": [],
+          "habits": {
+            "idle_replies": "optional",
+            "model_switches": "optional"
+          },
+          "main": {
+            "first_median": "number",
+            "resent_pct": "number",
+            "runs": "number"
+          },
+          "name": "text",
+          "past_400k": "number",
+          "peak_median": "number",
+          "peaks": [
+            "number"
+          ],
+          "skills": {
+            "installed": "number",
+            "unused": [
+              {
+                "name": "text",
+                "plugin": "null",
+                "scope": "text",
+                "used_elsewhere": "bool"
+              }
+            ]
+          },
+          "subagents": {
+            "first_median": "number",
+            "resent_pct": "optional",
+            "runs": "number"
+          },
+          "suggestions": [],
+          "tool_chars": "number",
+          "tools": [
+            {
+              "chars": "number",
+              "name": "text",
+              "reading": "bool",
+              "share": "number"
+            }
+          ]
+        }
+      ],
+      "unmeasured": []
+    }
   },
   "insights.cost null (shape)": {
     "agent": "null",

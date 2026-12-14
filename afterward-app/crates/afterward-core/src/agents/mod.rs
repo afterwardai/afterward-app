@@ -175,7 +175,7 @@ fn stop(args: &Value) -> Result<Value, String> {
 
 // MARK: Skills
 
-fn discover_skills(p: &prefs::Prefs) -> Vec<SkillInfo> {
+pub(crate) fn discover_skills(p: &prefs::Prefs) -> Vec<SkillInfo> {
     let h = home();
     let enabled = |id: &str| p.tool_enabled(id);
     let projects = skills::local_repos(&p.roots(&h));

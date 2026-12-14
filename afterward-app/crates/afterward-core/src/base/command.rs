@@ -26,16 +26,27 @@ const MULTI_WORD: [&str; 22] = [
     "deno",
 ];
 
-/// "cd x && cargo test --all" becomes "cargo test": what the command is, without its arguments.
-pub fn command_key(cmd: &str) -> String {
-    let mut c: &str = cmd;
-    for sep in ["&&", ";", "|"] {
-        if let Some(i) = c.find(sep) {
-            if c[..i].trim().starts_with("cd ") {
-                c = &c[i + sep.len()..]
-            }
+/// Leading `cd` steps and comment lines say where or why, not what ran.
+fn skip_preamble(mut c: &str) -> &str {
+    loop {
+        c = c.trim_start();
+        let end = if c.starts_with('#') {
+            c.find('\n').map(|i| i + 1)
+        } else if c.starts_with("cd ") {
+            ["&&", ";", "|", "\n"].iter().filter_map(|s| c.find(s).map(|i| (i, i + s.len()))).min().map(|x| x.1)
+        } else {
+            None
+        };
+        match end {
+            Some(i) => c = &c[i..],
+            None => return c,
         }
     }
+}
+
+/// "cd x && cargo test --all" becomes "cargo test": what the command is, without its arguments.
+pub fn command_key(cmd: &str) -> String {
+    let c = skip_preamble(cmd);
     let words: Vec<&str> = c.split([' ', '\n']).filter(|w| !w.is_empty()).filter(|w| !w.contains('=') || w.starts_with('-')).collect();
     let Some(first) = words.first() else { return "shell".into() };
     let head = Path::new(first).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| first.to_string());
@@ -71,5 +82,7 @@ mod tests {
         assert_eq!(command_key("FOO=1 /usr/bin/ls -la"), "ls");
         assert_eq!(command_key("  "), "shell");
         assert_eq!(command_key("psql -f x.sql"), "psql");
+        assert_eq!(command_key("cd /a/b\nsed -n 1,9p f"), "sed");
+        assert_eq!(command_key("# look first\ncd x; grep -rn foo ."), "grep");
     }
 }

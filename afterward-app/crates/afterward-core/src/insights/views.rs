@@ -3,7 +3,7 @@
 use super::advice::{self, Advice};
 use super::trace::{self, TraceAgg, TraceSummary};
 use super::usage::{self, today, Agent, CostParts, LoadOpts, SessionRec, UsageData, UsageRow};
-use super::{config, csv, machine};
+use super::{config, csv, footprint, harness, machine};
 use crate::base::stats::median;
 use crate::base::stats::percentile;
 use chrono::{Datelike, Duration, Local, NaiveDate, Utc};
@@ -398,8 +398,47 @@ fn reliability_json(w: &Windows) -> Value {
 pub fn context(a: &Value) -> Result<Value, String> {
     let days = arg_i64(a, "days", 7).clamp(1, 14);
     let (data, traces) = load_both();
-    let w = windows(&traces, days);
-    Ok(context_json(&w, &traces, &data.rows, today()))
+    let cache = cache_stats(&data.rows, days, today());
+    let report = footprint_for(&traces, &data.sessions, &cache, days);
+    Ok(json!({"days": days, "footprint": crate::json(report)?}))
+}
+
+/// Where context goes, agent by agent. Logs and installed skills are read here because no other page needs them.
+fn footprint_for(traces: &[TraceSummary], sessions: &[SessionRec], cache: &[Value], days: i64) -> footprint::Report {
+    let home = home();
+    let prefs = crate::settings::load();
+    let skills = crate::agents::discover_skills(&prefs);
+    let from = Utc::now() - Duration::days(days);
+    let mut measured = Vec::new();
+    for agent in [Agent::Claude].into_iter().chain(harness::MEASURED).filter(|a| prefs.tool_enabled(a.id())) {
+        let (main, subagents) = if agent == Agent::Claude {
+            (traces.to_vec(), trace::load_subagents(&home))
+        } else {
+            let (subs, main): (Vec<_>, Vec<_>) = harness::load(agent, &home).into_iter().partition(|r| r.subagent);
+            (main.into_iter().map(|r| r.t).collect(), subs.into_iter().map(|r| r.t).collect())
+        };
+        let mut footprint = footprint::compute(agent, &main, &subagents, &skills, &home, from);
+        footprint.cache = cache
+            .iter()
+            .find(|c| c["agent"] == agent.id())
+            .map(|c| footprint::Cache { hit_pct: c["hit_pct"].as_u64().unwrap_or(0), saved: c["saved"].as_f64().unwrap_or(0.0) });
+        if footprint.main.runs + footprint.subagents.runs > 0 {
+            measured.push((agent, footprint));
+        }
+    }
+    footprint::advise(&mut measured);
+    let mut agents: Vec<_> = measured
+        .into_iter()
+        .map(|(agent, footprint)| footprint::AgentFootprint { agent: agent.id(), name: agent.name(), footprint })
+        .collect();
+    agents.sort_by_key(|a| std::cmp::Reverse(a.footprint.main.runs + a.footprint.subagents.runs));
+    let unmeasured = Agent::ALL
+        .into_iter()
+        .filter(|a| *a != Agent::Claude && !harness::MEASURED.contains(a))
+        .filter(|a| sessions.iter().any(|s| s.agent == *a && s.last >= from))
+        .map(Agent::name)
+        .collect();
+    footprint::Report { agents, unmeasured }
 }
 
 /// Cached share of prompt tokens per agent, and what those tokens would have cost uncached.
@@ -416,55 +455,6 @@ pub fn cache_stats(rows: &[UsageRow], days: i64, today: NaiveDate) -> Vec<Value>
         acc.into_iter().filter(|(_, x)| x.1 > 0).map(|(a, x)| (a, x.0 * 100 / x.1, x.2, x.1)).collect();
     v.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(std::cmp::Ordering::Equal));
     v.into_iter().map(|(a, pct, saved, prompt)| json!({"agent": a.id(), "name": a.name(), "hit_pct": pct, "saved": r4(saved), "prompt_tokens": prompt})).collect()
-}
-
-fn context_json(w: &Windows, traces: &[TraceSummary], rows: &[UsageRow], today: NaiveDate) -> Value {
-    let (a, b, days) = (&w.now, &w.prev, w.days);
-    let enough = b.sessions >= 3;
-    let peaks: Vec<f64> = a.peak.iter().map(|p| *p as f64).collect();
-    let peaks_prev: Vec<f64> = b.peak.iter().map(|p| *p as f64).collect();
-    let cache = cache_stats(rows, days, today);
-    let hit = if cache.is_empty() {
-        Value::Null
-    } else {
-        json!(cache.iter().map(|c| c["hit_pct"].as_u64().unwrap_or(0)).sum::<u64>() / cache.len() as u64)
-    };
-    let from = Utc::now() - Duration::days(days);
-    let mut long: Vec<&TraceSummary> = traces.iter().filter(|t| t.context.len() >= 8 && t.last.is_some_and(|l| l >= from)).collect();
-    long.sort_by(|x, y| y.context.len().cmp(&x.context.len()).then(y.peak_context.cmp(&x.peak_context)));
-    long.truncate(4);
-    let top = long.iter().map(|t| t.peak_context).max().unwrap_or(1).max(1) as f64;
-    let hist_edges = [25_000u64, 50_000, 100_000, 150_000, 200_000];
-    let labels = ["under 25K", "25K to 50K", "50K to 100K", "100K to 150K", "150K to 200K", "over 200K"];
-    let hist: Vec<Value> = labels
-        .iter()
-        .enumerate()
-        .map(|(i, l)| {
-            let (lo, hi) = (if i == 0 { 0 } else { hist_edges[i - 1] }, if i < 5 { hist_edges[i] } else { u64::MAX });
-            json!({"label": l, "lo": lo, "count": a.peak.iter().filter(|p| **p >= lo && **p < hi).count()})
-        })
-        .collect();
-    let k = |id: &str, label: &str, v: f64, p: f64, note: &str| {
-        let (c, g) = change(v, p, false, enough);
-        json!({"id": id, "label": label, "value": v, "note": note, "change": c, "good": g})
-    };
-    json!({
-        "days": days, "sessions": a.sessions, "enough": enough,
-        "kpis": [
-            k("peak", "Typical peak context", median(&peaks), median(&peaks_prev), "tokens in one request"),
-            k("big", "Sessions over 150K", a.big_context as f64, b.big_context as f64, "of the sessions in range"),
-            k("compactions", "Compactions", a.compactions as f64, b.compactions as f64, "old turns summarized"),
-        ],
-        "cache_hit_pct": hit, "cache_saved": r4(cache.iter().map(|c| c["saved"].as_f64().unwrap_or(0.0)).sum()),
-        "big_context": a.big_context, "peak_histogram": hist,
-        "curves": long.iter().map(|t| json!({"file": t.file, "title": trace::clean_prompt(&t.title()), "project": t.project(), "values": t.context.iter().map(|c| (*c as f64 / top).min(1.0)).collect::<Vec<_>>(), "peak": t.peak_context})).collect::<Vec<_>>(),
-        "cache": cache,
-        "habits": [
-            {"id": "idle", "title": "Replying after more than 5 minutes", "why": "The prompt cache has usually expired, so the next turn pays full price.", "count": a.idle_breaks},
-            {"id": "switch", "title": "Switching model inside a session", "why": "A different model starts with an empty cache.", "count": a.model_switches},
-            {"id": "compact", "title": "Running until the context is compacted", "why": "The session got long enough that old turns had to be summarized.", "count": a.compactions},
-        ],
-    })
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -681,7 +671,5 @@ mod tests {
         assert_eq!(s["kpis"][0]["series"].as_array().unwrap().len(), 7);
         let r = reliability_json(&w);
         assert_eq!(r["per_day"].as_array().unwrap().len(), 7);
-        let c = context_json(&w, &[], &[], d("2026-12-06"));
-        assert!(c["cache_hit_pct"].is_null());
     }
 }

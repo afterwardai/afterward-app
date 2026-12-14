@@ -70,16 +70,59 @@ export function reliabilitySample(days: number): ReliabilityData {
   };
 }
 
+const READERS = ["sed", "cat", "grep", "rg", "ls"];
+const shares = (rows: [string, number][]) => { const total = rows.reduce((n, x) => n + x[1], 0); return rows.map(([name, chars]) => ({ name, chars, share: chars / total, reading: READERS.includes(name) })); };
+
 export function contextSample(days: number): ContextData {
-  const curve = (k: number, top: number) => Array.from({ length: 40 }, (_, i) => Math.min(1, (0.08 + (i / 40) * top) * (1 + r(i, k) * 0.03)));
+  // Climbs from `from` to `peak`; a compaction halves it two thirds of the way through.
+  const curve = (title: string, project: string, from: number, peak: number, compacted = false) => ({
+    file: fileOf(title), title, project, peak,
+    values: Array.from({ length: 40 }, (_, i) => Math.round(from + (peak - from) * (compacted && i > 26 ? 0.3 + (i - 27) / 40 : i / (compacted ? 26 : 39)))),
+  });
   return {
-    days, sessions: 41, enough: true,
-    kpis: [kpi("peak", "Typical peak context", 188_000, 150_000, 25, false, null, "tokens in one request"), kpi("big", "Sessions over 150K", 28, 21, 33, false, null, "of the sessions in range"), kpi("compactions", "Compactions", 6, 4, 50, false, null, "old turns summarized")],
-    cache_hit_pct: 97, cache_saved: 13270, big_context: 28,
-    peak_histogram: [{ label: "under 25K", lo: 0, count: 2 }, { label: "25K to 50K", lo: 25000, count: 3 }, { label: "50K to 100K", lo: 50000, count: 5 }, { label: "100K to 150K", lo: 100000, count: 6 }, { label: "150K to 200K", lo: 150000, count: 12 }, { label: "over 200K", lo: 200000, count: 16 }],
-    curves: [{ file: fileOf("Refactor billing webhooks"), title: "Refactor billing webhooks", project: "api-server", values: curve(1, 0.9), peak: 366_000 }, { file: fileOf("Migrate the queue"), title: "Migrate the queue", project: "api-server", values: curve(2, 0.7), peak: 280_000 }, { file: fileOf("Fix pagination"), title: "Fix pagination", project: "web-app", values: curve(3, 0.45), peak: 170_000 }],
-    cache: [{ agent: "claude", name: "Claude Code", hit_pct: 98, saved: 10187, prompt_tokens: 2_777_000_000 }, { agent: "opencode", name: "OpenCode", hit_pct: 97, saved: 3022, prompt_tokens: 965_000_000 }, { agent: "codex", name: "Codex", hit_pct: 71, saved: 61, prompt_tokens: 44_000_000 }],
-    habits: [{ id: "idle", title: "Replying after more than 5 minutes", why: "The prompt cache has usually expired, so the next turn pays full price.", count: 1357 }, { id: "switch", title: "Switching model inside a session", why: "A different model starts with an empty cache.", count: 14 }, { id: "compact", title: "Running until the context is compacted", why: "The session got long enough that old turns had to be summarized.", count: 6 }],
+    days,
+    footprint: {
+      unmeasured: ["Cursor"],
+      agents: [
+        {
+          agent: "claude", name: "Claude Code",
+          suggestions: [
+            { id: "files", title: "Shorten ~/code/api-server/CLAUDE.md", body: "It has 240 lines and is sent with every request in its folder. Keep the rules every task needs and move the rest into path-scoped files in .claude/rules/ or into skills.", figure: "~5K", caption: "tokens a request, estimate", link: null },
+            { id: "sessions", title: "Start a new session for each task", body: "Every request re-sends the whole history. End a task with a short handoff note and continue from that. In Claude Code, /clear starts fresh.", figure: "3", caption: "sessions past 400K", link: null },
+            { id: "mcp", title: "Turn off MCP servers you did not call", body: "No call to postgres in this range. A connected server adds its tools to sessions whether or not they are used.", figure: "1", caption: "server with no call", link: { label: "Open MCP servers", area: "agents", page: "mcp" } },
+            { id: "reading", title: "Read files in smaller pieces", body: "Add a rule to your instruction file: search first, then read only the lines needed, and do not print whole files. A code navigation tool helps too.", figure: "73%", caption: "of shell output is reading and searching", link: null },
+          ],
+          peak_median: 188_000, peaks: [2, 3, 5, 6, 12, 13], curves: [curve("Refactor billing webhooks", "api-server", 58_000, 421_000), curve("Migrate the queue", "api-server", 58_000, 281_000, true), curve("Fix pagination", "web-app", 58_000, 170_000)], habits: { idle_replies: 1357, model_switches: 14 }, cache: { hit_pct: 98, saved: 10187 },
+          main: { runs: 41, first_median: 58_000, resent_pct: 38 }, subagents: { runs: 63, first_median: 31_000, resent_pct: 44 }, compactions: 6, past_400k: 3,
+          tools: shares([["Bash", 6_900_000], ["Read", 1_800_000], ["WebFetch", 700_000], ["MCP tools", 500_000], ["Grep", 300_000], ["other", 200_000]]), tool_chars: 10_400_000,
+          bash: shares([["sed", 2_300_000], ["grep", 1_400_000], ["cat", 1_100_000], ["cargo test", 600_000], ["git diff", 450_000], ["ls", 250_000], ["other", 800_000]]), bash_chars: 6_900_000,
+          skills: { installed: 24, unused: [{ name: "api-design", scope: "user", plugin: null }, { name: "banner-maker", scope: "plugin", plugin: "design@market" }, { name: "release-notes", scope: "project", plugin: null }, { name: "slides", scope: "user", plugin: null }] },
+          files: [{ path: "~/code/api-server/CLAUDE.md", bytes: 21_400, lines: 240, est_tokens: 5_350, copies: 3 }, { path: "~/code/web-app/AGENTS.md", bytes: 6_100, lines: 82, est_tokens: 1_525, copies: 1 }, { path: "~/.claude/CLAUDE.md", bytes: 640, lines: 12, est_tokens: 160, copies: 1 }], file_count: 3,
+        },
+        {
+          agent: "codex", name: "Codex",
+          suggestions: [
+            { id: "reading", title: "Read files in smaller pieces", body: "Add a rule to your instruction file: search first, then read only the lines needed, and do not print whole files. A code navigation tool helps too.", figure: "71%", caption: "of shell output is reading and searching", link: null },
+          ],
+          peak_median: 96_000, peaks: [1, 3, 5, 2, 1, 0], curves: [curve("Port the retry policy", "api-server", 24_000, 170_000, true)], habits: { idle_replies: null, model_switches: null }, cache: { hit_pct: 71, saved: 61 },
+          main: { runs: 12, first_median: 24_000, resent_pct: 29 }, subagents: { runs: 4, first_median: 18_000, resent_pct: 33 }, compactions: 2, past_400k: 0,
+          tools: shares([["Shell", 2_100_000], ["MCP tools", 240_000], ["apply_patch", 90_000]]), tool_chars: 2_430_000,
+          bash: shares([["rg", 800_000], ["sed", 700_000], ["cargo test", 300_000], ["git diff", 200_000], ["other", 100_000]]), bash_chars: 2_100_000,
+          skills: { installed: 9, unused: [{ name: "slides", scope: "user", plugin: null }] },
+          files: [{ path: "~/code/api-server/AGENTS.md", bytes: 9_800, lines: 120, est_tokens: 2_450, copies: 1 }], file_count: 1,
+        },
+        {
+          agent: "opencode", name: "OpenCode",
+          suggestions: [],
+          peak_median: 42_000, peaks: [3, 2, 2, 0, 0, 0], curves: [curve("web-app", "web-app", 11_000, 42_000)], habits: { idle_replies: null, model_switches: null }, cache: null,
+          main: { runs: 7, first_median: 11_000, resent_pct: 21 }, subagents: { runs: 0, first_median: 0, resent_pct: null }, compactions: 1, past_400k: 0,
+          tools: shares([["read", 500_000], ["Shell", 300_000], ["grep", 100_000]]), tool_chars: 900_000,
+          bash: shares([["ls", 180_000], ["git status", 120_000]]), bash_chars: 300_000,
+          skills: { installed: 6, unused: [] },
+          files: [], file_count: 0,
+        },
+      ],
+    },
   };
 }
 

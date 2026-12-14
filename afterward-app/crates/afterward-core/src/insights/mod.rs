@@ -7,8 +7,11 @@ use serde_json::Value;
 pub mod advice;
 pub mod config;
 pub mod csv;
+pub mod footprint;
+pub mod harness;
 pub mod machine;
 pub mod trace;
+pub mod trim;
 pub mod usage;
 mod views;
 

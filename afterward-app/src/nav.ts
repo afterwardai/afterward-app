@@ -16,7 +16,7 @@ export const AREAS: AreaDef[] = [
     { id: "cost", label: "Cost", subtitle: "Estimated at public API list prices, from your local session logs", action: "Export CSV" },
     { id: "speed", label: "Speed", subtitle: "How long agents take, and where the time goes" },
     { id: "reliability", label: "Reliability", subtitle: "What fails, what loops, and what costs you retries" },
-    { id: "context", label: "Context", subtitle: "How full the window gets, and what the cache saves" },
+    { id: "context", label: "Context", subtitle: "What your agents carry, and how to carry less" },
     { id: "advisor", label: "Advisor", subtitle: "What your own history says about which agent and tools to use" },
     { id: "machine", label: "Machine", subtitle: "What agents cost this Mac" } ] },
   { id: "cleanup", label: "Cleanup", icon: "cleanup", pages: [
