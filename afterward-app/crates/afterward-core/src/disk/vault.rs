@@ -63,6 +63,11 @@ fn claim(root: &Path, name: &str) -> Result<(String, std::path::PathBuf), String
 
 /// Ok(None) when there is nothing worth saving. Any failure means the caller must not remove the folder.
 pub fn archive(e: &Entry) -> Result<Option<VaultItem>, String> {
+    archive_listing(e, &|wt| git_bytes(wt, &["ls-files", "--others", "--exclude-standard", "-z"]))
+}
+
+/// `archive`, with the listing of untracked files passed in so a test can make it fail.
+fn archive_listing(e: &Entry, list_untracked: &dyn Fn(&Path) -> (i32, Vec<u8>)) -> Result<Option<VaultItem>, String> {
     if !needs_snapshot(e) {
         return Ok(None);
     }
@@ -106,8 +111,11 @@ pub fn archive(e: &Entry) -> Result<Option<VaultItem>, String> {
         std::fs::write(dir.join("changes.patch"), &diff).map_err(|e| e.to_string())?;
         item.has_patch = true;
     }
-    let (_, untracked) = git_bytes(wt, &["ls-files", "--others", "--exclude-standard", "-z"]);
-    if !untracked.is_empty() {
+    let (code, untracked) = list_untracked(wt);
+    if code != 0 {
+        // A failed listing looks the same as "no untracked files", and those would be removed unsaved.
+        problems.push("the untracked files couldn't be listed".into());
+    } else if !untracked.is_empty() {
         let list = dir.join("untracked.list");
         std::fs::write(&list, &untracked).map_err(|e| e.to_string())?;
         let tgz = dir.join("untracked.tgz");
@@ -190,20 +198,69 @@ pub fn restore(i: &VaultItem) -> Result<(), String> {
     if i.has_patch && git(wt, &["apply", "--binary", &dir.join("changes.patch").to_string_lossy()]).0 != 0 {
         return Err("Worktree restored, but the saved changes didn't apply cleanly. The patch is still in the vault.".into());
     }
-    if i.has_untracked {
-        let _ = run("tar", &["-xzf", &dir.join("untracked.tgz").to_string_lossy(), "-C", &i.path], None);
+    if i.has_untracked && run("tar", &["-xzf", &dir.join("untracked.tgz").to_string_lossy(), "-C", &i.path], None).0 != 0 {
+        return Err("Worktree restored, but the untracked files couldn't be unpacked. The archive is still in the vault.".into());
     }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// A repository with one worktree holding one untracked file, and the scan's entry for it.
+    fn dirty_worktree(t: &Path) -> Entry {
+        let (repo, wt) = (t.join("app"), t.join("wt"));
+        std::fs::create_dir_all(&repo).unwrap();
+        let commit = ["-c", "user.email=a@b", "-c", "user.name=t", "commit", "-qm", "init", "--allow-empty"];
+        for args in [&["init", "-q"][..], &commit, &["worktree", "add", "-q", "-b", "feat", &wt.to_string_lossy()]] {
+            assert_eq!(git(&repo, args).0, 0, "git {args:?}");
+        }
+        std::fs::write(wt.join("new-work.txt"), "unsaved").unwrap();
+        serde_json::from_value(serde_json::json!({
+            "id": "ws:wt", "kind": "workspace", "name": "wt", "path": wt, "repo": repo, "branch": "feat",
+            "note": "", "bytes": 0, "artifact_bytes": 0, "artifacts": [], "last_activity": null,
+            "git": { "dirty": 1, "unpushed": 0, "merged": true, "default_branch": "main", "last_commit": null, "subject": "" },
+            "pr": null, "proofs": [], "agent_running": false, "verdict": "deprecated", "safety": "safe",
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn no_snapshot_is_claimed_when_the_untracked_files_cannot_be_listed() {
+        if !have_git() {
+            return;
+        }
+        let t = tempfile::tempdir().unwrap();
+        let _data = crate::base::paths::own_data_dir(t.path().join("data"));
+        let e = dirty_worktree(t.path());
+        let why = archive_listing(&e, &|_| (128, vec![])).unwrap_err();
+        assert!(why.contains("couldn't be listed") && why.contains("Nothing was removed"), "{why}");
+        assert!(list().is_empty() && std::fs::read_dir(root()).unwrap().next().is_none());
+    }
+
+    #[test]
+    fn a_restore_that_cannot_unpack_the_untracked_files_says_so() {
+        if !have_git() {
+            return;
+        }
+        let t = tempfile::tempdir().unwrap();
+        let _data = crate::base::paths::own_data_dir(t.path().join("data"));
+        let e = dirty_worktree(t.path());
+        let item = archive(&e).unwrap().unwrap();
+        std::fs::rename(&e.path, t.path().join("removed")).unwrap();
+        assert_eq!(git(Path::new(&item.repo_path), &["worktree", "prune"]).0, 0);
+        std::fs::write(root().join(&item.id).join("untracked.tgz"), "not an archive").unwrap();
+        let why = restore(&item).unwrap_err();
+        assert!(why.contains("couldn't be unpacked"), "{why}");
+    }
+
     #[test]
     fn a_second_snapshot_never_reuses_the_first_folder() {
         let d = tempfile::tempdir().unwrap();
-        let (a, first) = super::claim(d.path(), "20260101-000000-x").unwrap();
+        let (a, first) = claim(d.path(), "20260101-000000-x").unwrap();
         std::fs::write(first.join("changes.patch"), "kept").unwrap();
-        let (b, second) = super::claim(d.path(), "20260101-000000-x").unwrap();
+        let (b, second) = claim(d.path(), "20260101-000000-x").unwrap();
         assert_ne!(a, b);
         assert_ne!(first, second);
         assert!(std::fs::read_dir(second).unwrap().next().is_none());
