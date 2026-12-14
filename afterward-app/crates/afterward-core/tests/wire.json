@@ -1253,7 +1253,7 @@
     "vault_days": 30
   },
   "settings.notify_state null": {
-    "digest_due": false,
+    "digest_due": "<calendar>",
     "kinds": [
       {
         "actions": [],
@@ -1303,7 +1303,7 @@
     ],
     "paused": false,
     "paused_until": 0.0,
-    "week_id": "2026-W50"
+    "week_id": "<calendar>"
   },
   "settings.pause_alerts {\"until\":0}": {
     "agent_budgets": {},

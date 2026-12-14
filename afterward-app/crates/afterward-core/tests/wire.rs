@@ -246,7 +246,14 @@ fn screens_and_saved_files_are_unchanged() {
     r.exact("settings", "set_roots", json!({ "roots": [home.join("Developer")] }));
     r.exact("settings", "set", json!({ "key": "nope", "value": 1 }));
     r.exact("settings", "pause_alerts", json!({ "until": 0 }));
-    r.exact("settings", "notify_state", Value::Null);
+    // The week number and the Friday evening digest follow the calendar; `prefs` tests both with fixed dates.
+    r.exact_with("settings", "notify_state", Value::Null, |v| {
+        for key in ["week_id", "digest_due"] {
+            if let Some(x) = v.get_mut(key) {
+                *x = json!("<calendar>");
+            }
+        }
+    });
     r.shaped("settings", "detect_roots", Value::Null);
     r.shaped("settings", "data_info", Value::Null);
 
