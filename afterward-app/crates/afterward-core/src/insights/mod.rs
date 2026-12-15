@@ -14,6 +14,7 @@ pub mod trace;
 pub mod trim;
 pub mod usage;
 mod views;
+pub use views::model_name;
 
 /// Estimated cost across every agent at list prices, for the last seven days.
 #[derive(Debug, Clone, Default, serde::Serialize)]

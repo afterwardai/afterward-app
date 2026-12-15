@@ -63,6 +63,7 @@ fn plan(module: &str, method: &str, args: &Value) -> Option<Plan> {
         ("library", "docker_remove") => change("Removing from Docker", "cleanup/containers"),
         ("library", "models_remove") => change("Removing models", "cleanup/models"),
         ("library", "models_move") => change("Moving a model to a drive", "cleanup/models"),
+        ("wrapped", "months") => read("Adding up your months", "today/briefing"),
         ("agents", "safety") => read("Checking what your agents can run", "agents/safety"),
         ("agents", "skill_scan") => Some(("Scanning skills".into(), "agents/skills".into(), false, false)),
         ("agents", "install_scanner") => change("Installing SkillSpector", "agents/skills"),

@@ -15,6 +15,7 @@ pub mod settings;
 pub mod system;
 pub mod today;
 pub mod traces;
+pub mod wrapped;
 
 /// One entry point for every screen: `module.method(args) -> json`.
 /// Each module owns its own `call`. Add methods there, never here.
@@ -34,6 +35,7 @@ fn route(module: &str, method: &str, args: &Value) -> Result<Value, String> {
         "limits" => limits::call(method, args),
         "agents" => agents::call(method, args),
         "settings" => settings::call(method, args),
+        "wrapped" => wrapped::call(method, args),
         _ => Err(format!("unknown module {module}")),
     }
 }

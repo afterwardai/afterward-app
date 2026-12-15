@@ -1,0 +1,46 @@
+/* A stage that stays dark in both looks, so the card is the only bright thing on it. */
+.wr-full { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; gap: 14px; padding: 40px 24px 16px; background: color-mix(in srgb, black 93%, var(--primary)); color: white; outline: 0; animation: wr-in .2s ease-out; }
+.wr-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; }
+.wr-top > .wr-round { justify-self: end; grid-column: 3; }
+.wr-top > .wr-note { grid-column: 2; grid-row: 1; }
+.wr-month { justify-self: start; height: 36px; padding: 0 12px; font: inherit; font-weight: 500; color: white; background: rgba(255,255,255,.1); border: 0; border-radius: 0; }
+.wr-month option { color: initial; }
+.wr-middle { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: clamp(12px, 3vw, 36px); }
+.wr-stage { width: min(calc((100vh - 222px) * .8), calc(100vw - 190px), 640px); display: flex; flex-direction: column; gap: 6px; }
+.wr-round { flex: none; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 50%; color: white; background: rgba(255,255,255,.1); transition: background-color .15s; }
+.wr-round:hover:not(:disabled) { background: rgba(255,255,255,.2); }
+.wr-round:disabled { opacity: .25; cursor: default; }
+.wr-progress { display: flex; gap: 4px; }
+.wr-progress button { flex: 1; padding: 5px 0; border: 0; background: none; }
+.wr-progress span { display: block; height: 3px; background: rgba(255,255,255,.22); overflow: hidden; }
+.wr-progress i { display: block; height: 100%; background: white; transform-origin: left; transform: scaleX(0); }
+.wr-progress i.done, .wr-progress i.on { transform: none; }
+.wr-progress i.run { animation: wr-fill linear both; }
+.wr-frame { position: relative; box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 30px 70px -30px black; }
+.wr-svg { display: block; width: 100%; height: auto; }
+.wr-hit { position: absolute; top: 0; bottom: 0; border: 0; background: none; padding: 0; }
+.wr-hit.left { left: 0; width: 30%; } .wr-hit.right { right: 0; width: 70%; } .wr-hit:disabled { cursor: default; }
+.wr-bottom { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.wr-actions { display: flex; align-items: center; gap: 12px; }
+.wr-share-btn { height: 42px; padding: 0 22px; border: 0; border-radius: 0; background: white; color: black; font-weight: 600; }
+.wr-note { margin: 0; font-size: 12px; color: rgba(255,255,255,.6); }
+.wr-blank { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; }
+.wr-full :focus-visible { outline: 2px solid white; outline-offset: 2px; }
+.wr-full .wr-share { color: var(--fg); } .wr-full .wr-share :focus-visible { outline-color: var(--primary); }
+.modal.wr-share { width: min(440px, 92vw); max-height: 92vh; }
+.wr-preview { align-self: center; width: min(100%, calc((92vh - 210px) * .8)); }
+.wr-opts { display: flex; gap: 18px; flex-wrap: wrap; } .wr-opts label { display: flex; align-items: center; gap: 6px; }
+.wr-share p { margin: 0; overflow-wrap: anywhere; }
+
+/* Motion is for the screen only: a saved picture carries no stylesheet, so it shows the finished card. */
+.wr-stage .wr-rise { animation: wr-rise .5s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i) * 80ms); }
+.wr-stage .wr-slide { animation: wr-slide .9s cubic-bezier(.2,.8,.2,1) both; }
+.wr-stage .wr-grow { transform-box: fill-box; transform-origin: left; animation: wr-grow .8s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i) * 80ms + 150ms); }
+.wr-stage .wr-up { transform-box: fill-box; transform-origin: bottom; animation: wr-up .8s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i) * 80ms + 150ms); }
+@keyframes wr-in { from { opacity: 0; } }
+@keyframes wr-rise { from { opacity: 0; transform: translateY(32px); } }
+@keyframes wr-slide { from { opacity: 0; transform: translate(-90px, 280px); } }
+@keyframes wr-grow { from { transform: scaleX(0); } }
+@keyframes wr-up { from { transform: scaleY(0); } }
+@keyframes wr-fill { from { transform: scaleX(0); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .wr-full, .wr-stage .wr-rise, .wr-stage .wr-slide, .wr-stage .wr-grow, .wr-stage .wr-up { animation: none; } }
