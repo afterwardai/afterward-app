@@ -6,7 +6,7 @@
 
 It reads from your own disk. There is no account.
 
-This folder is the app's source. The website is [app.after-ward.com](https://app.after-ward.com). Downloads are under this repository's [Releases](https://github.com/afterwardai/afterward-app/releases).
+This folder is the app's source. The website is [after-ward.com](https://after-ward.com). Downloads are under this repository's [Releases](https://github.com/afterwardai/afterward-app/releases).
 
 ## What it does
 
@@ -31,7 +31,7 @@ This folder is the app's source. The website is [app.after-ward.com](https://app
 | Cursor | Agent chats and activity. Cursor records no cost on disk, so none is shown |
 | ZCode | Disk use and running agents |
 
-Plain git worktrees are found whatever made them. Missing your tool? [Ask for it](https://github.com/afterwardai/afterward/issues/new?template=feature.yml).
+Plain git worktrees are found whatever made them. Missing your tool? [Ask for it](https://github.com/afterwardai/afterward-app/issues/new?template=feature_request.yml).
 
 ## Safety
 
