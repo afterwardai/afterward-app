@@ -4,6 +4,11 @@ Downloads for each version are on the [releases page](https://github.com/afterwa
 
 ## Unreleased
 
+## 1.3.0 (2026-12-15)
+
+- Insights now shows where your agents' context goes, and how to cut it.
+- Cleanup no longer lists already-cleared items as warnings: the list is read again, and Review waits while it updates.
+- A failure that hides unsaved files is no longer ignored when saving a recovery snapshot.
 - The app now limits what its window can load: only its own files, with no remote scripts, images or connections.
 - Release builds use macOS's hardened runtime, and each download comes with a record of where it was built.
 
