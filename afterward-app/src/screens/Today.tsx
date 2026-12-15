@@ -18,6 +18,7 @@ import { tr } from "./traces/api";
 import { money } from "./traces/fmt";
 import { AgentLink, Go as Link, href, navigate, ProjectLink, SessionLink, sessionHref } from "../links";
 import { sampleLive } from "./traces/sample";
+import { WrappedButton } from "./wrapped/Wrapped";
 import type { Live, LiveAgent } from "./traces/types";
 
 type Go = (area: string, page?: string) => void;
@@ -70,6 +71,7 @@ export function Today({ go }: { go: Go }) {
         <h1 className="lead">{headline(scan.data, live.data, d.attention.length)}</h1>
         <div className="acts">
           <Seg<Range> value={range} onChange={pick} options={RANGES} />
+          <WrappedButton />
           <Btn icon="scan" busy={scanning} onClick={rescan} title="Measure the disk again and refresh agents">{scanning ? "Scanning…" : "Rescan"}</Btn>
         </div>
       </header>
