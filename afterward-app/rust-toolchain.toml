@@ -1,0 +1,5 @@
+# The one place the Rust version is written. CI and local builds both read it.
+[toolchain]
+channel = "1.91"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

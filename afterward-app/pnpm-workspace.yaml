@@ -1,0 +1,2 @@
+# Keeps this app its own pnpm root, so a workspace file higher up the disk does not capture it.
+packages: ["."]

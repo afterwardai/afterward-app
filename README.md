@@ -39,7 +39,7 @@ Builds are not notarized yet, so macOS warns the first time you open one. Open t
 xattr -dr com.apple.quarantine /Applications/Afterward.app
 ```
 
-Each release lists a SHA-256 checksum beside the zip. Check it with `shasum -a 256 -c Afterward-<version>-arm64.zip.sha256`.
+Each release lists a SHA-256 checksum beside the zip. Check it with `shasum -a 256 -c Afterward-<version>-arm64.zip.sha256`. From the next release you can also check that a download was built by this repository: `gh attestation verify <file> --repo afterwardai/afterward-app`.
 
 ## What it does
 
@@ -128,7 +128,7 @@ Afterward is built for the mess coding agents make. These cover neighbouring gro
 
 ## Help out
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) and follow the [Code of conduct](CODE_OF_CONDUCT.md). To report a security problem, follow [SECURITY.md](SECURITY.md). What changed in each version is in the [Changelog](CHANGELOG.md).
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and follow the [Code of conduct](CODE_OF_CONDUCT.md). To report a security problem, follow [SECURITY.md](SECURITY.md). Keyboard and assistive technology support is described in [ACCESSIBILITY.md](ACCESSIBILITY.md). What changed in each version is in the [Changelog](CHANGELOG.md).
 
 Issues are public. Remove project names, paths, prompts and keys from anything you paste.
 

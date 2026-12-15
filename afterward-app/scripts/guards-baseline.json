@@ -1,0 +1,32 @@
+{
+  "colour": {
+    "src/screens/disk/style.css": 6,
+    "src/screens/insights/style.css": 6,
+    "src/screens/settings/style.css": 3,
+    "src/screens/traces/style.css": 11
+  },
+  "delete": {
+    "crates/afterward-core/src/agents/quarantine.rs": 3,
+    "crates/afterward-core/src/disk/archive.rs": 3,
+    "crates/afterward-core/src/disk/log.rs": 1,
+    "crates/afterward-core/src/disk/vault.rs": 5,
+    "crates/afterward-core/src/limits.rs": 1,
+    "crates/afterward-core/src/safety.rs": 3
+  },
+  "network": {},
+  "spawn": {
+    "crates/afterward-core/src/agents/catalog.rs": 1,
+    "crates/afterward-core/src/agents/scanner.rs": 1,
+    "crates/afterward-core/src/background.rs": 1,
+    "crates/afterward-core/src/disk/mod.rs": 1,
+    "crates/afterward-core/src/disk/util.rs": 4,
+    "crates/afterward-core/src/insights/machine.rs": 1,
+    "crates/afterward-core/src/library/mod.rs": 1,
+    "crates/afterward-core/src/settings/migrate.rs": 2,
+    "crates/afterward-core/src/settings/mod.rs": 3,
+    "crates/afterward-core/src/traces/live.rs": 1,
+    "crates/afterward-core/src/traces/mod.rs": 1,
+    "crates/afterward-core/src/traces/share.rs": 4,
+    "src-tauri/src/lib.rs": 1
+  }
+}

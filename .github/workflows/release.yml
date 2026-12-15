@@ -12,6 +12,8 @@ concurrency:
 
 permissions:
   contents: write
+  id-token: write # signs the build provenance
+  attestations: write
 
 env:
   CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
@@ -20,7 +22,7 @@ jobs:
   release:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Version
         id: meta
@@ -29,12 +31,14 @@ jobs:
           python3 -I afterward-app/scripts/bump_version.py --check "$VERSION"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
+      # Installs what afterward-app/rust-toolchain.toml names.
       - name: Toolchain
-        run: rustup toolchain install 1.91 --profile minimal --component rustfmt,clippy && rustup default 1.91
+        working-directory: afterward-app
+        run: rustup toolchain install
 
       - name: Screens
         working-directory: afterward-app
-        run: npm install -g pnpm && pnpm install && pnpm build
+        run: npm install -g "$(node -p "require('./package.json').packageManager")" && pnpm install --frozen-lockfile && pnpm build
 
       - name: Check
         run: sh afterward-app/scripts/check.sh
@@ -49,7 +53,7 @@ jobs:
         id: pack
         run: |
           APP="afterward-app/target/release/bundle/macos/Afterward.app"
-          codesign --force --deep --sign - "$APP"
+          codesign --force --deep --options runtime --sign - "$APP"
           codesign --verify --deep --strict "$APP"
           plutil -lint "$APP/Contents/Info.plist"
           lipo -archs "$APP/Contents/MacOS/Afterward"
@@ -62,6 +66,7 @@ jobs:
           cp afterward-app/target/release/bundle/dmg/*.dmg dist/Afterward-arm64.dmg
           hdiutil verify dist/Afterward-arm64.dmg
           (cd dist && shasum -a 256 Afterward-arm64.dmg > Afterward-arm64.dmg.sha256)
+          (cd dist && cat ./*.sha256 > SHA256SUMS)
 
       - name: Check the zip
         run: |
@@ -70,12 +75,24 @@ jobs:
           codesign --verify --deep --strict "$RUNNER_TEMP/check/Afterward.app"
           (cd dist && shasum -a 256 -c "$(basename "${{ steps.pack.outputs.zip }}").sha256")
 
+      # Lets anyone check that a download was built here from this tag: gh attestation verify <file> --repo <this repo>
+      - name: Attest where the downloads were built
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: |
+            dist/*.zip
+            dist/*.dmg
+
+      # A release stays a draft until every file is on it, so a failed upload never leaves a public release half filled.
+      # Re-running the job picks the draft up again. Published downloads are never replaced.
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            "${{ steps.pack.outputs.zip }}" "${{ steps.pack.outputs.zip }}.sha256" \
-            dist/Afterward-arm64.dmg dist/Afterward-arm64.dmg.sha256 \
-            --title "Afterward ${{ steps.meta.outputs.version }}" \
-            --generate-notes
+          if draft="$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            [ "$draft" = true ] || { echo "$GITHUB_REF_NAME is already published. Release a new version instead." >&2; exit 1; }
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "Afterward ${{ steps.meta.outputs.version }}" --generate-notes
+          fi
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest

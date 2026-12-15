@@ -19,15 +19,23 @@ jobs:
   check:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      # Installs what afterward-app/rust-toolchain.toml names.
       - name: Toolchain
-        run: rustup toolchain install 1.91 --profile minimal --component rustfmt,clippy && rustup default 1.91
+        working-directory: afterward-app
+        run: rustup toolchain install
+
+      # Every pull request can read what main saved. Only main writes, so branches don't push it out of the cache.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: afterward-app
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # The app shell needs the built screens before it compiles.
       - name: Screens
         working-directory: afterward-app
-        run: npm install -g pnpm && pnpm install && pnpm build
+        run: npm install -g "$(node -p "require('./package.json').packageManager")" && pnpm install --frozen-lockfile && pnpm build
 
       - name: Format, lint, test
         run: sh afterward-app/scripts/check.sh

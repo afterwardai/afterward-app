@@ -4,14 +4,14 @@ Thanks for helping. Bug reports, tool support, documentation and code are all we
 
 ## Before you start
 
-- **Found a bug?** Search the [issues](https://github.com/afterwardai/afterward/issues) first, then use the [bug report form](https://github.com/afterwardai/afterward/issues/new?template=bug_report.yml). Say which version you run: the app's About box shows it.
-- **Want a feature or a new tool supported?** Use the [feature request form](https://github.com/afterwardai/afterward/issues/new?template=feature.yml). For a new agent tool, tell us where it keeps its worktrees, sessions and logs.
+- **Found a bug?** Search the [issues](https://github.com/afterwardai/afterward-app/issues) first, then use the [bug report form](https://github.com/afterwardai/afterward-app/issues/new?template=bug_report.yml). Say which version you run: the app's About box shows it.
+- **Want a feature or a new tool supported?** Use the [feature request form](https://github.com/afterwardai/afterward-app/issues/new?template=feature_request.yml). For a new agent tool, tell us where it keeps its worktrees, sessions and logs.
 - **Planning a larger change?** Open an issue first so we can agree on the approach before you spend time on it.
 - Please read the [Code of Conduct](CODE_OF_CONDUCT.md). It includes how we treat AI-assisted contributions.
 
 ## Set up
 
-You need a Mac with Apple silicon, Rust 1.91, Node and pnpm. The app lives in [`afterward-app`](afterward-app).
+You need a Mac with Apple silicon, Node and pnpm, and Rust through rustup, which picks up the version in [`rust-toolchain.toml`](afterward-app/rust-toolchain.toml). The app lives in [`afterward-app`](afterward-app).
 
 ```bash
 cd afterward-app
@@ -26,13 +26,17 @@ If a dependency needs a newer Rust than yours, prefix `cargo` and `pnpm tauri` c
 ## Checks
 
 ```bash
-sh afterward-app/scripts/check.sh    # rustfmt, clippy with warnings denied, and the Rust tests
-cd afterward-app && pnpm typecheck   # TypeScript
+cd afterward-app && pnpm install && pnpm build   # type-checks and builds the screens, which the app shell needs
+sh scripts/check.sh                             # rustfmt, clippy with warnings denied, all tests and the guards
 ```
 
 If you change behaviour, add a test. A change that deletes, moves or restores files must be covered by one, and the test must run on a temporary folder, never on your own files.
 
 The screens and saved files are recorded in `afterward-app/crates/afterward-core/tests/wire.json`. If a change should alter them, run `UPDATE_WIRE=1 cargo test -p afterward-core --test wire` and read the diff before keeping it.
+
+`scripts/check_guards.py` counts, per file, the calls that delete, the calls that run another program, network code and hard-coded colours in screen styles. A new one fails the check. If it is intended, raise the number in `scripts/guards-baseline.json` in the same change so a reviewer sees it.
+
+After changing dependencies, commit `Cargo.lock` or `pnpm-lock.yaml` with the change: CI installs exactly what they list.
 
 ## Safety comes first
 

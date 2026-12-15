@@ -1,0 +1,32 @@
+# Looks for known security problems in the Rust and JavaScript dependencies: when a lockfile changes, and every night,
+# since an advisory can appear without anything changing here.
+name: Audit
+
+on:
+  push:
+    branches: [main]
+    paths: ["afterward-app/Cargo.lock", "afterward-app/pnpm-lock.yaml", ".github/workflows/audit.yml"]
+  pull_request:
+    paths: ["afterward-app/Cargo.lock", "afterward-app/pnpm-lock.yaml", ".github/workflows/audit.yml"]
+  schedule:
+    - cron: "43 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install cargo-audit
+        run: rustup toolchain install stable --profile minimal && cargo +stable install cargo-audit --locked --version 0.22.2
+
+      - name: Rust advisories
+        run: cargo +stable audit --file afterward-app/Cargo.lock
+
+      - name: JavaScript advisories
+        working-directory: afterward-app
+        run: npm install -g "$(node -p "require('./package.json').packageManager")" && pnpm audit --audit-level high
