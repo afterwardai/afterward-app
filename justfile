@@ -42,6 +42,8 @@ release level:
     committed=0
     trap 'if [ "$committed" = 0 ]; then git checkout -q -- $files; fi' EXIT
     python3 -I afterward-app/scripts/bump_version.py "$level" > /dev/null
+    # The checks run with --locked, so the lock file must carry the new version too.
+    (cd afterward-app && cargo update --workspace --offline -q)
     sh afterward-app/scripts/check.sh
     git add $files
     git commit -q -m "chore(release): $tag"
