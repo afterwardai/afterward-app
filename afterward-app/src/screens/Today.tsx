@@ -81,7 +81,7 @@ export function Today({ go }: { go: Go }) {
         </section>
       )}
       <div className="two td-main">
-        <Storage d={d} scan={scan.data} error={scan.error} scanning={scanning} go={go} onCleaned={rescan} />
+        <Storage d={d} scan={scan.data} error={scan.error} scanning={scanning} updating={scan.loading} go={go} onCleaned={rescan} onStale={() => { setForce(false); scan.reload(); }} />
         <Agents live={live.data} error={live.error} go={go} reload={live.reload} />
       </div>
       <Strip d={d} label={label} spend={cost.data?.total ?? null} />
@@ -109,7 +109,7 @@ function headline(sc: Scan | null, lv: Live | null, attention: number) {
 
 const entrySize = (i: Item) => i.entries.reduce((a, e) => a + (i.id === "build_folders" ? e.artifact_bytes : e.bytes), 0);
 
-function Storage({ d, scan, error, scanning, go, onCleaned }: { d: Summary; scan: Scan | null; error: string | null; scanning: boolean; go: Go; onCleaned: () => void }) {
+function Storage({ d, scan, error, scanning, updating, go, onCleaned, onStale }: { d: Summary; scan: Scan | null; error: string | null; scanning: boolean; updating: boolean; go: Go; onCleaned: () => void; onStale: () => void }) {
   const [off, setOff] = useState<Set<string>>(new Set());
   const [review, setReview] = useState<{ entries: string[]; buildOnly: string[]; title: string } | null>(null);
   const s = d.system, used = s.disk_total - s.disk_free;
@@ -136,13 +136,13 @@ function Storage({ d, scan, error, scanning, go, onCleaned }: { d: Summary; scan
             <span className="mono">{bytes(entrySize(i))}</span>
           </label>))}
       <div className="td-foot">
-        <Btn primary icon="trash" disabled={!picked.length} onClick={() => setReview({ entries: picked.flatMap((i) => i.entries.map((e) => e.id)), buildOnly: [], title: "Review before clearing" })}>{picked.length ? `Review and clear ${bytes(clearable)}` : "Review and clear"}</Btn>
+        <Btn primary icon="trash" disabled={!picked.length || updating} onClick={() => setReview({ entries: picked.flatMap((i) => i.entries.map((e) => e.id)), buildOnly: [], title: "Review before clearing" })}>{picked.length ? `Review and clear ${bytes(clearable)}` : "Review and clear"}</Btn>
         <Btn icon="eye" onClick={() => go("cleanup", "clean")}>{look > 0 ? `${bytes(look)} needs a look` : "Open Smart scan"}</Btn>
       </div>
       <nav className="td-links" aria-label="More ways to free space">
         {([["files", "Large files"], ["models", "AI models"], ["containers", "Containers"], ["apps", "Apps"], ["automate", "Automations"]] as const).map(([p, l]) => <button key={p} onClick={() => go("cleanup", p)}><Ico name={p} size={14} />{l}</button>)}
       </nav>
-      <ReviewDrawer req={review} onClose={() => setReview(null)} onDone={onCleaned} />
+      <ReviewDrawer req={review} onClose={() => setReview(null)} onDone={onCleaned} onStale={onStale} />
     </section>
   );
 }

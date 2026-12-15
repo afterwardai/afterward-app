@@ -19,13 +19,15 @@ const TIER_CLS: Record<Tier, string> = { rebuildable: "k0", on_remote: "k2", onl
 export function SmartScan({ go }: { go: Go }) {
   const [mode, setMode] = useState<Mode>("review");
   const [force, setForce] = useState(0);
+  const forced = useRef(false); // true for the one read that "Scan again" asked for; other reloads take the core's scan
   const scan = useLoad(() => {
-    const read = call<Scan>("disk", "scan", { force: force > 0 }, sampleScan);
-    return force ? atLeast(900, read) : read;
+    const again = forced.current; forced.current = false;
+    const read = call<Scan>("disk", "scan", { force: again }, sampleScan);
+    return again ? atLeast(900, read) : read;
   }, [force]);
   const hist = useLoad(() => call<History>("disk", "history", { weeks: 26 }, sampleHistory));
   const [review, setReview] = useState<{ entries: string[]; buildOnly: string[]; title: string } | null>(null);
-  const rescan = () => { setForce((n) => n + 1); hist.reload(); };
+  const rescan = () => { forced.current = true; setForce((n) => n + 1); hist.reload(); };
   const [result, setResult] = useState<Outcome | null>(null);
   const s = scan.data;
   const [item, setItem] = useParam("item"); // a linked item is always shown under Review
@@ -42,11 +44,11 @@ export function SmartScan({ go }: { go: Go }) {
           { label: "Scanned", value: ago(sc.scanned_at), note: sc.roots.slice(0, 2).join(", ") },
         ]} />
         {sc.warnings.map((w) => <Notice key={w} tone="warn">{w}</Notice>)}
-        {(mode === "review" || item) && <Review sc={sc} onReview={setReview} go={go} />}
+        {(mode === "review" || item) && <Review sc={sc} updating={scan.loading} onReview={setReview} go={go} />}
         {mode === "review" && !item && <TrashCard onChanged={hist.reload} />}
         {mode === "agent" && !item && <AgentData go={go} onReview={setReview} onChanged={rescan} />}
         {mode === "history" && !item && <HistoryPane h={hist.data} reload={() => { hist.reload(); scan.reload(); }} />}
-        <ReviewDrawer req={review} onClose={() => setReview(null)} onDone={rescan} onResult={setResult} />
+        <ReviewDrawer req={review} onClose={() => setReview(null)} onDone={rescan} onStale={scan.reload} onResult={setResult} />
       </>}
     </Page>
   );
@@ -54,7 +56,7 @@ export function SmartScan({ go }: { go: Go }) {
 
 // ---- Review and basket --------------------------------------------------------------------------------------------------
 
-function Review({ sc, onReview, go }: { sc: Scan; onReview: (r: { entries: string[]; buildOnly: string[]; title: string }) => void; go: Go }) {
+function Review({ sc, updating, onReview, go }: { sc: Scan; updating: boolean; onReview: (r: { entries: string[]; buildOnly: string[]; title: string }) => void; go: Go }) {
   const [off, setOff] = useState<Set<string>>(new Set());          // safe items the person unticked
   const [on, setOn] = useState<Set<string>>(new Set());            // "Only here" items chosen on purpose
   const [excluded, setExcluded] = useState<Set<string>>(new Set()); // entries unticked inside a ticked item
@@ -110,7 +112,7 @@ function Review({ sc, onReview, go }: { sc: Scan; onReview: (r: { entries: strin
           <div className="row-flex"><b className="grow">Basket</b><span className="faint">{count} item{count === 1 ? "" : "s"} · {bytes(total)}</span></div>
           <p className="dim small">Nothing is removed until you confirm. Safe items start ticked. What you clear is deleted for good unless you choose the Trash in the review.</p>
           {picked.length === 0 ? <p className="dim">Tick a row to add it.</p> : <ul className="plain">{picked.map((i) => <li key={i.id} className="row-flex"><span className="grow trunc">{i.title}</span><span className="num">{bytes(bytesOf(i))}</span></li>)}</ul>}
-          <Btn primary icon="trash" disabled={!count} onClick={() => onReview({ ...basket, title: "Review the basket" })}>Review and clear {count ? bytes(total) : ""}</Btn>
+          <Btn primary icon="trash" disabled={!count || updating} onClick={() => onReview({ ...basket, title: "Review the basket" })}>{updating ? "Updating the list…" : `Review and clear ${count ? bytes(total) : ""}`}</Btn>
           <button className="link small" onClick={() => { setOff(new Set()); setOn(new Set()); setExcluded(new Set()); setBuildOnly(new Set()); }}>Reset to the safe items</button>
           <button className="link small" onClick={() => go("cleanup", "overview")}>See the storage map</button>
         </Card>
@@ -143,7 +145,7 @@ function EntryList({ item, excluded, buildOnly, toggle, toggleBuild, cost }: { i
 
 const EVERY_TIER: Tier[] = TIERS.map((t) => t.id);
 
-export function ReviewDrawer({ req, onClose, onDone, onResult }: { req: { entries: string[]; buildOnly: string[]; title: string } | null; onClose: () => void; onDone: () => void; onResult?: (o: Outcome) => void }) {
+export function ReviewDrawer({ req, onClose, onDone, onStale, onResult }: { req: { entries: string[]; buildOnly: string[]; title: string } | null; onClose: () => void; onDone: () => void; onStale: () => void; onResult?: (o: Outcome) => void }) {
   // Deleting for good is where every cleanup starts; the Trash is chosen again each time it is wanted.
   const [erase, setErase] = useState(true);
   const [tiers, setTiers] = useState<Tier[]>(EVERY_TIER);
@@ -164,7 +166,10 @@ export function ReviewDrawer({ req, onClose, onDone, onResult }: { req: { entrie
   useEffect(() => { if (req) away.current = false; }, [req]);
   const close = () => { setAsk(false); if (moving) { away.current = true; onClose(); return; } if (done) { onDone(); if (done.removed > 0) onResult?.(done); } setRun(null); setDone(null); onClose(); };
   const p = plan.data?.plan;
-  const every = p?.rows.filter((r) => !r.refused) ?? [], refused = p?.rows.filter((r) => r.refused) ?? [];
+  const every = p?.rows.filter((r) => !r.refused) ?? [], refused = p?.rows.filter((r) => r.refused && !r.gone) ?? [];
+  // Gone rows mean the list behind this drawer is older than the core's scan, so read it again.
+  const missing = p?.rows.filter((r) => r.gone).length ?? 0;
+  useEffect(() => { if (missing) onStale(); }, [p]); // eslint-disable-line react-hooks/exhaustive-deps
   const ok = every.filter((r) => !skip.has(r.id));
   const tick = (id: string, on: boolean) => setSkip((cur) => { const n = new Set(cur); if (on) n.delete(id); else n.add(id); return n; });
   const entries = ok.map((r) => r.id), buildOnly = req ? req.buildOnly.filter((b) => entries.includes(b)) : [];
@@ -227,6 +232,7 @@ export function ReviewDrawer({ req, onClose, onDone, onResult }: { req: { entrie
           { id: "t", label: "Trust", render: (r) => <TierTag tier={r.tier} /> },
           { id: "s", label: "Size", align: "right", render: (r) => <b>{bytes(r.bytes)}</b> },
         ]} />
+        {missing > 0 && <p className="dim small">{items(missing)} on your list {missing === 1 ? "is" : "are"} no longer there to clear, so {missing === 1 ? "it was" : "they were"} left out. The list behind this has been updated.</p>}
         {refused.length > 0 && <Notice tone="warn"><b>{refused.length} will be skipped</b><ul className="plain">{refused.map((r) => <li key={r.id}>{r.name}: {r.refused}</li>)}</ul></Notice>}
         {error && <Notice tone="warn">{error}</Notice>}
         {/* The last step stays beside the list it is about, instead of covering it. */}

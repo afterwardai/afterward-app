@@ -85,6 +85,8 @@ pub struct Row {
     /// Deleted for good, not moved to the Trash.
     pub permanent: bool,
     pub refused: Option<String>,
+    /// Asked for, but the current scan does not hold it: the list the person chose from is out of date.
+    pub gone: bool,
     #[serde(skip)]
     pub entry: Option<Entry>,
 }
@@ -138,7 +140,7 @@ pub fn plan(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, Stri
         let Some((e, tier, item)) = all.iter().find(|(e, _, _)| &e.id == id) else {
             rows.push(Row {
                 id: id.clone(),
-                name: id.clone(),
+                name: id.rsplit('/').next().unwrap_or(id).into(),
                 path: String::new(),
                 action: "remove".into(),
                 item: String::new(),
@@ -148,6 +150,7 @@ pub fn plan(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, Stri
                 snapshot: false,
                 permanent: false,
                 refused: Some("it is no longer in the scan. Scan again.".into()),
+                gone: true,
                 entry: None,
             });
             continue;
@@ -166,6 +169,7 @@ pub fn plan(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, Stri
             snapshot: false,
             permanent: sel.permanent.contains(tier),
             refused: None,
+            gone: false,
             entry: Some((*e).clone()),
         };
         if let Some(why) = env.refusal(path) {
@@ -372,6 +376,18 @@ pub mod tests {
         let home = fixture(t.path());
         let s = scan::scan(&Opts::sandbox(&home));
         Some((t, home, s))
+    }
+
+    #[test]
+    fn an_entry_the_scan_no_longer_holds_is_marked_gone_and_named_by_its_folder() {
+        let Some((t, home, s)) = setup() else { return };
+        let (env, moved) = test_env(&home, &t.path().join("trash"));
+        let id = format!("ws:{}", home.join("Developer/already-cleared").display());
+        let out = run(&s, &Selection { entries: vec![id], ..Default::default() }, &env, &[], true);
+        let row = &out.plan.rows[0];
+        assert!(row.gone && row.refused.is_some());
+        assert_eq!(row.name, "already-cleared");
+        assert!(out.removed == 0 && moved.lock().unwrap().is_empty());
     }
 
     #[test]
