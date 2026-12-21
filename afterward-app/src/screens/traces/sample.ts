@@ -1,5 +1,5 @@
 // Realistic sample data so `pnpm dev` in a plain browser shows every Traces screen. Deterministic, no randomness.
-import type { ChartDay, Detail, History, HistoryArgs, Live, LiveAgent, LogLine, Logs, Note, PromptRow, Prompts, SessionRow, Span, Stats, Request, Turn, Helper, HelperStep, Timeline, TimelineSession } from "./types";
+import type { Activity, ChartDay, Detail, History, HistoryArgs, Live, LiveAgent, LogLine, Logs, Note, PromptRow, Prompts, SessionRow, Span, Stats, Request, Turn, Helper, HelperStep, Timeline, TimelineSession } from "./types";
 
 const r = (i: number, k: number) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
 const TITLES = ["Add retry with backoff to the billing webhook handler", "Add a CSV export to the orders table. Reuse the existing Table component.", "Make search faster",
@@ -175,7 +175,7 @@ export function sampleTimeline(hours: number): Timeline {
     return { file, title, agent: i % 5 === 4 ? "Codex" : "Claude", project, first, last, spans: ([[cut(first), cut(mid)], [cut(mid + (last - first) * 0.15), cut(last)]] as [number, number][]).filter(([a, b]) => b > a),
       cost: 0.4 + r(i, 2) * 30, outcome: ["PR merged", "PR open", "Committed", "Not committed", "No edits"][i % 5], tone: ["green", "blue", "gray", "amber", "gray"][i % 5], errors: Math.floor(r(i, 3) * 4) };
   };
-  const running = live.map((a, i) => ({ ...make(i, a.session_file!, a.project, a.title!, [3.2, 1.4, 5][i], [3.2, 1.3, 4.6][i]), outcome: "Running", tone: "blue" }));
+  const running = live.map((a, i) => ({ ...make(i, a.session_file!, a.project, a.title!, [3.2, 1.4, 5, 2.1, 0.7, 1.5][i] ?? 1, [3.2, 1.3, 4.6, 2.1, 0.7, 1.5][i] ?? 1), outcome: "Running", tone: "blue" }));
   const past = Array.from({ length: 40 }, (_, i) => make(i + 7, SAMPLE_ROWS[i % 40].id, PROJECTS[i % 4], TITLES[i % TITLES.length], 2 + i * 4.1 + r(i, 4) * 3, 0.3 + r(i, 5) * 2.5));
   const sessions = [...running, ...past].filter((s) => s.last >= from);
   return { from, to, total: sessions.length, sessions };
@@ -184,17 +184,65 @@ export function sampleTimeline(hours: number): Timeline {
 export function sampleLive(): Live {
   const a = (pid: number, project: string, state: LiveAgent["state"], cpu: number, rss: number, title: string, git: LiveAgent["git"]): LiveAgent => ({
     pid, ppid: 1, kind: "Claude Code", is_mcp: false, elapsed: 3600 + pid, cpu, rss, cwd: `/Users/you/Developer/${project}`, project, command: "claude --resume", busy_children: cpu > 3, state, title, cost: 1.2 + pid / 1000,
-    session_file: `/Users/you/.claude/projects/-${project}/s${pid}.jsonl`, last_event: iso(state === "working" ? 4000 : 400_000), orphaned: false, git, name: "", memory: Array.from({ length: 30 }, (_, i) => [i, rss * (0.8 + r(i + pid, 1) * 0.3)] as [number, number]),
+    session_file: `/Users/you/.claude/projects/-${project}/s${pid}.jsonl`, last_event: iso(state === "working" ? 4000 : 400_000), orphaned: false, git, name: "", activity: null, memory: Array.from({ length: 30 }, (_, i) => [i, rss * (0.8 + r(i + pid, 1) * 0.3)] as [number, number]),
   });
-  return {
-    agents: [a(40321, "api-server", "working", 38, 640e6, "Add retry with backoff to the billing webhook handler", { branch: "claude/retry", dirty: 4, ahead: 0, has_upstream: true, summary: "4 uncommitted", tone: "amber" }),
+  const act = (doing: string, kind: Activity["kind"], target: string, extra: Partial<Activity> = {}): Activity => ({
+    doing, kind, target, ask: null, prompt: null, reply: null, helpers: 0, tools: 14, errors: 0, recent: [
+      { kind: "read", title: "Read handler.rs", target: "src/billing/handler.rs", failed: false },
+      { kind: "search", title: "Search for “retry”", target: "src", failed: false },
+      { kind: "edit", title: "Edit handler.rs", target: "src/billing/handler.rs", failed: false },
+      { kind: "shell", title: "Run the tests", target: "cargo test billing", failed: true },
+      { kind, title: doing, target, failed: false },
+    ], ...extra,
+  });
+  const agents = [a(40321, "api-server", "working", 38, 640e6, "Add retry with backoff to the billing webhook handler", { branch: "claude/retry", dirty: 4, ahead: 0, has_upstream: true, summary: "4 uncommitted", tone: "amber" }),
       a(40377, "web-app", "needs_input", 0.2, 410e6, "Add a CSV export to the orders table", { branch: "claude/csv", dirty: 0, ahead: 2, has_upstream: true, summary: "2 unpushed", tone: "amber" }),
       a(39980, "docs-site", "idle", 0, 280e6, "Write release notes for 0.2.2", { branch: "main", dirty: 0, ahead: 0, has_upstream: true, summary: "Clean and pushed", tone: "green" }),
-      { ...a(39711, "web-app", "idle", 0, 610e6, "", null), title: null, cost: null, session_file: null, cwd: "/Users/you/Developer/web-app/.claude/worktrees/quiet-river" }],
+      { ...a(39711, "web-app", "idle", 0, 610e6, "", null), title: null, cost: null, session_file: null, cwd: "/Users/you/Developer/web-app/.claude/worktrees/quiet-river" },
+      a(40410, "api-server", "working", 22, 520e6, "Move rate limits into the gateway config", { branch: "claude/limits", dirty: 9, ahead: 1, has_upstream: true, summary: "9 uncommitted, 1 unpushed", tone: "amber" }),
+      a(40455, "mobile", "needs_input", 0.1, 350e6, "Fix the login crash on Android 15", { branch: "fix/login", dirty: 2, ahead: 0, has_upstream: false, summary: "2 uncommitted, no upstream", tone: "amber" }),
+      a(40490, "mobile", "working", 12, 300e6, "Add dark mode to settings", { branch: "claude/dark", dirty: 5, ahead: 0, has_upstream: true, summary: "5 uncommitted", tone: "amber" })];
+  const doing: Record<number, Activity> = {
+    40321: act("Run the tests", "shell", "cargo test billing::retry", { prompt: "Add retry with backoff to the billing webhook handler. Cap it at 5 tries.", errors: 1 }),
+    40377: act("Ask you a question", "ask", "", { ask: "Should the export include cancelled orders, or only paid ones?", prompt: "Add a CSV export to the orders table" }),
+    39980: act("Wrote a reply", "reply", "", { reply: "Release notes are in CHANGELOG.md under 0.2.2. I left the date blank for you to fill in.", prompt: "Write release notes for 0.2.2" }),
+    40410: act("Look for every caller of RateLimit::new", "agent", "Explore", { helpers: 2, tools: 31, prompt: "Move rate limits into the gateway config so ops can change them without a deploy" }),
+    40455: act("Delete the build cache", "shell", "rm -rf android/app/build", { prompt: "Fix the login crash on Android 15", errors: 2 }),
+    40490: act("Edit SettingsScreen.tsx", "edit", "src/screens/SettingsScreen.tsx", { prompt: "Add dark mode to settings" }),
+  };
+  for (const x of agents) x.activity = doing[x.pid] ?? null;
+  // A busy machine, for trying the Swarm view at scale: localStorage["sample-crowd"] = "1".
+  let crowd = false;
+  try { crowd = localStorage.getItem("sample-crowd") === "1"; } catch { /* blocked */ }
+  if (crowd) {
+    const more: [string, LiveAgent["state"], string, string, Activity["kind"], string, number, number][] = [
+      ["api-server", "working", "Split the orders service into read and write paths", "Edit orders/write.rs", "edit", "src/orders/write.rs", 3, 0],
+      ["api-server", "idle", "Bump tokio to 1.48", "Wrote a reply", "reply", "", 0, 1],
+      ["web-app", "working", "Virtualize the orders table", "Run the dev server", "shell", "pnpm dev", 6, 0],
+      ["web-app", "working", "Move forms to react-hook-form", "Search for “useForm”", "search", "src", 2, 0],
+      ["web-app", "needs_input", "Remove the legacy checkout", "Delete 14 files under src/legacy", "shell", "git rm -r src/legacy", 0, 0],
+      ["mobile", "working", "Cache images on disk", "Read ImageCache.kt", "read", "android/app/src/ImageCache.kt", 1, 0],
+      ["infra", "working", "Move staging to the new VPC", "Plan the Terraform change", "shell", "terraform plan -out plan.tfplan", 2, 0],
+      ["infra", "working", "Alert when the queue backs up", "Edit alerts.yaml", "edit", "monitoring/alerts.yaml", 1, 0],
+      ["infra", "unknown", "", "", "other", "", 0, 0],
+      ["data", "working", "Backfill daily revenue for November", "Look for slow queries", "agent", "Explore", 0, 0],
+      ["data", "idle", "Explain the churn drop in week 47", "Wrote a reply", "reply", "", 0, 0],
+      ["docs-site", "working", "Rewrite the quickstart", "Fetch docs.stripe.com", "web", "https://docs.stripe.com/webhooks", 4, 2],
+    ];
+    more.forEach(([project, state, title, doing, kind, target, dirty, ahead], i) => {
+      const pid = 41000 + i * 7;
+      const x = a(pid, project, state, state === "working" ? 8 + i : 0, (200 + i * 37) * 1e6, title, project === "infra" && i === 8 ? null : { branch: `claude/${i}`, dirty, ahead, has_upstream: true, summary: dirty ? `${dirty} uncommitted` : ahead ? `${ahead} unpushed` : "Clean and pushed", tone: dirty || ahead ? "amber" : "green" });
+      if (!title) { x.title = null; x.kind = "Codex"; x.session_file = null; x.cost = null; }
+      else x.activity = act(doing, kind, target, { helpers: kind === "agent" ? 3 : 0, errors: i % 4 === 1 ? 1 : 0, prompt: title, reply: kind === "reply" ? "Done. Summary is in the PR description." : null });
+      agents.push(x);
+    });
+  }
+  return {
+    agents,
     mcp: [{ ...a(40100, "api-server", "unknown", 0.2, 52e6, "", null), kind: "MCP server", is_mcp: true, command: "npx -y mcp-server-postgres", name: "mcp-server-postgres", orphaned: false, title: null, cost: null, session_file: null, memory: [] },
       { ...a(40101, "web-app", "unknown", 0, 38e6, "", null), kind: "MCP server", is_mcp: true, command: "npx -y mcp-server-github", name: "mcp-server-github", orphaned: true, title: null, cost: null, session_file: null, memory: [] },
       { ...a(40102, "docs-site", "unknown", 0, 36e6, "", null), kind: "MCP server", is_mcp: true, command: "npx -y mcp-server-github", name: "mcp-server-github", orphaned: false, title: null, cost: null, session_file: null, memory: [] }],
     groups: [{ name: "rustc", processes: 4, rss: 2.2e9, cpu: 140, dev: true }, { name: "node", processes: 9, rss: 700e6, cpu: 6, dev: true }, { name: "Cursor", processes: 12, rss: 1.4e9, cpu: 9, dev: true }],
-    machine: { memory_total: 64e9, memory_used: 47e9, swap_used: 6.4e9 }, working: 1, needs_input: 1, at: new Date().toISOString(),
+    machine: { memory_total: 64e9, memory_used: 47e9, swap_used: 6.4e9 }, working: 3, needs_input: 2, at: new Date().toISOString(),
   };
 }

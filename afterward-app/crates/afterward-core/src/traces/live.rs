@@ -1,7 +1,7 @@
 //! Agents running right now: process table, working or waiting state, session title and cost, git state of each folder.
 //! Port of Core/{Processes,ProcTable}.swift, Agents/Agents.swift `AgentScanner` and Traces/Sessions.swift `SessionPeek`.
 //! The process list comes from `sysinfo`, so it works on every platform; folders and state need the logs agents write.
-use super::{index, memlog};
+use super::{clean, detail, index, memlog};
 use crate::base::project::project_from;
 use chrono::{DateTime, Utc};
 use regex::Regex;
@@ -226,6 +226,40 @@ pub struct Agent {
     pub memory: Vec<(i64, u64)>,
     /// What to call an MCP server. Empty for agents.
     pub name: String,
+    /// What the agent is doing, read from the end of its session log. None when it writes no log Afterward reads.
+    pub activity: Option<Activity>,
+}
+
+/// One step an agent took, in words.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Step {
+    pub kind: &'static str,
+    pub title: String,
+    pub target: String,
+    pub failed: bool,
+}
+
+/// What an agent is doing now and what it was asked, from the end of its log.
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+pub struct Activity {
+    /// The step in progress or the last one taken, such as "Edit live.rs" or "Run the tests".
+    pub doing: String,
+    /// Its kind: shell, read, edit, search, web, agent, mcp, plan, ask, other; "reply" for text, "think" while thinking.
+    pub kind: &'static str,
+    pub target: String,
+    /// The question it put to you, when it stopped on AskUserQuestion or a plan to approve.
+    pub ask: Option<String>,
+    /// The last request a person typed.
+    pub prompt: Option<String>,
+    /// The start of its last written reply.
+    pub reply: Option<String>,
+    /// Helper agents sent and not back yet.
+    pub helpers: u32,
+    /// Tool calls and failed ones since the last request.
+    pub tools: u32,
+    pub errors: u32,
+    /// The last few steps, newest last.
+    pub recent: Vec<Step>,
 }
 
 /// Agent processes, newest work first (MCP servers last). Port of `AgentScanner.scan`.
@@ -273,6 +307,7 @@ pub fn scan_agents(procs: &[Proc], me: u32, now_epoch: i64) -> Vec<Agent> {
             git: None,
             memory: vec![],
             name: if k == Kind::Mcp { mcp_name(&p.command) } else { String::new() },
+            activity: None,
         })
         .collect();
     out.sort_by(|a, b| (a.is_mcp as u8).cmp(&(b.is_mcp as u8)).then(b.cpu.partial_cmp(&a.cpu).unwrap_or(std::cmp::Ordering::Equal)));
@@ -358,19 +393,131 @@ pub fn state_of(tail: Tail, age_secs: f64, busy: bool) -> State {
     }
 }
 
-/// Reads the last 192 KB of a session log to tell what the agent did last.
-pub fn tail_of(path: &Path) -> Tail {
-    let Ok(mut f) = std::fs::File::open(path) else { return Tail::Unknown };
+/// The last 192 KB of a session log: enough to tell what the agent did last.
+fn tail_bytes(path: &Path) -> Vec<u8> {
+    let Ok(mut f) = std::fs::File::open(path) else { return vec![] };
     let size = f.metadata().map(|m| m.len()).unwrap_or(0);
     let window = 192 * 1024u64;
     if f.seek(SeekFrom::Start(size.saturating_sub(window))).is_err() {
-        return Tail::Unknown;
+        return vec![];
     }
     let mut data = Vec::new();
     if f.read_to_end(&mut data).is_err() {
-        return Tail::Unknown;
+        return vec![];
     }
-    tail_in(&data)
+    data
+}
+
+/// Reads the end of a session log to tell what the agent did last.
+pub fn tail_of(path: &Path) -> Tail {
+    tail_in(&tail_bytes(path))
+}
+
+/// How many steps `Activity::recent` keeps.
+const RECENT: usize = 6;
+
+/// What the agent is doing and was asked, from the end of its log. Helper lines (sidechains) are left out:
+/// a helper's steps belong to the helper, and the agent waits on it as one step.
+pub fn activity_in(data: &[u8], cwd: &str) -> Activity {
+    let mut a = Activity::default();
+    let mut steps: Vec<(String, Step)> = vec![];
+    let mut helpers: HashSet<String> = HashSet::new();
+    let mut last: Option<(&'static str, String, String)> = None;
+    for raw in data.split(|b| *b == b'\n') {
+        let Ok(o) = serde_json::from_slice::<Value>(raw) else { continue };
+        let ty = o.get("type").and_then(Value::as_str).unwrap_or_default();
+        if (ty != "assistant" && ty != "user") || o.get("isSidechain").and_then(Value::as_bool) == Some(true) {
+            continue;
+        }
+        let Some(msg) = o.get("message") else { continue };
+        let content = msg.get("content");
+        if ty == "user" {
+            if o.get("isMeta").and_then(Value::as_bool) == Some(true) {
+                continue;
+            }
+            if let Some(t) = content.and_then(Value::as_str) {
+                if let Some(p) = clean::clean_prompt(t, 280) {
+                    a.prompt = Some(p);
+                    a.ask = None;
+                    a.reply = None;
+                    a.tools = 0;
+                    a.errors = 0;
+                    last = Some(("prompt", "Read your message".into(), String::new()));
+                }
+                continue;
+            }
+            for b in content.and_then(Value::as_array).into_iter().flatten() {
+                match b.get("type").and_then(Value::as_str) {
+                    Some("tool_result") => {
+                        let id = b.get("tool_use_id").and_then(Value::as_str).unwrap_or_default();
+                        helpers.remove(id);
+                        a.ask = None;
+                        if b.get("is_error").and_then(Value::as_bool) == Some(true) {
+                            a.errors += 1;
+                            if let Some((_, s)) = steps.iter_mut().rev().find(|(i, _)| i == id) {
+                                s.failed = true
+                            }
+                        }
+                    }
+                    Some("text") => {
+                        if let Some(p) = b.get("text").and_then(Value::as_str).and_then(|t| clean::clean_prompt(t, 280)) {
+                            a.prompt = Some(p);
+                            a.ask = None;
+                            a.reply = None;
+                            a.tools = 0;
+                            a.errors = 0;
+                            last = Some(("prompt", "Read your message".into(), String::new()));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            continue;
+        }
+        for b in content.and_then(Value::as_array).into_iter().flatten() {
+            match b.get("type").and_then(Value::as_str) {
+                Some("tool_use") => {
+                    let name = b.get("name").and_then(Value::as_str).unwrap_or_default();
+                    let id = b.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
+                    let input = b.get("input").cloned().unwrap_or(Value::Null);
+                    let act = detail::describe(name, &input, cwd);
+                    a.tools += 1;
+                    if act.kind == "agent" {
+                        helpers.insert(id.clone());
+                    }
+                    a.ask = match name {
+                        "AskUserQuestion" => input
+                            .pointer("/questions/0/question")
+                            .or_else(|| input.get("question"))
+                            .and_then(Value::as_str)
+                            .map(|q| clean::clip(q, 240)),
+                        "ExitPlanMode" => Some("Approve the plan it wrote".into()),
+                        _ => None,
+                    };
+                    let target = if act.target == act.title { String::new() } else { clean::clip(&act.target, 160) };
+                    last = Some((act.kind, clean::clip(&act.title, 120), target.clone()));
+                    steps.push((id, Step { kind: act.kind, title: clean::clip(&act.title, 120), target, failed: false }));
+                    if steps.len() > RECENT * 4 {
+                        steps.drain(..steps.len() - RECENT);
+                    }
+                }
+                Some("text") => {
+                    if let Some(t) = b.get("text").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()) {
+                        a.reply = Some(clean::clip(t, 240));
+                        last = Some(("reply", "Wrote a reply".into(), String::new()));
+                    }
+                }
+                Some("thinking") => last = Some(("think", "Thinking".into(), String::new())),
+                _ => {}
+            }
+        }
+    }
+    let start = steps.len().saturating_sub(RECENT);
+    a.recent = steps.drain(start..).map(|(_, s)| s).collect();
+    a.helpers = helpers.len() as u32;
+    let (kind, doing, target) = last.unwrap_or(("other", String::new(), String::new()));
+    (a.kind, a.doing, a.target) = (kind, doing, target);
+    a
 }
 
 pub fn tail_in(data: &[u8]) -> Tail {
@@ -457,7 +604,9 @@ pub fn assign(agents: &mut [Agent], projects_root: &Path) {
             a.last_event = Some((*mtime).into());
             a.title = (!title.is_empty()).then_some(title);
             a.cost = Some(cost);
-            a.state = state_of(tail_of(path), age, a.busy_children || a.cpu > 3.0);
+            let data = tail_bytes(path);
+            a.state = state_of(tail_in(&data), age, a.busy_children || a.cpu > 3.0);
+            a.activity = Some(activity_in(&data, &cwd));
         }
     }
     let keep: HashSet<String> = agents.iter().filter_map(|a| a.session_file.clone()).collect();
@@ -772,6 +921,44 @@ mod tests {
         assert_eq!(tail_in(c), Tail::ToolResult);
         assert_eq!(tail_in(b"garbage\n{\"type\":\"x\"}\n"), Tail::Unknown);
         assert_eq!(tail_in(b""), Tail::Unknown);
+    }
+
+    #[test]
+    fn activity_reads_the_request_the_step_and_the_question() {
+        let lines = [
+            r#"{"type":"user","message":{"content":"Add retry with backoff to the webhook"}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/w/src/hook.rs"}}]}}"#,
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"x"}]}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"cargo test","description":"Run the tests"}}]}}"#,
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t2","is_error":true,"content":"failed"}]}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t3","name":"Task","input":{"description":"Look for callers"}}]}}"#,
+            r#"{"type":"assistant","isSidechain":true,"message":{"content":[{"type":"tool_use","id":"s1","name":"Grep","input":{"pattern":"retry"}}]}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t4","name":"AskUserQuestion","input":{"questions":[{"question":"Keep the old handler?"}]}}]}}"#,
+        ]
+        .join("\n");
+        let a = activity_in(lines.as_bytes(), "/w");
+        assert_eq!(a.prompt.as_deref(), Some("Add retry with backoff to the webhook"));
+        assert_eq!((a.kind, a.doing.as_str()), ("ask", "Ask you a question"));
+        assert_eq!(a.ask.as_deref(), Some("Keep the old handler?"));
+        assert_eq!((a.tools, a.errors, a.helpers), (4, 1, 1));
+        assert_eq!(a.recent.iter().map(|s| s.kind).collect::<Vec<_>>(), ["read", "shell", "agent", "ask"]);
+        assert!(a.recent[1].failed && a.recent[1].target == "cargo test");
+    }
+
+    #[test]
+    fn activity_starts_over_at_a_new_request() {
+        let lines = [
+            r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]}}"#,
+            r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"x"}]}}"#,
+            r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Done, the list is empty."}]}}"#,
+            r#"{"type":"user","message":{"content":[{"type":"text","text":"Now write the release notes"}]}}"#,
+        ]
+        .join("\n");
+        let a = activity_in(lines.as_bytes(), "/w");
+        assert_eq!((a.tools, a.errors, a.ask.clone(), a.reply.clone()), (0, 0, None, None));
+        assert_eq!(a.prompt.as_deref(), Some("Now write the release notes"));
+        assert_eq!(a.kind, "prompt");
+        assert_eq!(a.recent.len(), 1);
     }
 
     #[test]

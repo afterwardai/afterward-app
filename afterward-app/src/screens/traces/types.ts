@@ -64,7 +64,14 @@ export interface GitState { branch: string; dirty: number; ahead: number; has_up
 export interface LiveAgent {
   pid: number; ppid: number; kind: string; is_mcp: boolean; elapsed: number; cpu: number; rss: number; cwd: string | null; project: string; command: string;
   busy_children: boolean; state: AgentState; title: string | null; cost: number | null; session_file: string | null; last_event: string | null; orphaned: boolean;
-  git: GitState | null; memory: [number, number][]; name: string;
+  git: GitState | null; memory: [number, number][]; name: string; activity: Activity | null;
+}
+export type StepKind = Span["kind"] | "reply" | "think" | "prompt";
+export interface LiveStep { kind: StepKind; title: string; target: string; failed: boolean }
+/** What a running agent is doing, from the end of its log. `ask` is the question it put to you. */
+export interface Activity {
+  doing: string; kind: StepKind; target: string; ask: string | null; prompt: string | null; reply: string | null;
+  helpers: number; tools: number; errors: number; recent: LiveStep[];
 }
 export interface TimelineSession {
   file: string; title: string; agent: string; project: string; first: number; last: number; spans: [number, number][];

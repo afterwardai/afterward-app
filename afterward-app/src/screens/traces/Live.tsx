@@ -9,6 +9,8 @@ import { tr } from "./api";
 import { sampleLive } from "./sample";
 import { Meter } from "./parts";
 import { Swimlanes } from "./Swimlanes";
+import { Swarm, useStored } from "./Swarm";
+import { folder, growing, name, total } from "./who";
 import { AgentLink, Go, navigate, ProjectLink, projectHref, SessionLink, sessionHref } from "../../links";
 import type { AgentState, Live, LiveAgent } from "./types";
 
@@ -19,24 +21,11 @@ const GROUPS: { state: AgentState; label: string; hint: string; tone?: "green" |
   { state: "unknown", label: "Running", hint: "This agent does not say what it is doing" },
 ];
 
-/** A folder in few words: the last two parts, or the project and its worktree. */
-function folder(cwd: string): string {
-  const tree = cwd.match(/([^/]+)\/\.(?:claude\/)?worktrees\/([^/]+)/);
-  if (tree) return `${tree[1]}, worktree ${tree[2]}`;
-  const parts = cwd.replace(/^\/(Users|home)\/[^/]+/, "~").split("/").filter(Boolean);
-  return parts.slice(-2).join("/");
-}
-const name = (a: LiveAgent) => a.title ?? `${a.kind} in ${a.cwd ? folder(a.cwd) : "no folder"}`;
-const growing = (a: LiveAgent) => {
-  const first = a.memory[0]?.[1], last = a.memory[a.memory.length - 1]?.[1];
-  return !!first && !!last && last > first * 1.5 && last - first > 300e6;
-};
-const total = (list: LiveAgent[]) => list.reduce((s, a) => s + a.rss, 0);
 
 interface Ask { title: string; body: string; targets: { pid: number; label: string }[] }
 
 export function LivePage() {
-  const [view, setView] = useState("timeline");
+  const [view, setView] = useStored<"timeline" | "swarm" | "list">("live-view", "timeline");
   const [gone, setGone] = useState<number[]>([]);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -55,10 +44,12 @@ export function LivePage() {
   };
   const askOne = (a: LiveAgent) => setAsk({ title: "Stop this agent?", targets: [{ pid: a.pid, label: name(a) }],
     body: `${name(a)}, process ${a.pid}. Anything it has not saved is lost. Its session log stays, so you can resume it.` });
+  const askIdle = (idle: LiveAgent[]) => setAsk({ title: `Stop ${idle.length} idle ${idle.length === 1 ? "agent" : "agents"}?`, targets: idle.map((a) => ({ pid: a.pid, label: name(a) })),
+    body: `${idle.map(name).join(", ")}. Idle is read from each session log, so check the list. Anything not saved is lost.` });
 
   return (
     <Page title="Live" subtitle="What is running now, and what ran before it" state={state}
-      actions={<><Seg value={view} onChange={setView} options={[{ id: "timeline", label: "Timeline" }, { id: "list", label: "Running only" }]} /><Btn icon="refresh" onClick={state.reload}>Refresh</Btn></>}>
+      actions={<><Seg value={view} onChange={setView} options={[{ id: "timeline", label: "Timeline" }, { id: "swarm", label: "Swarm" }, { id: "list", label: "Running only" }]} /><Btn icon="refresh" onClick={state.reload}>Refresh</Btn></>}>
       {(l) => {
         const agents = l.agents.filter((a) => !gone.includes(a.pid));
         const mcp = l.mcp.filter((a) => !gone.includes(a.pid));
@@ -76,11 +67,11 @@ export function LivePage() {
             {idle.length > 0 && (swapping || idle.length > 2) && (
               <Card pad className="lv-free">
                 <span><b>{idle.length} idle {idle.length === 1 ? "agent holds" : "agents hold"} {bytes(total(idle))}</b><span className="dim">Stopping them frees memory. Session logs stay.</span></span>
-                <Btn onClick={() => setAsk({ title: `Stop ${idle.length} idle ${idle.length === 1 ? "agent" : "agents"}?`, targets: idle.map((a) => ({ pid: a.pid, label: name(a) })),
-                  body: `${idle.map(name).join(", ")}. Idle is read from each session log, so check the list. Anything not saved is lost.` })}>Stop idle agents</Btn>
+                <Btn onClick={() => askIdle(idle)}>Stop idle agents</Btn>
               </Card>
             )}
             {view === "timeline" && <Swimlanes agents={agents} onStop={askOne} />}
+            {view === "swarm" && <Swarm agents={agents} onStop={askOne} onStopIdle={() => askIdle(idle)} />}
             {view === "list" && agents.length === 0 && <Card pad><b>No agents running</b><p className="dim">Start Claude Code, Codex, Pi or OpenCode in a terminal and it shows up here within a few seconds.</p></Card>}
             {view === "list" && GROUPS.map((g) => {
               const rows = agents.filter((a) => a.state === g.state);

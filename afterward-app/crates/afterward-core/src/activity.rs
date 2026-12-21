@@ -370,6 +370,7 @@ mod tests {
             git: None,
             memory: vec![],
             name: String::new(),
+            activity: None,
         }
     }
 
