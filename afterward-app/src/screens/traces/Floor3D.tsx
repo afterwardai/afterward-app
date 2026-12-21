@@ -412,6 +412,8 @@ export default function Floor3D({ agents, theme, pick, hover, names, onHover, on
       const key = theme + JSON.stringify(list.map((a) => [a.pid, a.state, a.project, a.title, a.git?.dirty, a.git?.ahead, a.activity?.errors, a.activity?.helpers]));
       if (key === lastKey) return;
       lastKey = key;
+      // CSS2D labels only leave the page when their own object is removed, not their group: take them out by hand
+      world.traverse((o) => { if (o instanceof CSS2DObject) o.element.remove(); });
       scene.remove(world);
       kit.flush();
       world = new THREE.Group(); parts = new Map(); hits = [];
