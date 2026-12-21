@@ -47,6 +47,15 @@ function useCursor(target: number, count: number) {
   return at;
 }
 
+/** The progress track draws at most this many marks: past it, neighbouring items share one, or a long run would spill out of its row. */
+const MARKS = 120;
+/** [start, end) index ranges that split `n` items into at most MARKS even groups. */
+function segments(n: number): [number, number][] {
+  const per = Math.max(1, Math.ceil(n / MARKS)), out: [number, number][] = [];
+  for (let a = 0; a < n; a += per) out.push([a, Math.min(n, a + per)]);
+  return out;
+}
+
 export function Removal({ run, trash = true, children }: { run: Run; trash?: boolean; children?: ReactNode }) {
   const { items, result, since } = run;
   const task = useTask(run.taskKey);
@@ -91,7 +100,13 @@ export function Removal({ run, trash = true, children }: { run: Run; trash?: boo
           </div>
         </div>
         <div className="rm-track" aria-hidden="true">
-          {items.map((i, n) => <i key={i.id} className={stateOf(n)} style={{ flexGrow: Math.max(i.bytes, total * 0.008) }} />)}
+          {segments(items.length).map(([a, b]) => {
+            const st = Array.from({ length: b - a }, (_, k) => stateOf(a + k));
+            const s: State = st.includes("going") ? "going" : st.every((x) => x === "waiting") ? "waiting"
+              : st.includes("waiting") ? "going" : st.includes("failed") ? "failed" : "moved";
+            const grow = items.slice(a, b).reduce((sum, i) => sum + Math.max(i.bytes, total * 0.008), 0);
+            return <i key={a} className={s} style={{ flexGrow: grow }} />;
+          })}
         </div>
       </div>
 

@@ -250,7 +250,7 @@ input[type="checkbox"] { accent-color: var(--primary); }
 .rm { display: flex; flex-direction: column; gap: 16px; }
 .rm-head { position: sticky; top: -16px; z-index: 1; display: flex; flex-direction: column; gap: 12px; margin-top: -16px; padding: 16px 0 12px; background: var(--card); border-bottom: 1px solid var(--line); }
 .rm-sum { display: flex; align-items: center; gap: 12px; min-height: 48px; } .rm-sum > div { min-width: 0; } .rm-sum .fig { font-variant-numeric: tabular-nums; }
-.rm-track { display: flex; gap: 2px; height: 8px; }
+.rm-track { display: flex; gap: 2px; height: 8px; min-width: 0; overflow: hidden; }
 .rm-track i { flex-basis: 0; min-width: 2px; border-radius: 0; background: var(--line); transition: background-color .25s ease-out; }
 .rm-track i.going { background: var(--primary); animation: rm-pulse .9s ease-in-out infinite; }
 .rm-track i.moved { background: var(--primary); } .rm.finished .rm-track i.moved { background: var(--ok); } .rm-track i.failed { background: var(--bad); }
