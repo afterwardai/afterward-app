@@ -513,6 +513,9 @@ button.tr-flag { cursor: pointer; } .tr-flag.bad { background: color-mix(in srgb
 .swm3-station .swm3-name.st-needs_input { background: #3a2a0c; border-color: #ffb02e; color: #ffd48a; }
 .swm3-station .swm3-fit { background: #141a36; border-color: #2f3a78; color: #c8cdf5; }
 .swm3-plan .swm3-zone, .swm3-plan .swm3-name { font-family: var(--mono); box-shadow: none; }
+.swm3-plan .swm3-zone, .swm3-plan .swm3-name { background: #0f3463e6; border-color: #6f95c8; color: #e6f0ff; } .swm3-plan .swm3-zone span, .swm3-plan .swm3-name.st-idle { color: #9fb3cf; }
+.swm3-plan .swm3-name.st-needs_input { background: #3a2a0c; border-color: #ffb02e; color: #ffd48a; }
+.swm3-plan .swm3-fit { background: #0f3463; border-color: #6f95c8; color: #e6f0ff; }
 .swm-names { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; }
 @keyframes swm-bob { 50% { transform: translateY(-2px); } }
 @media (prefers-reduced-motion: reduce) { .swm3-name, .swm3-name i { animation: none !important; transition: none; } }
