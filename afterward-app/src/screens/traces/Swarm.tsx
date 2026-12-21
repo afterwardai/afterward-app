@@ -85,7 +85,7 @@ export function Swarm({ agents, onStop, onStopIdle }: { agents: LiveAgent[]; onS
             </div>
           )}
         </div>
-        {sel ? <Inspector a={sel} onStop={onStop} onBack={() => setPick(null)} />
+        {sel ? <Inspector key={sel.pid} a={sel} onStop={onStop} onBack={() => setPick(null)} />
           : <Roster agents={agents} idle={idle} hover={hover} onHover={(pid) => { setHover(pid); setAt(null); }} onPick={setPick} onStopIdle={onStopIdle} />}
       </div>
     </section>

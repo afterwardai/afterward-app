@@ -37,7 +37,7 @@ interface Palette {
 const PALETTE: Record<Theme, Palette> = {
   office: { bg: "#1f2a3a", ground: null, grid: null, base: "#6d625a", lip: "#9a6741", cap: "#e8e0d2", baseboard: "#7a4a2c", wallBase: "#f2e3bd", wallMix: 0.22,
     floor: "planks", wallpaper: "damask", glass: "sky",
-    desk: "#efe6d8", leg: "#3d4049", chair: "#46506a", screenOff: "#1b1d22", sofa: "#8e89c6", table: "#9c5f45", paper: "#ffffff",
+    desk: "#efe6d8", leg: "#c9bfb0", chair: "#46506a", screenOff: "#1b1d22", sofa: "#8e89c6", table: "#9c5f45", paper: "#ffffff",
     work: "#5b63f5", wait: "#f59e0b", unknown: "#9aa0a8", sky: "#fff3df", groundLight: "#4a5468", sun: 2.6, sunColor: "#fff0da", hemi: 1.35,
     lines: false, fill: "", solid: "", line: "", shadows: true, suit: "", glow: false },
   station: { bg: "#060914", ground: null, grid: null, base: "#151a33", lip: "#2b3364", cap: "#3d477d", baseboard: "#202857", wallBase: "#2a3266", wallMix: 0.18,
@@ -113,18 +113,20 @@ const PAINT: Record<string, () => THREE.CanvasTexture> = {
 
 // MARK: layout, in metres more or less
 
-const CW = 1.7, PAIR = 3.7, PAIR_GAP = 0.9, PAD = 0.95, GAP = 2.6;
+const CW = 1.7, PAIR = 3.7, PAIR_GAP = 0.9, PAD = 0.95, GAP = 2.1;
 interface Seat { a: LiveAgent; x: number; z: number; far: boolean }
 interface Zone { key: string; lounge: boolean; x: number; z: number; w: number; d: number; hue: string; seats: Seat[]; waiting: number; cols: number }
 
 function zone(key: string, list: LiveAgent[], lounge: boolean): Zone {
-  const n = list.length, cols = Math.min(lounge ? 4 : 3, Math.ceil(n / 2)), per = cols * 2, pairs = Math.ceil(n / per);
+  const n = list.length, cols = Math.min(lounge ? 4 : 3, Math.ceil(n / 2)), per = cols * 2;
   const seats = list.map((a, i) => {
     const p = Math.floor(i / per), j = i % per, far = j < cols;
     const zc = PAD + 0.5 + p * (PAIR + PAIR_GAP) + PAIR / 2;
     return { a, x: PAD + (j % cols) * CW + CW / 2, z: zc + (far ? -1 : 1) * 0.42, far };
   });
-  const d = PAD + 0.5 + pairs * PAIR + (pairs - 1) * PAIR_GAP + PAD;
+  // the room ends a little past what stands in it: a lone row of desks needs no room for a row facing it
+  const reach = Math.max(...seats.map((s) => s.z + (s.far ? (lounge ? 0.3 : 0.55) : 1.3)));
+  const d = Math.max(reach + PAD, 4.2);
   return { key, lounge, x: 0, z: 0, w: Math.max(cols * CW + PAD * 2, 3.6), d, hue: lounge ? "#c9a06a" : TEAM[hash(key) % TEAM.length], seats, cols,
     waiting: list.filter((a) => a.state === "needs_input").length };
 }
@@ -430,7 +432,7 @@ function buildSeat(k: Kit, s: Seat, z: Zone, theme: Theme, parts: Map<number, Se
     const glow = stateColor(p, a.state);
     const on = a.state === "working" || a.state === "needs_input";
     const stand = k.mesh(box(k, 0.06, 0.26, 0.06), k.m(p.leg, { metal: 0.4, rough: 0.4 })); stand.position.set(0, 0.92, 0.18); g.add(stand);
-    const frame = k.mesh(box(k, 0.78, 0.46, 0.05, 0.015), k.m(station ? "#2b3468" : "#25272d", { rough: 0.4 })); frame.position.set(0, 1.22, 0.2); g.add(frame);
+    const frame = k.mesh(box(k, 0.78, 0.46, 0.05, 0.015), k.m(station ? "#2b3468" : "#d6d8dd", { rough: 0.4 })); frame.position.set(0, 1.22, 0.2); g.add(frame);
     const screen = new THREE.Mesh(k.g("screen", () => new THREE.PlaneGeometry(0.7, 0.38)), on ? k.m(glow, { emissive: glow, glow: station ? 1.8 : 1.15, rough: 0.3 }) : k.m(p.screenOff, { rough: 0.3 }));
     screen.position.set(0, 1.22, 0.172); screen.rotation.y = Math.PI; g.add(screen);
     const kb = k.mesh(box(k, 0.46, 0.025, 0.15, 0.01), k.m(station ? "#39437e" : "#e9e9ec")); kb.position.set(0, 0.81, -0.12); g.add(kb);
@@ -592,7 +594,7 @@ export default function Floor3D({ agents, theme, pick, hover, names, onHover, on
       }
       const aspect = w / h, cw = (x1 - x0) * 1.06, ch = (y1 - y0) * 1.12;
       // the canvas takes the floor's own shape, within limits; the resize that follows frames it again
-      const want = Math.round(Math.min(760, Math.max(380, w * (ch / cw))));
+      const want = Math.round(Math.min(Math.max(760, window.innerHeight * 0.78), Math.max(380, w * (ch / cw))));
       if (Math.abs(want - h) > 6) setHeight(want);
       const halfH = Math.max(ch / 2, cw / 2 / aspect);
       camera.left = -halfH * aspect; camera.right = halfH * aspect; camera.top = halfH; camera.bottom = -halfH;
