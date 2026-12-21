@@ -203,6 +203,10 @@ fn saved_files(data: &Path, dir: &Path, out: &mut Map<String, Value>, home: &str
         }
         let name = p.strip_prefix(data).unwrap().to_string_lossy().to_string();
         let name = stable(&json!(name), home).as_str().unwrap().to_string();
+        // What the last scan measured, kept only where the system keeps a record of file changes: not the same everywhere.
+        if name == "cleanup/scan-memo.json" {
+            continue;
+        }
         let value = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
         let kept = match value {
             // Choices a person made must read back exactly; the rest are caches, where the layout matters.

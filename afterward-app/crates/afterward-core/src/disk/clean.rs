@@ -229,6 +229,18 @@ pub fn run(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, Strin
     let (mut freed, mut removed, mut failures, mut snaps) = (0u64, 0usize, vec![], vec![]);
     let mut restores = vec![];
     let total = p.rows.iter().filter(|r| r.refused.is_none()).count() as u32;
+    // The unsaved-work check for every workspace, asked all at once up front rather than one row at a time.
+    let checks: Vec<&Row> = p
+        .rows
+        .iter()
+        .filter(|r| r.refused.is_none() && r.action == "remove" && !r.snapshot && r.entry.as_ref().is_some_and(|e| e.kind == "workspace"))
+        .collect();
+    let status: std::collections::HashMap<&str, (i32, String)> = checks
+        .iter()
+        .map(|r| r.id.as_str())
+        .zip(crate::base::parallel::par_map(&checks, 8, |r| git(Path::new(&r.path), &["status", "--porcelain"])))
+        .collect();
+    let mut prune: Vec<String> = vec![];
     for (i, r) in p.rows.iter().filter(|r| r.refused.is_none()).enumerate() {
         afterward_task::progress(i as u32, total, &r.name);
         let failed_before = failures.len();
@@ -251,11 +263,15 @@ pub fn run(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, Strin
                         freed += r.bytes;
                         removed += 1;
                     } else {
-                        let mut ok = true;
-                        for c in &r.paths {
+                        // Children are independent: measure and remove them several at a time.
+                        let done = crate::base::parallel::par_map(&r.paths, DU_THREADS, |c| {
                             let sz = du(c);
-                            match remove(std::slice::from_ref(c)) {
-                                Ok(()) => freed += sz,
+                            remove(std::slice::from_ref(c)).map(|()| sz)
+                        });
+                        let mut ok = true;
+                        for d in done {
+                            match d {
+                                Ok(sz) => freed += sz,
                                 Err(e) => {
                                     ok = false;
                                     failures.push(fail(e));
@@ -270,7 +286,7 @@ pub fn run(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, Strin
                 _ => {
                     // The scan may be minutes old: if a workspace has gained unsaved work since, do not trust the old verdict.
                     if !r.snapshot && r.entry.as_ref().is_some_and(|e| e.kind == "workspace") {
-                        let (code, changes) = git(Path::new(&r.path), &["status", "--porcelain"]);
+                        let (code, changes) = status.get(r.id.as_str()).cloned().unwrap_or((-1, String::new()));
                         if !changes.trim().is_empty() {
                             failures.push(fail("it has uncommitted changes now. Scan again to review it.".into()));
                             break 'row;
@@ -321,8 +337,8 @@ pub fn run(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, Strin
                                     });
                                 }
                                 if e.kind == "workspace" {
-                                    if let Some(repo) = &e.repo {
-                                        let _ = git(Path::new(repo), &["worktree", "prune"]);
+                                    if let Some(repo) = e.repo.clone().filter(|r| !prune.contains(r)) {
+                                        prune.push(repo);
                                     }
                                 }
                             }
@@ -334,6 +350,8 @@ pub fn run(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, Strin
         }
         afterward_task::step(&r.id, failures.len() == failed_before);
     }
+    // Git forgets the removed worktrees: once per repository, after every row.
+    crate::base::parallel::par_map(&prune, 8, |repo| git(Path::new(repo), &["worktree", "prune"]));
     let kind = if p.rows.iter().all(|r| r.action == "purge") {
         "build folders"
     } else if p.rows.iter().all(|r| r.action == "clear") {
@@ -343,6 +361,36 @@ pub fn run(scan: &Scan, sel: &Selection, env: &Env, extra: &[(Entry, Tier, Strin
     };
     log::record(freed, removed, kind);
     Outcome { dry_run: false, plan: p, freed, removed, failures, snapshots: snaps, restores }
+}
+
+/// Take what a confirmed cleanup removed out of the scan it acted on, so the next screen shows the result at once instead
+/// of measuring the whole disk again. Rows that failed, even in part, stay as they were.
+pub fn forget(scan: &mut Scan, out: &Outcome) {
+    if out.dry_run {
+        return;
+    }
+    let failed: std::collections::HashSet<&str> = out.failures.iter().map(|f| f.id.as_str()).collect();
+    let done: Vec<&Row> = out.plan.rows.iter().filter(|r| r.refused.is_none() && !failed.contains(r.id.as_str())).collect();
+    for it in &mut scan.items {
+        it.entries.retain_mut(|e| {
+            let Some(r) = done.iter().find(|r| r.id == e.id) else { return true };
+            if r.action != "purge" {
+                return false;
+            }
+            e.artifacts.retain(|a| !r.paths.iter().any(|p| Path::new(&a.path) == p));
+            e.artifact_bytes = e.artifacts.iter().map(|a| a.bytes).sum();
+            if it.id == "build_folders" {
+                e.bytes = e.artifact_bytes;
+            } else {
+                e.bytes = e.bytes.saturating_sub(r.bytes);
+            }
+            !(it.id == "build_folders" && e.artifacts.is_empty())
+        });
+        it.bytes = it.entries.iter().map(|e| e.bytes).sum();
+    }
+    scan.items.retain(|i| !i.entries.is_empty() && i.bytes > 0);
+    scan.safe_bytes = scan.items.iter().filter(|i| i.tier.is_safe()).map(|i| i.bytes).sum();
+    scan.total_bytes = scan.items.iter().map(|i| i.bytes).sum();
 }
 
 #[cfg(test)]
@@ -388,6 +436,21 @@ pub mod tests {
         assert!(row.gone && row.refused.is_some());
         assert_eq!(row.name, "already-cleared");
         assert!(out.removed == 0 && moved.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_confirmed_cleanup_is_taken_out_of_the_remembered_scan() {
+        let Some((t, home, s)) = setup() else { return };
+        let (env, _) = test_env(&home, &t.path().join("trash"));
+        let ids: Vec<String> = s.items.iter().filter(|i| i.tier.is_safe()).flat_map(|i| i.entries.iter().map(|e| e.id.clone())).collect();
+        let mut after = s.clone();
+        forget(&mut after, &run(&s, &Selection { entries: ids.clone(), ..Default::default() }, &env, &[], false));
+        assert_eq!(after.total_bytes, s.total_bytes, "a dry run changes nothing");
+        forget(&mut after, &run(&s, &Selection { entries: ids, ..Default::default() }, &env, &[], true));
+        assert!(after.items.iter().all(|i| !i.tier.is_safe()), "{:?}", after.items.iter().map(|i| &i.id).collect::<Vec<_>>());
+        assert_eq!(after.safe_bytes, 0);
+        let left = s.items.iter().find(|i| i.id == "leftovers").unwrap().bytes;
+        assert_eq!(after.total_bytes, left, "what was not selected is still there");
     }
 
     #[test]

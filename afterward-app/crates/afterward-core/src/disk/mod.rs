@@ -13,6 +13,7 @@ pub mod automate;
 pub mod clean;
 pub mod docker;
 pub mod log;
+pub mod memo;
 pub mod optimize;
 pub mod scan;
 pub mod settings;
@@ -295,9 +296,11 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             let sc = current_scan(false);
             let extra = source_entries(&sel.entries, &home);
             let out = clean::run(&sc, &sel, &env, &extra, confirm);
-            // What was cleaned is stale now.
+            // Take what went out of the remembered scan, so the next screen does not have to measure the disk again.
             if confirm {
-                *SCAN.lock().unwrap() = None;
+                if let Some((_, sc)) = SCAN.lock().unwrap().as_mut() {
+                    clean::forget(sc, &out);
+                }
                 crate::background::cleared(out.freed);
             }
             json(out)

@@ -1,5 +1,6 @@
 //! The cleanable-items catalog: what Afterward can clear, grouped by what losing it would cost.
 //! Port of Cleanup/Trust.swift (ReclaimPlanner), Core/Discovery.swift and Core/Analysis.swift.
+use super::memo::{Dep, Memo};
 use super::util::*;
 use crate::safety;
 use serde::{Deserialize, Serialize};
@@ -150,6 +151,8 @@ pub struct Opts {
     pub use_gh: bool,
     pub check_agents: bool,
     pub worktree_sources: bool,
+    /// Reuse what the last scan measured for folders that did not change since (see `memo`).
+    pub incremental: bool,
 }
 impl Opts {
     pub fn real() -> Opts {
@@ -168,6 +171,7 @@ impl Opts {
             use_gh: true,
             check_agents: true,
             worktree_sources: true,
+            incremental: true,
         }
     }
     /// Everything pointed at `home`, nothing external: for tests.
@@ -180,6 +184,7 @@ impl Opts {
             use_gh: false,
             check_agents: false,
             worktree_sources: false,
+            incremental: false,
         }
     }
     fn clearable(&self, p: &Path) -> bool {
@@ -329,10 +334,8 @@ fn discover(o: &Opts) -> (Vec<Cand>, Vec<PathBuf>) {
         repos.insert(r.clone());
     }
     let repo_list: Vec<PathBuf> = repos.iter().filter(|r| is_main_checkout(r)).cloned().collect();
-    for r in &repo_list {
-        for c in git_worktrees(r) {
-            add(c, &mut repos);
-        }
+    for c in crate::base::parallel::par_map(&repo_list, GIT_THREADS, |r| git_worktrees(r)).into_iter().flatten() {
+        add(c, &mut repos);
     }
     let cands = by.into_values().filter(|c| !is_main_checkout(&c.path)).collect();
     let mut rl = repo_list;
@@ -342,7 +345,11 @@ fn discover(o: &Opts) -> (Vec<Cand>, Vec<PathBuf>) {
 
 // ---- Measuring ----------------------------------------------------------------------------------------------
 
+/// Git runs as a separate process for each question, so a few more threads than cores keeps them busy.
+const GIT_THREADS: usize = 16;
+
 /// Git-ignored, well-known build and dependency folders under `root` (safe to regenerate).
+/// For main checkouts: only finds them (a checkout can hold every worktree in `.claude`), then measures each.
 pub fn artifacts_in(root: &Path, skip_dot_claude: bool) -> Vec<Artifact> {
     let mut found: Vec<PathBuf> = vec![];
     let it = walkdir::WalkDir::new(root).max_depth(4).follow_links(false).into_iter().filter_entry(|e| {
@@ -359,6 +366,20 @@ pub fn artifacts_in(root: &Path, skip_dot_claude: bool) -> Vec<Artifact> {
             walker.skip_current_dir();
         }
     }
+    let keep = ignored_only(root, found);
+    let sizes = du_many(&keep);
+    sorted(keep.into_iter().zip(sizes).collect())
+}
+
+/// A workspace's whole size and its build folders, in one walk of the tree.
+fn measure_workspace(root: &Path) -> (u64, Vec<Artifact>) {
+    let (total, found) = measure_tree(root, Some(&Find { names: &ARTIFACT_NAMES, max_depth: 4 }));
+    let keep: HashSet<PathBuf> = ignored_only(root, found.iter().map(|(p, _)| p.clone()).collect()).into_iter().collect();
+    (total, sorted(found.into_iter().filter(|(p, _)| keep.contains(p)).collect()))
+}
+
+/// Only the folders git ignores: a built-looking folder that is checked in is source, not a build.
+fn ignored_only(root: &Path, found: Vec<PathBuf>) -> Vec<PathBuf> {
     if found.is_empty() {
         return vec![];
     }
@@ -367,58 +388,108 @@ pub fn artifacts_in(root: &Path, skip_dot_claude: bool) -> Vec<Artifact> {
     args.extend(rel.iter().map(|s| s.as_str()));
     let (_, out) = git(root, &args);
     let ignored: HashSet<&str> = out.lines().map(|l| l.trim_end_matches('/')).collect();
-    let keep: Vec<PathBuf> = found.iter().zip(&rel).filter(|(_, r)| ignored.contains(r.as_str())).map(|(p, _)| p.clone()).collect();
-    let sizes = du_many(&keep);
-    let mut v: Vec<Artifact> = keep
-        .iter()
-        .zip(sizes)
-        .filter(|(_, b)| *b > 0)
-        .map(|(p, b)| Artifact { path: p.to_string_lossy().into_owned(), bytes: b })
-        .collect();
+    found.iter().zip(&rel).filter(|(_, r)| ignored.contains(r.as_str())).map(|(p, _)| p.clone()).collect()
+}
+
+fn sorted(v: Vec<(PathBuf, u64)>) -> Vec<Artifact> {
+    let mut v: Vec<Artifact> =
+        v.into_iter().filter(|(_, b)| *b > 0).map(|(p, b)| Artifact { path: p.to_string_lossy().into_owned(), bytes: b }).collect();
     v.sort_by(|a, b| b.bytes.cmp(&a.bytes));
     v
 }
 
-fn git_info(path: &Path, repo: &Path, pr: &Option<Pr>) -> Option<GitInfo> {
-    if git(path, &["rev-parse", "--git-dir"]).0 != 0 {
-        return None;
-    }
-    let num = |args: &[&str], dir: &Path| git(dir, args).1.trim().parse::<usize>().unwrap_or(0);
-    let mut g = GitInfo { dirty: git(path, &["status", "--porcelain"]).1.lines().count(), ..Default::default() };
-    g.unpushed = num(&["rev-list", "--count", "HEAD", "--not", "--remotes"], path);
-    g.last_commit = git(path, &["log", "-1", "--format=%ct"])
-        .1
-        .trim()
-        .parse::<i64>()
-        .ok()
-        .and_then(|t| chrono::DateTime::from_timestamp(t, 0))
-        .map(|d| d.to_rfc3339());
-    g.subject = git(path, &["log", "-1", "--format=%s"]).1.trim().to_string();
-    let mut base = git(repo, &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).1.trim().to_string();
-    if base.is_empty() {
-        base = ["origin/main", "origin/master", "main", "master"]
+/// The default branch of a repository and the commit it points at, asked once per repository rather than per worktree.
+#[derive(Debug, Clone, Default)]
+struct Base {
+    name: String,
+    tip: String,
+}
+
+fn repo_base(repo: &Path) -> Base {
+    let mut name = git(repo, &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).1.trim().to_string();
+    if name.is_empty() {
+        name = ["origin/main", "origin/master", "main", "master"]
             .iter()
             .find(|b| git(repo, &["rev-parse", "--verify", "-q", b]).0 == 0)
             .map(|s| s.to_string())
             .unwrap_or_default();
     }
-    if !base.is_empty() {
-        g.default_branch = base.replace("origin/", "");
-        let head = git(path, &["rev-parse", "HEAD"]).1.trim().to_string();
-        let tip = git(path, &["rev-parse", &base]).1.trim().to_string();
-        // Merged = the branch had its own commits and they are all in the default branch now.
-        g.merged = head != tip && git(path, &["merge-base", "--is-ancestor", "HEAD", &base]).0 == 0;
+    let tip = if name.is_empty() { String::new() } else { git(repo, &["rev-parse", &name]).1.trim().to_string() };
+    Base { name, tip }
+}
+
+/// What `git status` says: the expensive question, since it looks at every file. Kept between scans while nothing in the
+/// worktree or its git folder changes.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct Status {
+    dirty: usize,
+    head: String,
+}
+
+fn git_status(path: &Path) -> Option<Status> {
+    // `--branch` adds the HEAD commit as a `# branch.oid` header; every other line is one change.
+    // `--no-optional-locks`: a scan never writes the index, so reading a worktree does not count as changing it.
+    let (code, status) = git(path, &["--no-optional-locks", "status", "--porcelain=v2", "--branch"]);
+    if code != 0 {
+        return None;
     }
-    // A squash merge leaves the branch's commits "unpushed" once the remote branch is gone: only newer ones are real.
+    let head = status.lines().find_map(|l| l.strip_prefix("# branch.oid ")).unwrap_or_default().trim().to_string();
+    Some(Status { dirty: status.lines().filter(|l| !l.starts_with("# ")).count(), head })
+}
+
+/// The folders `git status` reads: the worktree and its own folder inside the repository's `.git`.
+fn status_deps(path: &Path) -> Vec<Dep> {
+    let mut d = vec![Dep::on(path)];
+    if let Some(g) = std::fs::read_to_string(path.join(".git"))
+        .ok()
+        .and_then(|s| s.lines().find_map(|l| l.strip_prefix("gitdir:").map(|g| path.join(g.trim()))))
+    {
+        d.push(Dep::on(&g));
+    }
+    d
+}
+
+/// A commit is never edited, so its date and subject are kept for as long as it is someone's HEAD.
+fn git_log(path: &Path) -> (Option<String>, String) {
+    let log = git(path, &["log", "-1", "--format=%ct%x00%s"]).1;
+    let (ct, subject) = log.trim_end_matches('\n').split_once('\0').unwrap_or(("", ""));
+    let last = ct.trim().parse::<i64>().ok().and_then(|t| chrono::DateTime::from_timestamp(t, 0)).map(|d| d.to_rfc3339());
+    (last, subject.trim().to_string())
+}
+
+/// Uncommitted changes, unpushed commits, last commit and whether the branch landed. Only the unpushed count is always
+/// asked again (it follows the remote branches); the rest is reused when its inputs did not change.
+fn git_info(path: &Path, base: &Base, memo: &Memo) -> Option<GitInfo> {
+    let st = memo.get(&format!("st:{}", path.display()), || status_deps(path), || git_status(path))?;
+    let mut g = GitInfo { dirty: st.dirty, ..Default::default() };
+    g.unpushed = git(path, &["rev-list", "--count", "HEAD", "--not", "--remotes"]).1.trim().parse::<usize>().unwrap_or(0);
+    let (last, subject) =
+        if st.head.is_empty() { git_log(path) } else { memo.get(&format!("log:{}", st.head), Vec::new, || git_log(path)) };
+    g.last_commit = last;
+    g.subject = subject;
+    if !base.name.is_empty() {
+        g.default_branch = base.name.replace("origin/", "");
+        // Merged = the branch had its own commits and they are all in the default branch now. Fixed for a pair of commits.
+        g.merged = !st.head.is_empty()
+            && st.head != base.tip
+            && memo.get(&format!("mg:{}:{}", st.head, base.tip), Vec::new, || {
+                git(path, &["merge-base", "--is-ancestor", "HEAD", &base.name]).0 == 0
+            });
+    }
+    Some(g)
+}
+
+/// A squash merge leaves the branch's commits "unpushed" once the remote branch is gone: only newer ones are real.
+fn squash_fix(g: &mut GitInfo, path: &Path, pr: &Option<Pr>) {
     if let Some(Pr { state, merged_at: Some(at), .. }) = pr {
-        if state == "MERGED" {
-            let after = num(&["rev-list", "--count", "HEAD", "--not", "--remotes", &format!("--since={at}")], path);
+        if state == "MERGED" && g.unpushed > 0 {
+            let since = format!("--since={at}");
+            let after = git(path, &["rev-list", "--count", "HEAD", "--not", "--remotes", &since]).1.trim().parse::<usize>().unwrap_or(0);
             if after == 0 {
                 g.unpushed = 0;
             }
         }
     }
-    Some(g)
 }
 
 fn gh_prs(repo: &Path) -> std::collections::HashMap<String, Pr> {
@@ -582,7 +653,7 @@ pub fn cache_targets() -> Vec<(&'static str, &'static str, &'static str)> {
     v
 }
 
-fn cache_entries(o: &Opts) -> Vec<Entry> {
+fn cache_entries(o: &Opts, memo: &Memo) -> Vec<Entry> {
     let mut seen: HashSet<PathBuf> = HashSet::new();
     let items: Vec<(String, PathBuf, String)> = cache_targets()
         .into_iter()
@@ -594,7 +665,8 @@ fn cache_entries(o: &Opts) -> Vec<Entry> {
     let parents: Vec<PathBuf> = items.iter().map(|(_, p, _)| p.clone()).collect();
     let items: Vec<_> = items.into_iter().filter(|(_, p, _)| !parents.iter().any(|q| q != p && p.starts_with(q))).collect();
     let paths: Vec<PathBuf> = items.iter().map(|(_, p, _)| p.clone()).collect();
-    let sizes = du_many(&paths);
+    let sizes =
+        crate::base::parallel::par_map(&paths, DU_THREADS, |p| memo.get(&format!("ca:{}", p.display()), || vec![Dep::on(p)], || du(p)));
     items
         .into_iter()
         .zip(sizes)
@@ -624,7 +696,8 @@ fn cache_entries(o: &Opts) -> Vec<Entry> {
 /// The folder an agent session ran in, read from the first lines of its log.
 fn session_cwd(dir: &Path) -> Option<String> {
     use std::io::Read;
-    let rx = regex::Regex::new(r#""cwd":"([^"]+)""#).ok()?;
+    static RX: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r#""cwd":"([^"]+)""#).unwrap());
+    let rx = &*RX;
     let mut files: Vec<PathBuf> =
         std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "jsonl")).collect();
     files.sort();
@@ -639,23 +712,33 @@ fn session_cwd(dir: &Path) -> Option<String> {
     None
 }
 
-fn orphan_sessions(o: &Opts) -> Vec<Entry> {
+fn orphan_sessions(o: &Opts, memo: &Memo) -> Vec<Entry> {
     let root = o.home.join(".claude/projects");
     let Ok(rd) = std::fs::read_dir(&root) else { return vec![] };
-    let mut out = vec![];
-    for e in rd.flatten() {
-        let dir = e.path();
-        if !dir.is_dir() {
-            continue;
-        }
-        let Some(cwd) = session_cwd(&dir) else { continue };
+    let dirs: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|d| d.is_dir()).collect();
+    crate::base::parallel::par_map(&dirs, DU_THREADS, |d| orphan(d, memo)).into_iter().flatten().collect()
+}
+
+fn orphan(dir: &Path, memo: &Memo) -> Option<Entry> {
+    {
+        let dir = dir.to_path_buf();
+        let key = dir.display();
+        let cwd = memo.get(&format!("ss:{key}"), || vec![Dep::on(&dir)], || session_cwd(&dir))?;
+        // Whether the project still exists is not something the session folder knows: always asked.
         if Path::new(&cwd).exists() {
-            continue;
+            return None;
         }
+        let (newest, bytes) = memo.get(
+            &format!("ssz:{key}"),
+            || vec![Dep::on(&dir)],
+            || {
+                let newest = std::fs::read_dir(&dir).ok().and_then(|r| r.flatten().filter_map(|x| mtime(&x.path())).max());
+                (newest.map(|d| d.to_rfc3339()), du(&dir))
+            },
+        );
         let short: Vec<&str> = cwd.split(['/', '\\']).filter(|s| !s.is_empty()).collect();
         let name = short[short.len().saturating_sub(2)..].join("/");
-        let newest = std::fs::read_dir(&dir).ok().and_then(|r| r.flatten().filter_map(|x| mtime(&x.path())).max());
-        out.push(Entry {
+        Some(Entry {
             id: format!("ss:{}", dir.display()),
             kind: "session".into(),
             name,
@@ -663,139 +746,151 @@ fn orphan_sessions(o: &Opts) -> Vec<Entry> {
             repo: None,
             branch: None,
             note: "Chat history for a folder that no longer exists".into(),
-            bytes: du(&dir),
+            bytes,
             artifact_bytes: 0,
             artifacts: vec![],
-            last_activity: newest.map(|d| d.to_rfc3339()),
+            last_activity: newest,
             git: None,
             pr: None,
             proofs: vec![],
             agent_running: false,
             verdict: Verdict::Deprecated,
             safety: Safety::Safe,
-        });
+        })
     }
-    out
 }
 
 // ---- The catalog ---------------------------------------------------------------------------------------------
 
+/// A thread's answer, or nothing if it panicked.
+fn joined<T: Default>(h: std::thread::ScopedJoinHandle<'_, T>) -> T {
+    h.join().unwrap_or_default()
+}
+
 pub fn scan(o: &Opts) -> Scan {
     let now = chrono::Utc::now();
     let mut warnings = vec![];
-    if !have_git() {
+    let git_ok = have_git();
+    if !git_ok {
         warnings.push("git was not found, so build folders and workspaces could not be checked.".into());
     }
-    let (cands, repos) = if have_git() { discover(o) } else { (vec![], vec![]) };
-    let running = running_dirs(o);
-    // Pull request state per repo (GitHub CLI, when present).
-    let prs: std::collections::HashMap<PathBuf, std::collections::HashMap<String, Pr>> =
-        if o.use_gh && run_out("gh", &["--version"], None).0 == 0 {
-            let rs: Vec<PathBuf> = cands.iter().filter_map(|c| c.repo.clone()).collect::<HashSet<_>>().into_iter().collect();
-            std::thread::scope(|s| {
-                let hs: Vec<_> = rs.iter().map(|r| s.spawn(move || (r.clone(), gh_prs(r)))).collect();
-                hs.into_iter().filter_map(|h| h.join().ok()).collect()
-            })
-        } else {
-            Default::default()
-        };
+    // Where the record of file changes stands before anything is read, and what the last scan measured that is still good.
+    let mark = if o.incremental { super::memo::mark(&o.home) } else { None };
+    let last = if mark.is_some() { Memo::load(&o.home) } else { Memo::default() };
+    let memo = &last;
+    let (cands, repos) = if git_ok { discover(o) } else { (vec![], vec![]) };
+    // Worktrees whose folder is gone are not listed.
+    let cands: Vec<Cand> = cands.into_iter().filter(|c| c.path.exists()).collect();
+    let idx: Vec<usize> = (0..cands.len()).collect();
+    let owners: Vec<Option<PathBuf>> = cands.iter().map(|c| c.repo.clone().or_else(|| owning_repo(&c.path))).collect();
 
-    // Workspaces, measured in parallel.
-    let ws: Vec<Entry> = std::thread::scope(|s| {
-        let chunk = cands.len().div_ceil(8).max(1);
-        let hs: Vec<_> = cands
-            .chunks(chunk)
-            .map(|part| {
-                let (prs, running) = (&prs, &running);
-                s.spawn(move || {
-                    part.iter()
-                        .filter_map(|c| {
-                            if !c.path.exists() {
-                                return None;
-                            }
-                            let repo = c.repo.clone().or_else(|| owning_repo(&c.path));
-                            let pr = c.branch.as_ref().and_then(|b| repo.as_ref().and_then(|r| prs.get(r)).and_then(|m| m.get(b))).cloned();
-                            let g = git_info(&c.path, repo.as_deref().unwrap_or(&c.path), &pr);
-                            let mt = mtime(&c.path);
-                            let last = [c.last, g.as_ref().and_then(|g| g.last_commit.as_deref().and_then(parse_iso)), mt]
-                                .into_iter()
-                                .flatten()
-                                .max();
-                            let arts = artifacts_in(&c.path, false);
-                            let mut e = Entry {
-                                id: format!("ws:{}", c.path.display()),
-                                kind: "workspace".into(),
-                                name: c.path.file_name()?.to_string_lossy().into_owned(),
-                                path: c.path.to_string_lossy().into_owned(),
-                                repo: repo.as_ref().map(|r| r.to_string_lossy().into_owned()),
-                                branch: c.branch.clone(),
-                                note: g.as_ref().map(|g| g.subject.clone()).unwrap_or_default(),
-                                bytes: du(&c.path),
-                                artifact_bytes: arts.iter().map(|a| a.bytes).sum(),
-                                artifacts: arts,
-                                last_activity: last.map(|d| d.to_rfc3339()),
-                                git: g,
-                                pr,
-                                proofs: vec![],
-                                agent_running: running.iter().any(|r| r.starts_with(&c.path)),
-                                verdict: Verdict::Active,
-                                safety: Safety::Safe,
-                            };
-                            classify(&mut e, o.stale_days, now);
-                            e.proofs = proofs(&e, now);
-                            Some(e)
-                        })
-                        .collect::<Vec<_>>()
-                })
+    // Everything below is independent, so it all runs at once: GitHub answers over the network while git and the
+    // disk walks run locally. The walks share one thread pool; git questions get their own threads.
+    let (prs, running, git_infos, sizes, repo_entries, caches, orphans) = std::thread::scope(|s| {
+        let prs = s.spawn(|| {
+            if !(o.use_gh && run_out("gh", &["--version"], None).0 == 0) {
+                return Default::default();
+            }
+            let rs: Vec<PathBuf> = owners.iter().flatten().cloned().collect::<HashSet<_>>().into_iter().collect();
+            crate::base::parallel::par_map(&rs, rs.len().max(1), |r| (r.clone(), gh_prs(r)))
+                .into_iter()
+                .collect::<std::collections::HashMap<PathBuf, std::collections::HashMap<String, Pr>>>()
+        });
+        let running = s.spawn(|| running_dirs(o));
+        let sizes = s.spawn(|| {
+            crate::base::parallel::par_map(&cands, DU_THREADS, |c| {
+                memo.get(&format!("sz:{}", c.path.display()), || vec![Dep::on(&c.path)], || measure_workspace(&c.path))
             })
-            .collect();
-        hs.into_iter().flat_map(|h| h.join().unwrap_or_default()).collect()
+        });
+        let repo_entries = s.spawn(|| {
+            let found = crate::base::parallel::par_map(&repos, DU_THREADS, |r| {
+                memo.get(&format!("repo:{}", r.display()), || vec![Dep::except(r, &[".claude", ".git"])], || artifacts_in(r, true))
+            });
+            repos.iter().cloned().zip(found).filter(|(_, a)| !a.is_empty()).collect::<Vec<_>>()
+        });
+        let caches = s.spawn(|| cache_entries(o, memo));
+        let orphans = s.spawn(|| orphan_sessions(o, memo));
+        // Git, here: the default branch once per repository, then each worktree.
+        let keys: Vec<PathBuf> = cands.iter().zip(&owners).map(|(c, r)| r.clone().unwrap_or_else(|| c.path.clone())).collect();
+        let uniq: Vec<PathBuf> = keys.iter().cloned().collect::<HashSet<_>>().into_iter().collect();
+        let bases: std::collections::HashMap<PathBuf, Base> =
+            uniq.iter().cloned().zip(crate::base::parallel::par_map(&uniq, GIT_THREADS, |r| repo_base(r))).collect();
+        let git_infos = crate::base::parallel::par_map(&idx, GIT_THREADS, |&i| git_info(&cands[i].path, &bases[&keys[i]], memo));
+        (joined(prs), joined(running), git_infos, joined(sizes), joined(repo_entries), joined(caches), joined(orphans))
     });
+
+    // Workspaces.
+    let prs_of: Vec<Option<Pr>> = cands
+        .iter()
+        .zip(&owners)
+        .map(|(c, repo)| c.branch.as_ref().and_then(|b| repo.as_ref().and_then(|r| prs.get(r)).and_then(|m| m.get(b))).cloned())
+        .collect();
+    let git_infos: Vec<Option<GitInfo>> = crate::base::parallel::par_map(&idx, GIT_THREADS, |&i| {
+        git_infos[i].clone().map(|mut g| {
+            squash_fix(&mut g, &cands[i].path, &prs_of[i]);
+            g
+        })
+    });
+    let ws: Vec<Entry> = cands
+        .iter()
+        .zip(owners)
+        .zip(prs_of)
+        .zip(git_infos)
+        .zip(sizes)
+        .filter_map(|((((c, repo), pr), g), (bytes, arts))| {
+            let last =
+                [c.last, g.as_ref().and_then(|g| g.last_commit.as_deref().and_then(parse_iso)), mtime(&c.path)].into_iter().flatten().max();
+            let mut e = Entry {
+                id: format!("ws:{}", c.path.display()),
+                kind: "workspace".into(),
+                name: c.path.file_name()?.to_string_lossy().into_owned(),
+                path: c.path.to_string_lossy().into_owned(),
+                repo: repo.as_ref().map(|r| r.to_string_lossy().into_owned()),
+                branch: c.branch.clone(),
+                note: g.as_ref().map(|g| g.subject.clone()).unwrap_or_default(),
+                bytes,
+                artifact_bytes: arts.iter().map(|a| a.bytes).sum(),
+                artifacts: arts,
+                last_activity: last.map(|d| d.to_rfc3339()),
+                git: g,
+                pr,
+                proofs: vec![],
+                agent_running: running.iter().any(|r| r.starts_with(&c.path)),
+                verdict: Verdict::Active,
+                safety: Safety::Safe,
+            };
+            classify(&mut e, o.stale_days, now);
+            e.proofs = proofs(&e, now);
+            Some(e)
+        })
+        .collect();
 
     // Main checkouts: only their rebuildable folders matter.
-    let repo_entries: Vec<Entry> = std::thread::scope(|s| {
-        let chunk = repos.len().div_ceil(8).max(1);
-        let hs: Vec<_> = repos
-            .chunks(chunk)
-            .map(|part| {
-                let running = &running;
-                s.spawn(move || {
-                    part.iter()
-                        .filter_map(|r| {
-                            let arts = artifacts_in(r, true);
-                            if arts.is_empty() {
-                                return None;
-                            }
-                            let ab: u64 = arts.iter().map(|a| a.bytes).sum();
-                            Some(Entry {
-                                id: format!("repo:{}", r.display()),
-                                kind: "repo".into(),
-                                name: r.file_name()?.to_string_lossy().into_owned(),
-                                path: r.to_string_lossy().into_owned(),
-                                repo: Some(r.to_string_lossy().into_owned()),
-                                branch: None,
-                                note: "Main checkout".into(),
-                                bytes: ab,
-                                artifact_bytes: ab,
-                                artifacts: arts,
-                                last_activity: mtime(r).map(|d| d.to_rfc3339()),
-                                git: None,
-                                pr: None,
-                                proofs: vec![],
-                                agent_running: running.iter().any(|d| d.starts_with(r)),
-                                verdict: Verdict::Active,
-                                safety: Safety::Safe,
-                            })
-                        })
-                        .collect::<Vec<_>>()
-                })
+    let repo_entries: Vec<Entry> = repo_entries
+        .into_iter()
+        .filter_map(|(r, arts)| {
+            let ab: u64 = arts.iter().map(|a| a.bytes).sum();
+            Some(Entry {
+                id: format!("repo:{}", r.display()),
+                kind: "repo".into(),
+                name: r.file_name()?.to_string_lossy().into_owned(),
+                path: r.to_string_lossy().into_owned(),
+                repo: Some(r.to_string_lossy().into_owned()),
+                branch: None,
+                note: "Main checkout".into(),
+                bytes: ab,
+                artifact_bytes: ab,
+                artifacts: arts,
+                last_activity: mtime(&r).map(|d| d.to_rfc3339()),
+                git: None,
+                pr: None,
+                proofs: vec![],
+                agent_running: running.iter().any(|d| d.starts_with(&r)),
+                verdict: Verdict::Active,
+                safety: Safety::Safe,
             })
-            .collect();
-        hs.into_iter().flat_map(|h| h.join().unwrap_or_default()).collect()
-    });
-
-    let caches = cache_entries(o);
-    let orphans = orphan_sessions(o);
+        })
+        .collect();
 
     let clearable = |e: &Entry| o.clearable(Path::new(&e.path));
     let kept = |e: &Entry| !o.keep.is_empty() && o.kept(Path::new(&e.path));
@@ -912,6 +1007,9 @@ pub fn scan(o: &Opts) -> Scan {
     items.sort_by(|a, b| a.tier.rank().cmp(&b.tier.rank()).then(b.bytes.cmp(&a.bytes)));
     let safe_bytes = items.iter().filter(|i| i.tier.is_safe()).map(|i| i.bytes).sum();
     let total_bytes = items.iter().map(|i| i.bytes).sum();
+    if let Some(m) = mark {
+        last.save(m);
+    }
     Scan { items, safe_bytes, total_bytes, scanned_at: now_iso(), roots: o.roots.iter().map(|r| tilde(r, &o.home)).collect(), warnings }
 }
 
@@ -968,6 +1066,41 @@ pub mod tests {
         let ranks: Vec<u8> = s.items.iter().map(|i| i.tier.rank()).collect();
         assert!(ranks.windows(2).all(|w| w[0] <= w[1]), "{ranks:?}");
         assert!(s.safe_bytes > 0 && s.total_bytes >= s.safe_bytes);
+    }
+
+    /// A rescan reuses what did not change, and still sees work added to a worktree after the last scan.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_rescan_reuses_unchanged_folders_and_sees_new_work() {
+        if !have_git() {
+            return;
+        }
+        let t = tempfile::tempdir().unwrap();
+        let _data = crate::base::paths::own_data_dir(t.path().join("data"));
+        let home = std::fs::canonicalize(fixture(t.path())).unwrap();
+        let repo = home.join("Developer/app");
+        let wt = home.join("Developer/app-wt");
+        assert_eq!(run("git", &["worktree", "add", "-q", "-b", "wt", &wt.to_string_lossy()], Some(&repo)).0, 0);
+        let mut o = Opts::sandbox(&home);
+        o.incremental = true;
+        // Listed only when it counts as stale; a new worktree otherwise stays out of every group.
+        o.stale_days = 0;
+        if super::super::memo::mark(&home).is_none() {
+            return;
+        }
+        let dirty = |s: &Scan| {
+            s.items.iter().flat_map(|i| &i.entries).find(|e| e.path == wt.to_string_lossy()).and_then(|e| e.git.as_ref()).map(|g| g.dirty)
+        };
+        assert_eq!(dirty(&scan(&o)), Some(0));
+        std::fs::write(wt.join("new.txt"), "unsaved").unwrap();
+        // The system writes its record of changes a moment later.
+        for _ in 0..50 {
+            if dirty(&scan(&o)) == Some(1) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        panic!("the new file in the worktree was never noticed");
     }
 
     #[test]
