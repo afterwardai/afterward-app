@@ -1,5 +1,5 @@
 // One box at the top of Traces that finds sessions, prompts, running agents and logged problems by any text they hold.
-// ⌘K belongs to the command palette, so ⌘F (or /) jumps here.
+// ⌘K (or ⌘F, or /) jumps here on Traces pages; ⌘K again from the box opens the command palette.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ago } from "../../format";
 import { href, navigate } from "../../links";
@@ -44,14 +44,16 @@ export function TraceSearch() {
   const list = useRef<HTMLDivElement>(null);
   const asked = useRef(0);
 
+  // Caught before the palette's own ⌘K listener, which only sees the key when this lets it through: pressed again from this
+  // box, or from any other field (the palette's own input included), ⌘K still opens and closes the command palette.
   useEffect(() => {
     const h = (e: globalThis.KeyboardEvent) => {
-      const find = (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f";
-      if (find || (e.key === "/" && !e.metaKey && !e.ctrlKey && !typing(e.target))) {
-        e.preventDefault(); input.current?.focus(); input.current?.select(); setOpenList(true);
+      const mod = (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey, k = e.key.toLowerCase();
+      if ((mod && k === "k" && !typing(e.target)) || (mod && k === "f") || (e.key === "/" && !e.metaKey && !e.ctrlKey && !typing(e.target))) {
+        e.preventDefault(); e.stopPropagation(); input.current?.focus(); input.current?.select(); setOpenList(true);
       }
     };
-    window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h);
+    window.addEventListener("keydown", h, true); return () => window.removeEventListener("keydown", h, true);
   }, []);
 
   // Only the answer to the latest question is shown, however the replies arrive.
@@ -87,7 +89,7 @@ export function TraceSearch() {
           onChange={(e) => { setQuery(e.target.value); setOpenList(true); }} onFocus={() => setOpenList(true)} onBlur={() => setOpenList(false)} onKeyDown={onKey} />
         {pending ? <i className="tr-busy" aria-label="Searching" />
           : query ? <button type="button" aria-label="Clear search" onClick={() => { setQuery(""); input.current?.focus(); }}>×</button>
-          : <kbd className="ts-kbd" aria-hidden="true">⌘F</kbd>}
+          : <kbd className="ts-kbd" aria-hidden="true">⌘K</kbd>}
       </label>
       {show && (
         <div className="ts-pop card" role="presentation" onMouseDown={(e) => e.preventDefault()}>
