@@ -1,7 +1,7 @@
 //! Traces: every agent session on this Mac, what happened inside each one, the prompts, the running agents and the failures.
 //! The window calls `traces.<method>` through `afterward_core::dispatch`; everything below is worked out here, not in the UI.
 //!
-//! Methods: history, detail, prompts, logs, live, notes, note_set, share_scan, share_save, export_markdown, export_good_runs,
+//! Methods: history, detail, prompts, logs, live, search, notes, note_set, share_scan, share_save, export_markdown, export_good_runs,
 //! resume, reveal, open_pr, trash_log.
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -21,6 +21,7 @@ pub mod opencode;
 pub mod outcome;
 pub mod parse;
 mod recent;
+pub mod search;
 pub mod share;
 
 /// How far back sessions are listed. The longest period the Sessions page can show is 90 days.
@@ -113,6 +114,7 @@ pub fn call(method: &str, a: &Value) -> Result<Value, String> {
         "timeline" => {
             Ok(lists::timeline(&sessions(), a.get("hours").and_then(Value::as_i64).unwrap_or(24), chrono::Utc::now(), &outcome::states()))
         }
+        "search" => crate::json(search::run(&sessions(), &args(a)?)),
         "live" => crate::json(live::live(a.get("record").and_then(Value::as_bool).unwrap_or(false))),
         "notes" => Ok(notes::with(|n| json!({ "notes": n.notes, "tags": n.all_tags() }))),
         "note_set" => {

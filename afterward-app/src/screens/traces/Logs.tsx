@@ -1,5 +1,5 @@
 // What keeps going wrong, one row for each problem however often it happened.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Btn, Card, Page, Seg, Tag, useLoad } from "../../kit";
 import { ago } from "../../format";
 import { copy, dateTimeSec, int } from "./fmt";
@@ -40,6 +40,13 @@ export function LogsPage() {
   const [query, setQuery] = useState("");
   const [project, setProject] = useState<string>("");
   const [open, setOpen] = useParam("problem");
+  // Search links here with reveal=1: widen the filters so the problem it found is listed, then scroll to it.
+  const [reveal, setReveal] = useParam("reveal");
+  const [shown, setShown] = useState<string | null>(null);
+  useEffect(() => {
+    if (reveal !== "1") return;
+    setLevel("all"); setDays("30"); setQuery(""); setProject(""); setShowHidden(false); setShown(open); setReveal(null);
+  }, [reveal, open, setReveal]);
   const [showHidden, setShowHidden] = useState(false);
   const hidden = useHidden();
   const q = useDebounced(query, 300);
@@ -72,7 +79,7 @@ export function LogsPage() {
             <Card>
               {groups.length === 0 && <p className="empty tr-pad">{showHidden ? "Nothing hidden in this view." : l.total === 0 ? `Nothing went wrong in the last ${span}.` : "Nothing matches. Clear the search or choose All."}</p>}
               {groups.map((g) => (
-                <Problem key={g.key} g={g} days={l.days} open={open === g.key} onToggle={() => setOpen(open === g.key ? null : g.key)}
+                <Problem key={g.key} g={g} days={l.days} open={open === g.key} reveal={shown === g.key} onRevealed={() => setShown(null)} onToggle={() => setOpen(open === g.key ? null : g.key)}
                   hidden={showHidden} onHide={() => (showHidden ? hidden.show(g.key) : hidden.hide(g.key))} />
               ))}
             </Card>
@@ -85,10 +92,12 @@ export function LogsPage() {
   );
 }
 
-function Problem({ g, days, open, onToggle, hidden, onHide }: { g: LogGroup; days: number; open: boolean; onToggle: () => void; hidden: boolean; onHide: () => void }) {
+function Problem({ g, days, open, reveal, onRevealed, onToggle, hidden, onHide }: { g: LogGroup; days: number; open: boolean; reveal: boolean; onRevealed: () => void; onToggle: () => void; hidden: boolean; onHide: () => void }) {
   const [copied, setCopied] = useState(false);
+  const el = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (reveal) { el.current?.scrollIntoView({ block: "center" }); el.current?.querySelector<HTMLElement>(".lg-head")?.focus(); onRevealed(); } }, [reveal, onRevealed]);
   return (
-    <div className={"lg" + (open ? " open" : "")}>
+    <div className={"lg" + (open ? " open" : "")} ref={el}>
       <button type="button" className="lg-head" aria-expanded={open} onClick={onToggle}>
         <span className="lg-count">{int(g.count)}<small className="faint">{g.count === 1 ? "time" : "times"}</small></span>
         <span className="lg-main">
