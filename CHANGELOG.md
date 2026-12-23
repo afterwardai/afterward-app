@@ -4,6 +4,7 @@ Downloads for each version are on the [releases page](https://github.com/afterwa
 
 ## Unreleased
 
+- New logo, app icon and menu bar icon.
 - Search all of Traces from one box (⌘K, ⌘F or /): sessions, prompts, running agents and logged problems, by title, project, branch, file, command or error text. Typos are fine, and the matched letters are marked.
 
 ## 1.3.0 (2026-12-15)

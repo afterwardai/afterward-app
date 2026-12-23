@@ -73,7 +73,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 dialog.support { margin: auto; padding: 0; gap: 0; color: inherit; overflow: hidden; animation: sp-in .28s cubic-bezier(.2,.8,.2,1); } dialog.support:not([open]) { display: none; } dialog.support::backdrop { background: rgba(0,0,0,.28); }
 .sp-art { position: relative; height: 148px; background: var(--sec); border-bottom: 1px solid var(--line); } .sp-art > svg { width: 100%; height: 100%; display: block; }
 .sp-floor { stroke: var(--line); }
-.sp-trail { fill: #06b6d4; animation: sp-trail .5s ease-out backwards, sp-pulse 1.3s ease-in-out infinite alternate; }
+.sp-trail { fill: none; stroke: #06b6d4; stroke-linecap: round; animation: sp-trail .5s ease-out backwards, sp-pulse 1.3s ease-in-out infinite alternate; }
 .sp-bit { fill: #7c3aed; animation: sp-bit .5s ease-out backwards, sp-float 1.5s ease-in-out infinite alternate; } .sp-bit:nth-of-type(odd) { fill: #4f46e5; } .sp-bit:nth-of-type(3n) { fill: #06b6d4; }
 /* The star drops in and hits at .9s; the ring, the sparks and the mark all answer that moment. */
 .sp-star { fill: #06b6d4; transform-box: fill-box; transform-origin: center; animation: sp-star .5s .5s cubic-bezier(.5,0,.6,1.6) backwards, sp-twinkle 1.6s 1.6s ease-in-out infinite; }

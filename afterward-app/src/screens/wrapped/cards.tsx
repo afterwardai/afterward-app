@@ -2,6 +2,7 @@
 // One solid brand colour per card, and one shape everywhere: the slant of the Afterward mark.
 // Posters keep their colours in light and dark, so a shared picture always looks the same.
 import { createContext, useContext, type CSSProperties, type ReactNode } from "react";
+import { ECHO, RIBBON, STROKE } from "../../brand";
 import { bytes, tokens } from "../../format";
 import { clip, dayName, duration, hourName, money, monthName, num, shortMonth, weekday, wrapText } from "./format";
 import type { Month, Share, Show } from "./types";
@@ -279,10 +280,10 @@ export function CardArt({ month, story, svgRef }: { month: Month; story: Story; 
         {story.body}
         <T y={112} size={36} weight={700}>{story.title}</T>
         <T x={R} y={112} size={30} tone="soft" anchor="end">{monthName(month.month)}</T>
-        <g transform="translate(80 1259) scale(.52) translate(-20 -18)" fill={theme.fg}>
-          <path d="M22 100L48 20H61L35 100H22Z" fillOpacity=".45" />
-          <path d="M42 100L68 20H82.5L102 100H86.5L75.5 55L57 100H42Z" />
-          <circle cx="79.5" cy="87" r="7.5" />
+        <g transform="translate(80 1263) scale(.88) translate(-7.5 -12)" fill="none" stroke={theme.fg} strokeWidth={STROKE} strokeLinecap="round" strokeLinejoin="round">
+          <path d={ECHO} strokeOpacity=".45" />
+          <path d={RIBBON} />
+          <circle cx="36.5" cy="47.5" r="4.2" fill={theme.fg} stroke="none" />
         </g>
         <T x={134} y={1292} size={30} weight={700}>Afterward</T>
         {note && <T x={R} y={1292} size={26} tone="soft" anchor="end">{note}</T>}

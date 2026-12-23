@@ -14,20 +14,20 @@ async function openRepo() {
 }
 
 const STAR = "M12 2l2.9 6.2 6.6.8-4.9 4.6 1.3 6.7L12 17l-5.9 3.3 1.3-6.7L2.5 9l6.6-.8z";
-// x of each trailing ribbon's foot, its width and strength: what has just left.
-const TRAIL = [[58, 5, .12], [92, 8, .22], [130, 12, .38]];
+// x of each trailing echo's foot, its width and strength: what has just left.
+const TRAIL = [[48, 8, .12], [82, 15, .22], [120, 22, .38]];
 // The pieces going on ahead: x, y, side.
 const BITS = [[288, 92, 11], [314, 74, 8], [336, 94, 6], [352, 56, 6], [378, 76, 4], [398, 44, 3]];
 
 // Sparks thrown out as the star lands: angle and how far each flies.
 const SPARKS = [0, 45, 90, 135, 180, 225, 270, 315].map((turn, i) => [turn, i % 2 ? 26 : 38]);
 
-/** The monogram between what was cleared and the star being asked for. Ribbons lean at the mark's own angle. */
+/** The mark between what was cleared and the star being asked for. The trail is the mark's echo, thinning out. */
 const Art = () => (
   <div className="sp-art" aria-hidden="true">
     <svg viewBox="0 0 440 148" preserveAspectRatio="xMidYMid slice">
       <path className="sp-floor" d="M24 116.5H416" />
-      {TRAIL.map(([x, w, o], i) => <path key={x} className="sp-trail" style={{ animationDelay: `${i * 70}ms, ${1200 + i * 220}ms` }} fillOpacity={o} d={`M${x} 116L${x + 27} 32h${w}L${x + w} 116Z`} />)}
+      {TRAIL.map(([x, w, o], i) => <path key={x} className="sp-trail" style={{ animationDelay: `${i * 70}ms, ${1200 + i * 220}ms` }} strokeWidth={w} strokeOpacity={o} d={`M${x} ${116 - w / 2}c6 -21 17 -39 27 -54`} />)}
       {BITS.map(([x, y, a], i) => <rect key={x} className="sp-bit" style={{ animationDelay: `${250 + i * 60}ms, ${1100 + i * 170}ms` }} x={x} y={y} width={a} height={a} />)}
       <g transform="translate(303 40)">
         <circle className="sp-ring" r="15" />
@@ -35,7 +35,7 @@ const Art = () => (
         <g transform="scale(1.25) translate(-12 -12)"><path className="sp-star" d={STAR} /></g>
       </g>
     </svg>
-    <span className="sp-mark"><Mark size={88} /></span>
+    <span className="sp-mark"><Mark size={108} /></span>
   </div>
 );
 

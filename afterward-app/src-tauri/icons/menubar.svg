@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="6 6 52 52" width="44" height="44">
+  <!-- Source of menubar.png, a template image: macOS uses only its opacity. The notch is taller and the node smaller than in the full mark, so the gap survives at 22pt. -->
+  <g fill="none" stroke="#000" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14.5 45C17.5 35 22.5 26 27.5 19" stroke-opacity="0.45"/>
+    <path d="M23.5 45C25.5 36 30.5 26 35.5 19C41.5 26 47.5 36 49.5 45M29.5 32.5H43.5"/>
+  </g>
+  <circle cx="36.5" cy="48" r="3.6"/>
+</svg>

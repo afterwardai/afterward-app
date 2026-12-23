@@ -1,15 +1,22 @@
 // Afterward brand mark (brand/logos) and the logos of the tools the app reads (assets from the Swift app).
 import { useId } from "react";
 
-/** The Afterward monogram. Gradient and cyan read on both light and dark. */
+/** The mark's two round strokes on a 64-unit grid, STROKE wide: the echo behind and the A in front. */
+export const ECHO = "M14.5 45C17.5 35 22.5 26 27.5 19";
+export const RIBBON = "M23.5 45C25.5 36 30.5 26 35.5 19C41.5 26 47.5 36 49.5 45M29.5 35.5H43.5";
+export const STROKE = 14;
+
+/** The Afterward mark. Gradient and cyan read on both light and dark. */
 export const Mark = ({ size = 24 }: { size?: number }) => {
   const id = useId(); // each mark has its own gradient, so a hidden one cannot blank the others
   return (
-  <svg width={size} height={size} viewBox="20 18 84 84" aria-hidden="true" style={{ flex: "none" }}>
-    <defs><linearGradient id={id} x1="22" y1="20" x2="98" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#4F46E5" /><stop offset=".55" stopColor="#7C3AED" /><stop offset="1" stopColor="#06B6D4" /></linearGradient></defs>
-    <path d="M22 100L48 20H61L35 100H22Z" fill="#06B6D4" fillOpacity=".35" />
-    <path d="M42 100L68 20H82.5L102 100H86.5L75.5 55L57 100H42Z" fill={`url(#${id})`} />
-    <circle cx="79.5" cy="87" r="7.5" fill="#06B6D4" />
+  <svg width={size} height={size} viewBox="6 6 52 52" aria-hidden="true" style={{ flex: "none" }}>
+    <defs><linearGradient id={id} x1="17.5" y1="13" x2="51.5" y2="49" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#4F46E5" /><stop offset=".55" stopColor="#7C3AED" /><stop offset="1" stopColor="#06B6D4" /></linearGradient></defs>
+    <g fill="none" strokeWidth={STROKE} strokeLinecap="round" strokeLinejoin="round">
+      <path d={ECHO} stroke="#06B6D4" strokeOpacity=".35" />
+      <path d={RIBBON} stroke={`url(#${id})`} />
+    </g>
+    <circle cx="36.5" cy="47.5" r="4.2" fill="#06B6D4" />
   </svg>
   );
 };
