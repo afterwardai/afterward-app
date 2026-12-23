@@ -11,7 +11,7 @@
     "crates/afterward-core/src/disk/log.rs": 1,
     "crates/afterward-core/src/disk/vault.rs": 5,
     "crates/afterward-core/src/limits.rs": 1,
-    "crates/afterward-core/src/safety.rs": 3
+    "crates/afterward-core/src/safety.rs": 6
   },
   "network": {},
   "spawn": {

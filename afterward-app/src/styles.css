@@ -380,3 +380,7 @@ h1:not(z), h2:not(z), .lead:not(z) { font-weight: 500; }
   .trm-list button, .tl-lane.prompts button, .ch-call, .ch-callh, .dock-row, .pop-wait, .md code):not(z) { border-radius: var(--r-s); }
 :is(.tr-tabs .seg, .ag-bar, .tl-ledger, .ch-calls, .ch-fold):not(z) { border-radius: var(--r-m); }
 :is(.lib-bar0, .mc-share, .trs-strip, .trs-bar, .swim-bar, .task-bar, .dock-text progress):not(z) { border-radius: 3px; }
+/* Swarm's floor, then its two themed scenes, which look the same in light and dark. */
+.swm { --swm-work: var(--primary); --swm-wait: #f59e0b; --swm-idle: #9a9a9a; --swm-on-wait: #1d1d1b; --swm-on: #fff; --swm-ask-bg: #fdf1dc; --swm-ask-line: #f59e0b; --swm-ask-fg: #7a4a06; }
+.swm3-station { --swm-zone-bg: #141a36e6; --swm-name-bg: #141a36d9; --swm-fit-bg: #141a36; --swm-line: #2f3a78; --swm-fg: #e7e9ff; --swm-soft: #a3aadb; --swm-fit-fg: #c8cdf5; --swm-ask-bg: #3a2a0c; --swm-ask-line: #ffb02e; --swm-ask-fg: #ffd48a; }
+.swm3-plan { --swm-zone-bg: #0f3463e6; --swm-name-bg: #0f3463e6; --swm-fit-bg: #0f3463; --swm-line: #6f95c8; --swm-fg: #e6f0ff; --swm-soft: #9fb3cf; --swm-fit-fg: #e6f0ff; --swm-ask-bg: #3a2a0c; --swm-ask-line: #ffb02e; --swm-ask-fg: #ffd48a; }
