@@ -1,10 +1,20 @@
-# Builds the Mac app from a version tag and publishes it to this repository's Releases.
+# Builds the Mac app from a version tag, signs it, has Apple notarize it and publishes it to this repository's Releases.
 # Start one with `just release patch|minor|major`, which raises the version, tags it and pushes the tag.
+# Run by hand from the Actions tab, it does everything except publish: a way to try the signing secrets.
+#
+# Repository secrets it needs (Settings > Secrets and variables > Actions):
+#   APPLE_CERTIFICATE           the Developer ID Application certificate and its key, a .p12 file as base64
+#   APPLE_CERTIFICATE_PASSWORD  the password the .p12 was exported with
+#   APPLE_SIGNING_IDENTITY      the certificate's name: Developer ID Application: <name> (<team id>)
+#   APPLE_API_KEY               App Store Connect API key: the key ID
+#   APPLE_API_ISSUER            App Store Connect API key: the issuer ID
+#   APPLE_API_KEY_P8            App Store Connect API key: the contents of the .p8 file
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 concurrency:
   group: release-${{ github.ref }}
@@ -27,9 +37,33 @@ jobs:
       - name: Version
         id: meta
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="$(node -p "require('./afterward-app/package.json').version")"
+          fi
           python3 -I afterward-app/scripts/bump_version.py --check "$VERSION"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      # Tauri only warns when these are missing and builds an app macOS blocks, so stop here instead.
+      - name: Check the signing secrets
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          missing=""
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_P8; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          [ -z "$missing" ] || { echo "::error::Missing repository secrets:$missing"; exit 1; }
+          case "$APPLE_SIGNING_IDENTITY" in
+            "Developer ID Application: "*) ;;
+            *) echo "::error::APPLE_SIGNING_IDENTITY must start with 'Developer ID Application: '"; exit 1 ;;
+          esac
 
       # Installs what afterward-app/rust-toolchain.toml names.
       - name: Toolchain
@@ -43,28 +77,62 @@ jobs:
       - name: Check
         run: sh afterward-app/scripts/check.sh
 
-      - name: Build the app
-        working-directory: afterward-app
-        run: pnpm tauri build --bundles app,dmg --config '{"bundle":{"macOS":{"signingIdentity":"-"}}}'
+      - name: Save the notarization key
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          (umask 077 && printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/notary.p8")
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
 
-      # Ad-hoc signed: it runs, but macOS shows a warning on first open until the build is signed with a Developer ID
-      # certificate and notarized.
-      - name: Sign and zip
+      # Tauri signs the app, waits for Apple to notarize it and attaches the ticket, then signs the disk image.
+      - name: Build, sign and notarize the app
+        working-directory: afterward-app
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: pnpm tauri build --bundles app,dmg --config '{"bundle":{"macOS":{"hardenedRuntime":true}}}'
+
+      # Tauri leaves the disk image itself to us. The website links releases/latest/download/Afterward-arm64.dmg, so the
+      # name carries no version.
+      - name: Notarize the disk image
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          mkdir -p dist
+          DMG=dist/Afterward-arm64.dmg
+          cp afterward-app/target/release/bundle/dmg/*.dmg "$DMG"
+          notary() { xcrun notarytool "$@" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER"; }
+          notary submit "$DMG" --wait --timeout 2h --output-format json > "$RUNNER_TEMP/notary.json" || true
+          cat "$RUNNER_TEMP/notary.json"
+          read -r id status < <(python3 -I -c 'import json, sys; r = json.load(open(sys.argv[1])); print(r.get("id", "-"), r.get("status", "-"))' "$RUNNER_TEMP/notary.json")
+          if [ "$status" != Accepted ]; then
+            notary log "$id" || true
+            echo "::error::Apple did not accept the disk image: $status"
+            exit 1
+          fi
+          xcrun stapler staple "$DMG"
+
+      - name: Remove the notarization key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/notary.p8"
+
+      # Signing again here would throw away the notarized signature.
+      - name: Check and zip
         id: pack
         run: |
           APP="afterward-app/target/release/bundle/macos/Afterward.app"
-          codesign --force --deep --options runtime --sign - "$APP"
-          codesign --verify --deep --strict "$APP"
+          sh afterward-app/scripts/check_notarized.sh "$APP" dist/Afterward-arm64.dmg
           plutil -lint "$APP/Contents/Info.plist"
           lipo -archs "$APP/Contents/MacOS/Afterward"
-          mkdir -p dist
+          hdiutil verify dist/Afterward-arm64.dmg
           ZIP="dist/Afterward-${{ steps.meta.outputs.version }}-arm64.zip"
           ditto -c -k --keepParent "$APP" "$ZIP"
           (cd dist && shasum -a 256 "$(basename "$ZIP")" > "$(basename "$ZIP").sha256")
           echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
-          # The website links releases/latest/download/Afterward-arm64.dmg, so the name carries no version.
-          cp afterward-app/target/release/bundle/dmg/*.dmg dist/Afterward-arm64.dmg
-          hdiutil verify dist/Afterward-arm64.dmg
           (cd dist && shasum -a 256 Afterward-arm64.dmg > Afterward-arm64.dmg.sha256)
           (cd dist && cat ./*.sha256 > SHA256SUMS)
 
@@ -72,11 +140,12 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/check"
           ditto -x -k "${{ steps.pack.outputs.zip }}" "$RUNNER_TEMP/check"
-          codesign --verify --deep --strict "$RUNNER_TEMP/check/Afterward.app"
+          sh afterward-app/scripts/check_notarized.sh "$RUNNER_TEMP/check/Afterward.app"
           (cd dist && shasum -a 256 -c "$(basename "${{ steps.pack.outputs.zip }}").sha256")
 
       # Lets anyone check that a download was built here from this tag: gh attestation verify <file> --repo <this repo>
       - name: Attest where the downloads were built
+        if: github.ref_type == 'tag'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
           subject-path: |
@@ -86,6 +155,7 @@ jobs:
       # A release stays a draft until every file is on it, so a failed upload never leaves a public release half filled.
       # Re-running the job picks the draft up again. Published downloads are never replaced.
       - name: Publish
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
