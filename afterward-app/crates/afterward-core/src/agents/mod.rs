@@ -79,7 +79,8 @@ static VERSIONS: Mutex<Option<HashMap<String, Option<String>>>> = Mutex::new(Non
 /// Cheap detection only (no process is started). Versions already looked up this session are filled in.
 fn detect() -> Vec<catalog::Detection> {
     let h = home();
-    let mut d = catalog::detect_in(&h, &std::env::var("PATH").unwrap_or_default(), &catalog::app_dirs(&h));
+    let bins = catalog::bin_dirs(&h, &std::env::var("PATH").unwrap_or_default());
+    let mut d = catalog::detect_in(&h, &bins, &catalog::app_dirs(&h));
     let p = settings::load();
     let known = VERSIONS.lock().unwrap_or_else(|e| e.into_inner());
     for x in d.iter_mut() {

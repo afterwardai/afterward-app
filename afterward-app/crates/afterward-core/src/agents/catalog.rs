@@ -131,16 +131,16 @@ fn tilde(p: &str, home: &Path) -> String {
     }
 }
 
-/// Cheap file-system checks only. No process is started.
-pub fn detect_in(home: &Path, path_env: &str, app_dirs: &[PathBuf]) -> Vec<Detection> {
-    let dirs = bin_dirs(home, path_env);
+/// Cheap file-system checks only. No process is started. `bin_dirs` is passed in, so a test sees only its own folders and
+/// not the tools installed on the machine it runs on.
+pub fn detect_in(home: &Path, bin_dirs: &[PathBuf], app_dirs: &[PathBuf]) -> Vec<Detection> {
     TOOLS
         .iter()
         .map(|s| {
             let binary = s
                 .binaries
                 .iter()
-                .find_map(|b| dirs.iter().map(|d| d.join(b)).find(|p| is_executable(p)))
+                .find_map(|b| bin_dirs.iter().map(|d| d.join(b)).find(|p| is_executable(p)))
                 .map(|p| p.to_string_lossy().to_string());
             let app = s
                 .apps
@@ -255,7 +255,7 @@ mod tests {
         std::fs::write(h.path().join(".gemini/settings.json"), "{}").unwrap();
         let apps = h.path().join("Apps");
         std::fs::create_dir_all(apps.join("Cursor.app")).unwrap();
-        let d = detect_in(h.path(), "", &[apps]);
+        let d = detect_in(h.path(), &[bin], &[apps]);
         let get = |id: &str| d.iter().find(|x| x.id == id).unwrap();
         assert!(get("claude").found && get("claude").evidence.starts_with("command at ~/.local/bin/claude"));
         assert!(!get("codex").found);
